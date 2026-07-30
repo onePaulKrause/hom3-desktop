@@ -1,0 +1,53 @@
+HOM3 -- macOS INSTALL (step by step)
+====================================
+Works on Apple Silicon and Intel, macOS 12+. ~10 minutes. Every
+optional step is skippable; nothing optional is required to run HOM3.
+
+THE SHORT VERSION
+1. Verify your zip (START_HERE, section 1), then unzip HOM3 anywhere
+   you like (e.g. your home folder). Open the HOM3 folder.
+2. RIGHT-CLICK START-HOM3-Mac.command -> Open -> "Open".
+   Apple blocks software it hasn't approved; HOM3 doesn't ask Apple's
+   permission to run on YOUR machine -- that's rather the point.
+   Right-click -> Open is the one-time goodbye; after it, double-click
+   works like it always should.
+   (Cleanest alternative -- in Terminal, inside this folder:
+      xattr -dr com.apple.quarantine .
+   then double-click works immediately.)
+3. The installer runs: checks Python, builds HOM3's environment from
+   the bundled files, offers extras, puts HOM3 on your Desktop. Answer
+   its questions; skip anything.
+4. Your browser opens HOM3 at a local address, on your machine only.
+   Set your PIN -- your front door.
+5. Open FIRST MATE (bottom-left), hold SPACE, talk. macOS asks for the
+   microphone once -- that's the system asking, not HOM3 phoning
+   anywhere.
+
+AI MODELS (optional)
+  HOM3 never picks a provider for you. Settings -> MODELS accepts any
+  local model server (for example Ollama, LM Studio, or llama.cpp) or
+  API keys for any provider you choose -- or none at all. Rule of
+  thumb for local models: more memory, larger model. On 8 GB, start
+  small or skip and add later.
+
+FALLBACKS
+- "python3 not found": macOS pops an "Install Command Line Tools"
+  dialog -- click Install, wait, run the launcher again. One time.
+- "can't be opened": you double-clicked before the one-time
+  right-click -> Open. Do the right-click -> Open once.
+- "Permission denied": Terminal -> cd into the HOM3 folder ->
+    chmod +x START-HOM3-Mac.command scripts/*.sh scripts/*.command
+  -> try again.
+- No Desktop shortcut appeared: use START-HOM3-Mac.command in the
+  folder, or drag HOM3.app to your Dock.
+
+UPDATING (your data is never touched)
+  Verify the new zip's SHA first (START_HERE, section 1). Then:
+    ./scripts/update.sh ~/Downloads/<new-version>.zip && ./scripts/run.sh
+  Updates through the Author's channel require a valid license file
+  (data/license.json). The installed software itself never contacts
+  anyone -- see the EULA, sections 9 and 12. Keep the previous zip --
+  rolling back is applying it the same way.
+
+UNINSTALL
+  Delete the HOM3 folder. That's it -- nothing else was touched.

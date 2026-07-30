@@ -1,0 +1,63 @@
+<div class="poly-tile-content">
+    <div class="poly-status-row">
+        <span class="poly-pill {{ 'ok' if snap.api_status == 'ok' else 'bad' }}">
+            ◈ MARKETS {{ snap.api_status|upper }}
+        </span>
+        <span class="poly-pill {{ 'ok' if snap.leaderboard_status == 'ok' else 'warn' }}">
+            ★ TRADERS {{ snap.leaderboard_status|upper }}
+            {% if snap.leaderboard_status == 'ok' %}({{ snap.leaderboard|length }}){% endif %}
+        </span>
+        <span class="poly-pill ts">updated {{ '%.0f'|format((snap.ts | float)) | default('--') }}</span>
+    </div>
+
+    {% if snap.collab_alerts %}
+    <div class="poly-section">
+        <div class="poly-section-head crit">
+            ⚑ COLLABORATION ALERTS ({{ snap.collab_alerts|length }})
+            <span class="poly-section-sub">3+ top-100 traders convergent in last 24h</span>
+        </div>
+        {% for a in snap.collab_alerts[:3] %}
+        <div class="poly-row crit">
+            <div class="poly-row-main">
+                <a href="https://polymarket.com/event/{{ a.market_slug }}" target="_blank">
+                    {{ a.market_question[:80] }}
+                </a>
+            </div>
+            <div class="poly-row-meta">
+                <b class="side-{{ a.side|lower }}">{{ a.side }}</b>
+                · {{ a.trader_count }} top traders
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="poly-section">
+        <div class="poly-section-head">
+            ▲ TOP MOVERS · 1h
+            <span class="poly-section-sub">price ≥10% = critical</span>
+        </div>
+        {% if snap.top_movers %}
+            {% for m in snap.top_movers[:5] %}
+            <div class="poly-row {{ m.severity }}">
+                <div class="poly-row-main">
+                    <a href="{{ m.url }}" target="_blank">{{ m.question[:80] }}</a>
+                </div>
+                <div class="poly-row-meta">
+                    YES <b>{{ '%.0f'|format(m.yes_price * 100) }}¢</b>
+                    {% if m.move_pct_1h > 0 %}
+                    <span class="ok">+{{ '%.1f'|format(m.move_pct_1h) }}%</span>
+                    {% elif m.move_pct_1h < 0 %}
+                    <span class="bad">{{ '%.1f'|format(m.move_pct_1h) }}%</span>
+                    {% else %}
+                    <span class="dim">--</span>
+                    {% endif %}
+                    · vol ${{ '{:,.0f}'.format(m.volume_24h) }}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty">no markets loaded yet</div>
+        {% endif %}
+    </div>
+</div>

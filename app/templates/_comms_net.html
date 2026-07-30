@@ -1,0 +1,26 @@
+{# HOM3 v4f -- Comms network panel: Discord-format. Left rail =
+   NETWORKS (group channels) + MEMBERS (sealed DMs); main column =
+   message scroll + composer. Mode badge is honest: MESH (signed
+   feeds) or LOCAL (sidecar, mesh offline). Wired by the apply hook. #}
+<link rel="stylesheet" href="/static/css/comms_net.css">
+<section class="commsnet" id="commsnet" aria-label="Comms network">
+  <aside class="cnk-rail">
+    <div class="cnk-mode" id="cnk-mode">--</div>
+    <div class="cnk-head">Networks
+      <button class="cnk-add" id="cnk-add-net" title="Join or create"
+              type="button">+</button></div>
+    <div class="cnk-list" id="cnk-nets"></div>
+    <div class="cnk-head">Members</div>
+    <div class="cnk-list" id="cnk-peers"></div>
+  </aside>
+  <div class="cnk-main">
+    <div class="cnk-title" id="cnk-title">select a network</div>
+    <div class="cnk-scroll" id="cnk-scroll" aria-live="polite"></div>
+    <form class="cnk-compose" id="cnk-compose">
+      <input id="cnk-input" autocomplete="off"
+             placeholder="signed transmission..." aria-label="Message">
+      <button type="submit" class="cnk-send">SEND</button>
+    </form>
+  </div>
+</section>
+<script src="/static/js/comms_net.js"></script>

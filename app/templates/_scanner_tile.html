@@ -1,0 +1,66 @@
+<div class="scanner-tile-header">
+    <div>
+        <span class="scanner-title">ARBY SCANNER</span>
+        <span class="scanner-sub">
+            {% if snap.ts %}updated {{ snap.age_seconds if snap.age_seconds else 0 }}s ago{% else %}loading...{% endif %}
+        </span>
+    </div>
+    <div class="scanner-counts">
+        {% if snap.critical_count %}
+        <span class="count-badge critical">{{ snap.critical_count }}!</span>
+        {% endif %}
+        {% if snap.warn_count %}
+        <span class="count-badge warn">{{ snap.warn_count }}</span>
+        {% endif %}
+        {% if not snap.critical_count and not snap.warn_count %}
+        <span class="count-badge quiet">QUIET</span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="scanner-opps">
+    {% if top_funding %}
+    {% for o in top_funding %}
+    <div class="scanner-opp sev-{{ o.severity }}">
+        <span class="opp-type">FND</span>
+        <span class="opp-asset">{{ o.asset }}</span>
+        <span class="opp-detail">
+            L:<span style="color:{{ VENUES[o.long_venue].color }}">{{ VENUES[o.long_venue].name[:4] }}</span>
+            /S:<span style="color:{{ VENUES[o.short_venue].color }}">{{ VENUES[o.short_venue].name[:4] }}</span>
+        </span>
+        <span class="opp-edge">NET +{{ o.net_8h_bp }}bp/8h</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% for o in top_depegs %}
+    <div class="scanner-opp sev-{{ o.severity }}">
+        <span class="opp-type">DEP</span>
+        <span class="opp-asset">{{ o.symbol }}</span>
+        <span class="opp-detail">${{ "%.4f"|format(o.price) }} · {{ o.direction }}</span>
+        <span class="opp-edge">{{ o.net_edge_bp }}bp</span>
+    </div>
+    {% endfor %}
+
+    {% for o in top_lsts %}
+    <div class="scanner-opp sev-{{ o.severity }}">
+        <span class="opp-type">LST</span>
+        <span class="opp-asset">{{ o.symbol }}</span>
+        <span class="opp-detail">{{ o.venue }} · {{ o.unstake_days }}d unlock</span>
+        <span class="opp-edge">-{{ "%.3f"|format(o.discount_pct) }}%</span>
+    </div>
+    {% endfor %}
+
+    {% if not top_funding and not top_depegs and not top_lsts %}
+    <div class="empty">no opportunities above threshold · market quiet</div>
+    {% endif %}
+</div>
+
+<a href="/arby" class="scanner-link">▸ open full scanner</a>
+
+<!-- Hidden data for alert JS to read -->
+<div id="scanner-data"
+     data-severity="{{ snap.top_severity }}"
+     data-critical="{{ snap.critical_count }}"
+     data-warn="{{ snap.warn_count }}"
+     style="display:none"></div>

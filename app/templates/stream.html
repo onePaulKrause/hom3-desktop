@@ -1,0 +1,142 @@
+{% extends "_base.html" %}
+{% block content %}
+<div data-reorderable>
+<section id="stream-sec-1" class="span-12" style="border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <h2 style="margin:0 0 4px 0;font-size:15px;letter-spacing:.08em;">STREAM — your co-host, your stage</h2>
+    <button class="lb-btn" onclick="toggleLitePanel()" style="padding:4px 14px;cursor:pointer;">Lite</button>
+  </div>
+  <div style="font:12px monospace;opacity:.75;">Runs on this machine. No cloud, no meter, no audio leaving. Drop the stage into OBS, join a chat read-only, let the head answer viewers in voice.</div>
+
+  <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+    <div style="border:1px solid #2e4d3c;border-radius:6px;padding:10px;">
+      <h3 style="margin:0;font-size:12px;letter-spacing:.1em;">1 · THE STAGE (OBS)</h3>
+      <div style="font:12px monospace;margin-top:6px;">
+        <label><input type="radio" name="st-bg" value="" checked> transparent</label>
+        <label style="margin-left:10px;"><input type="radio" name="st-bg" value="00ff00"> chroma green</label>
+        <label style="margin-left:10px;"><input type="checkbox" id="st-bar"> show voice bar</label>
+        <label style="margin-left:10px;"><input type="checkbox" id="st-credit"> First Mate tag</label>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:8px;">
+        <input id="st-url" readonly style="flex:1;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;font:12px monospace;padding:4px 8px;">
+        <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="mintStageKey(this)" title="mint a long-lived stage key so OBS survives restarts (requires PIN-unlocked session)">stage key</button>
+        <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="navigator.clipboard.writeText(document.getElementById('st-url').value);this.textContent='copied';setTimeout(()=>this.textContent='copy',1200)">copy</button>
+        <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="window.open(document.getElementById('st-url').value,'_blank')">preview</button>
+      </div>
+      <div style="font:11px monospace;opacity:.65;margin-top:6px;">OBS → Sources → + → Browser → paste. <span class="note" data-level="info">The /stage route can ONLY render the avatar — your dashboard and vault are structurally off-camera.</span></div>
+    </div>
+
+    <div style="border:1px solid #2e4d3c;border-radius:6px;padding:10px;">
+      <h3 style="margin:0;font-size:12px;letter-spacing:.1em;">2 · CHAT (read-only, anonymous)</h3>
+      <div style="display:flex;gap:6px;margin-top:8px;font:12px monospace;align-items:center;">
+        <select id="st-platform" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;">
+          <option value="twitch">Twitch</option>
+          <option value="irc">IRC (any server)</option>
+        </select>
+        <input id="st-channel" placeholder="channel  (irc: host:port/#chan)" style="flex:1;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:4px 8px;">
+        <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="streamJoin()">join</button>
+        <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="streamLeave()">leave</button>
+      </div>
+      <label style="font:12px monospace;display:block;margin-top:6px;"><input type="checkbox" id="st-autochat" onchange="streamUrl()"> co-host answers chat questions in voice (autochat)</label>
+      <div id="st-chat-status" style="font:11px monospace;opacity:.7;margin-top:4px;">not joined</div>
+      <div id="st-chat-feed" style="font:11px monospace;margin-top:6px;max-height:120px;overflow:auto;"></div>
+    </div>
+  </div>
+
+  <div style="margin-top:12px;border:1px solid #2e4d3c;border-radius:6px;padding:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;font-size:12px;letter-spacing:.1em;">YOUR STAGE — live, right here</h3>
+      <span class="note" data-level="info">exactly what OBS will capture; Space talks, autochat answers</span>
+    </div>
+    <div style="margin-top:8px;background:#000;border-radius:6px;overflow:hidden;">
+      <iframe id="stage-preview" src="/stage?overlay=1&bg=101510" style="width:100%;height:380px;border:0;display:block;"></iframe>
+    </div>
+  </div>
+
+  <div style="margin-top:12px;border:1px solid #2e4d3c;border-radius:6px;padding:10px;">
+    <h3 style="margin:0;font-size:12px;letter-spacing:.1em;">GAME MODE — where you actually play</h3>
+    <div style="font:12px monospace;opacity:.75;margin-top:4px;">Your game runs where it always runs — HOME doesn't replace it, it surrounds it. Streaming: OBS captures the game + this stage as overlay. Playing with the co-host on top: run the game <b>borderless windowed</b> and keep the Lite corner face above it (fullscreen-exclusive games paint over everything — that's the GPU, not us). The native always-on-top companion (FM_CORNER) graduates from beta with the head. An in-HOME arcade tile for the kids is a fun post-v1 idea — not faked into v1.</div>
+  </div>
+
+  <div style="margin-top:12px;border:1px solid #2e4d3c;border-radius:6px;padding:10px;">
+    <h3 style="margin:0;font-size:12px;letter-spacing:.1em;">3 · CLIP IT</h3>
+    <div style="font:12px monospace;opacity:.75;margin-top:4px;">Record your session (OBS or anything) → drop the file in <a href="/media" style="color:#9fc7b0;">Media</a> → play → mark IN / mark OUT / ✂ cut. Every clip carries a sha256 + its source + the exact seconds — a clip that can PROVE what it was cut from. Free for clippers now; bounty rails ride the x402 stack in v2.</div>
+    <div id="clip-shelf" style="font:12px monospace;margin-top:8px;">loading clips…</div>
+    <div id="clip-player" style="margin-top:8px;"></div>
+  </div>
+</section>
+<script>
+async function mintStageKey(btn){
+  var sess = sessionStorage.getItem('liteToken');
+  if(!sess){ btn.textContent='unlock PIN first'; setTimeout(function(){btn.textContent='stage key';},1600); return; }
+  try{
+    var r = await fetch('/api/lite/stage_key',{method:'POST',credentials:'same-origin',headers:{'x-lite-token':sess}});
+    var d = await r.json();
+    if(!r.ok){ btn.textContent=(d.detail||'failed'); setTimeout(function(){btn.textContent='stage key';},1600); return; }
+    localStorage.setItem('stageKey', d.token);
+    btn.textContent='✓ minted'; setTimeout(function(){btn.textContent='stage key';},1600);
+    streamUrl();
+  }catch(e){ btn.textContent='error'; }
+}
+function streamUrl(){
+  var bg = document.querySelector('input[name=st-bg]:checked').value;
+  var ch = (document.getElementById('st-channel').value||'').trim();
+  var pf = document.getElementById('st-platform').value;
+  var q = ['overlay=1'];
+  if(bg) q.push('bg='+bg);
+  if(!document.getElementById('st-bar').checked) q.push('bar=0');
+  if(document.getElementById('st-credit').checked) q.push('credit=1');
+  if(ch) q.push('chat='+encodeURIComponent(pf==='twitch'? ch : pf+':'+ch));
+  if(document.getElementById('st-autochat').checked) q.push('autochat=1');
+  var stok = localStorage.getItem('stageKey');
+  if(stok) q.push('lt='+stok);  // long-lived STAGE KEY — OBS survives restarts
+  document.getElementById('st-url').value = location.origin + '/stage?' + q.join('&');
+}
+async function streamJoin(){
+  var pf = document.getElementById('st-platform').value;
+  var ch = (document.getElementById('st-channel').value||'').trim();
+  await fetch('/api/stream/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({platform:pf,channel:ch})});
+  streamUrl();
+}
+async function streamLeave(){
+  await fetch('/api/stream/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:''})});
+}
+async function streamTick(){
+  try{
+    var d = await (await fetch('/api/stream/chat',{credentials:'same-origin'})).json();
+    document.getElementById('st-chat-status').textContent = d.channel ? ((d.connected?'● live: ':'○ connecting: ')+(d.platform||'')+' / '+d.channel) : 'not joined';
+    document.getElementById('st-chat-feed').innerHTML = (d.messages||[]).slice(-8).map(function(m){return '<div><b>'+m.user+':</b> '+m.text.replace(/[<>&]/g,'')+'</div>';}).join('');
+  }catch(e){}
+  setTimeout(streamTick, 4000);
+}
+document.querySelectorAll('#st-bar,#st-credit,input[name=st-bg],#st-channel,#st-platform').forEach(function(el){el.addEventListener('change',streamUrl);el.addEventListener('keyup',streamUrl);});
+function stagePreviewSync(){
+  // mirror the builder into the live preview (keep a visible bg so the
+  // operator sees the head even though OBS gets transparency)
+  var u = document.getElementById('st-url').value.replace(location.origin,'');
+  u = u.indexOf('bg=')>=0 ? u : u + '&bg=101510';
+  var f = document.getElementById('stage-preview');
+  if (f && f.getAttribute('src') !== u) f.setAttribute('src', u);
+}
+async function clipShelf(){
+  try{
+    var d = await (await fetch('/api/media/list',{credentials:'same-origin'})).json();
+    var clips = (d.files||[]).filter(function(f){ return f.name.indexOf('clip-')===0; });
+    var el = document.getElementById('clip-shelf');
+    if(!clips.length){ el.textContent = 'no clips yet — play anything in Media/Library, mark IN/OUT, ✂ cut'; return; }
+    el.innerHTML = '<b>your clips (each carries source + range + sha256):</b><br>' + clips.map(function(f){
+      return '· '+f.name+' <span style="opacity:.5">'+(f.bytes/1048576).toFixed(1)+'MB</span> '
+        + '<button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;" onclick="clipPlay(\''+f.name+'\')">play</button>';
+    }).join('<br>');
+  }catch(e){}
+}
+function clipPlay(name){
+  document.getElementById('clip-player').innerHTML =
+    '<video controls autoplay style="width:100%;max-height:300px;background:#000" src="/api/media/stream/'+encodeURIComponent(name)+'"></video>';
+}
+var _oldStreamUrl = streamUrl;
+streamUrl = function(){ _oldStreamUrl(); stagePreviewSync(); };
+streamUrl(); streamTick(); clipShelf(); setInterval(clipShelf, 15000);
+</script>
+</div>
+{% endblock %}

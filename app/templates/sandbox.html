@@ -1,0 +1,29 @@
+{% extends "_base.html" %}
+{% block title %}SANDBOX{% endblock %}
+{% block content %}
+
+<main class="grid">
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>AGENT SANDBOX</h2>
+            <span class="tile-sub">voxel visualization · agents mirror live ops roles</span>
+        </div>
+        <div id="sandbox-root" style="min-height: 700px;">
+            <div class="empty" style="padding: 40px; text-align: center; color: #64748b;">
+                loading sandbox...
+            </div>
+        </div>
+    </section>
+</main>
+
+<!-- React + Babel standalone (CDN, no build step) -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel" src="/static/sandbox.jsx"></script>
+<script type="text/babel">
+    const root = ReactDOM.createRoot(document.getElementById('sandbox-root'));
+    root.render(React.createElement(LLMOpsSandbox));
+</script>
+
+{% endblock %}

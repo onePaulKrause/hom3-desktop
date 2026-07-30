@@ -1,0 +1,37 @@
+<div class="headline-row">
+    <div class="headline-stat">
+        <div class="headline-label">ALL-TIME TOKENS</div>
+        <div class="headline-value">{{ "{:,}".format(totals.tokens) }}</div>
+        <div class="headline-sub">{{ "{:,}".format(totals.calls) }} calls</div>
+    </div>
+
+    <div class="headline-stat">
+        <div class="headline-label">ALL-TIME COST</div>
+        <div class="headline-value">${{ "%.4f"|format(totals.cost) }}</div>
+        <div class="headline-sub">across {{ totals.runs }} runs</div>
+    </div>
+
+    <div class="headline-stat">
+        <div class="headline-label">REVENUE</div>
+        <div class="headline-value revenue">${{ "{:,.2f}".format(totals.revenue) }}</div>
+        <div class="headline-sub">
+            {% if totals.revenue_sales > 0 and totals.revenue_manual > 0 %}
+            ${{ "{:,.0f}".format(totals.revenue_sales) }} sales + ${{ "{:,.0f}".format(totals.revenue_manual) }} manual
+            {% elif totals.revenue_sales > 0 %}
+            from {{ totals.revenue_sales | int }} won deals
+            {% elif totals.revenue > 0 and totals.cost > 0 %}
+            {{ "%.1f"|format(totals.revenue / totals.cost) }}x ROI
+            {% else %}
+            <a href="#" onclick="openRevenueModal(event)" style="color: var(--ink-dim); text-decoration: underline;">+ add entry</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="headline-stat">
+        <div class="headline-label">NET</div>
+        <div class="headline-value {{ 'ok' if (totals.revenue - totals.cost) >= 0 else 'bad' }}">
+            ${{ "%.2f"|format(totals.revenue - totals.cost) }}
+        </div>
+        <div class="headline-sub">revenue &minus; cost</div>
+    </div>
+</div>

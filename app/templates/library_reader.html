@@ -1,0 +1,898 @@
+{% extends "_base.html" %}
+
+{% block title %}{{ artifact.title }} // LIBRARY{% endblock %}
+
+{% block content %}
+<style>
+    .reader-room {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px 24px;
+        display: grid;
+        grid-template-columns: 1fr 280px;
+        gap: 24px;
+    }
+    @media (max-width: 900px) {
+        .reader-room { grid-template-columns: 1fr; }
+    }
+    .reader-main {
+        background: #14141e;
+        border: 1px solid #2a2a3a;
+        border-radius: 4px;
+        padding: 28px 32px;
+        min-height: 60vh;
+    }
+    .reader-title-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 8px;
+    }
+    .reader-title {
+        font-size: 24px;
+        color: #d4c79a;
+        font-weight: 500;
+        line-height: 1.2;
+        word-break: break-word;
+    }
+    .back-link {
+        font-size: 11px;
+        color: #8a8a9a;
+        text-decoration: none;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        white-space: nowrap;
+        margin-left: 20px;
+    }
+    .back-link:hover { color: #d4c79a; }
+    .reader-meta-bar {
+        font-size: 11px;
+        color: #8a8a9a;
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid #2a2a3a;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    .reader-content {
+        line-height: 1.7;
+        color: #d8d8d8;
+        font-size: 15px;
+    }
+    /* Long-form typography for markdown/text */
+    .reader-content.long-form {
+        font-family: 'Georgia', 'Iowan Old Style', serif;
+        font-size: 16px;
+        line-height: 1.8;
+        max-width: 720px;
+    }
+    .reader-content.long-form h1,
+    .reader-content.long-form h2,
+    .reader-content.long-form h3 {
+        font-family: 'JetBrains Mono', monospace;
+        color: #d4c79a;
+        letter-spacing: 1px;
+        margin-top: 2em;
+        margin-bottom: 0.7em;
+    }
+    .reader-content.long-form h1 { font-size: 22px; }
+    .reader-content.long-form h2 { font-size: 18px; }
+    .reader-content.long-form h3 { font-size: 15px; }
+    .reader-content.long-form p { margin: 1em 0; }
+    .reader-content.long-form code {
+        background: #0e0e16;
+        border: 1px solid #2a2a3a;
+        padding: 1px 6px;
+        border-radius: 2px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 13px;
+        color: #b3d3ff;
+    }
+    .reader-content.long-form pre {
+        background: #0e0e16;
+        border: 1px solid #2a2a3a;
+        padding: 14px 16px;
+        border-radius: 3px;
+        overflow-x: auto;
+    }
+    .reader-content.long-form pre code {
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #c0c0c0;
+    }
+    .reader-content.long-form blockquote {
+        margin: 1em 0;
+        padding-left: 1em;
+        border-left: 3px solid #5a7ab3;
+        color: #b8b8b8;
+        font-style: italic;
+    }
+    /* Media viewers */
+    .reader-pdf, .reader-image, .reader-video, .reader-audio, .reader-3d {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 60vh;
+    }
+    .reader-pdf iframe {
+        width: 100%; height: 75vh; border: 1px solid #2a2a3a; border-radius: 3px;
+    }
+    .reader-image img {
+        max-width: 100%; max-height: 75vh;
+        border: 1px solid #2a2a3a; border-radius: 3px;
+    }
+    .reader-video video {
+        max-width: 100%; max-height: 75vh;
+        border: 1px solid #2a2a3a; border-radius: 3px;
+    }
+    .reader-audio audio { width: 100%; }
+    .reader-3d {
+        flex-direction: column;
+    }
+    .reader-3d .info {
+        color: #8a8a9a; font-size: 11px; margin-top: 12px;
+        text-align: center;
+    }
+    /* Sidebar */
+    .reader-sidebar {
+        font-size: 12px;
+    }
+    .sidebar-section {
+        background: #14141e;
+        border: 1px solid #2a2a3a;
+        border-radius: 4px;
+        padding: 16px;
+        margin-bottom: 16px;
+    }
+    .sidebar-label {
+        font-size: 10px;
+        color: #6a6a7a;
+        text-transform: uppercase;
+        letter-spacing: 1.5px;
+        margin-bottom: 6px;
+    }
+    .sidebar-value {
+        color: #d8d8d8;
+        font-size: 12px;
+        word-break: break-all;
+    }
+    .sidebar-section ul { margin: 0; padding-left: 18px; }
+    .sidebar-section li { margin-bottom: 4px; }
+    .sidebar-actions { display: flex; flex-direction: column; gap: 8px; }
+    .sidebar-actions button, .sidebar-actions a {
+        background: #2d4a8f;
+        border: 1px solid #5a7ab3;
+        color: white;
+        padding: 8px 12px;
+        border-radius: 3px;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        text-decoration: none;
+        text-align: center;
+    }
+    .sidebar-actions button:hover, .sidebar-actions a:hover { background: #3a5cb3; }
+    .sidebar-actions button.danger {
+        background: #4a2d2d;
+        border-color: #7a4a4a;
+    }
+    .sidebar-actions button.danger:hover { background: #6a3a3a; }
+</style>
+
+<div class="reader-room">
+    <div class="reader-main">
+        <div class="reader-title-row">
+            <h1 class="reader-title">{{ artifact.title }}</h1>
+            <a href="/library" class="back-link">← Library</a>
+        </div>
+        <div class="reader-meta-bar">
+            {{ artifact.kind }} ·
+            {{ '%.1f'|format(artifact.size_bytes / 1024) }}KB ·
+            ingested {{ artifact.ingested_at[:10] }}
+            {% if artifact.chain_event_id %}
+                · chain-signed
+            {% else %}
+                · unsigned (session was locked at ingest)
+            {% endif %}
+        </div>
+
+        {% set content_url = "/library/" + artifact.id + "/content" %}
+        {% set fname = (manifest.content_filename or '').lower() %}
+
+        {# home1d: dispatch by filename extension primarily; falls back to
+           kind for binary types (image/video/audio/3d). This lets migrated
+           content (project/vc/transcript with .md files) render as
+           formatted text rather than dumping to a download link. #}
+
+        {% if fname.endswith('.pdf') %}
+            <div class="reader-pdf">
+                <iframe src="{{ content_url }}#toolbar=1&navpanes=0"
+                        style="width: 100%; height: 80vh; border: 1px solid #2a2a3a; border-radius: 3px;"></iframe>
+            </div>
+            <div style="margin-top:10px; text-align:center; display:flex; gap:10px; justify-content:center; align-items:center;">
+                <a href="{{ content_url }}" download style="color:#5a7ab3; font-size:11px;">
+                    Download {{ manifest.content_filename }}
+                </a>
+                <span style="color:#444;">·</span>
+                <button onclick="openReplaceContent()" style="background:#2d4a8f; border:1px solid #5a7ab3;
+                    color:white; padding:5px 14px; border-radius:3px; cursor:pointer;
+                    font-family:inherit; font-size:11px; text-transform:uppercase; letter-spacing:1px;">
+                    ↑ Replace content
+                </button>
+            </div>
+        {% elif fname.endswith('.xlsx') or fname.endswith('.xls') or fname.endswith('.csv') or fname.endswith('.tsv') %}
+            {# home1g: spreadsheet preview — render CSV/TSV inline as table;
+               XLSX/XLS get a clean download CTA since rendering Excel in browser
+               requires a full library (deferred). #}
+            {% if fname.endswith('.csv') or fname.endswith('.tsv') %}
+                <div id="csv-table-content" style="background:#0e0e16; border:1px solid #2a2a3a;
+                    border-radius:3px; padding:14px; overflow:auto; max-height:75vh;">
+                    <em>loading...</em>
+                </div>
+                <script>
+                (async function() {
+                    const r = await fetch("{{ content_url }}");
+                    const text = await r.text();
+                    const sep = "{{ fname }}".endsWith('.tsv') ? '\t' : ',';
+                    const rows = text.split(/\r?\n/).filter(l => l.length > 0);
+                    const max = Math.min(rows.length, 500);
+                    let html = '<table style="border-collapse:collapse; font-size:12px; color:#c0c0c0; font-family:monospace;">';
+                    for (let i = 0; i < max; i++) {
+                        const cells = rows[i].split(sep);
+                        const tag = (i === 0) ? 'th' : 'td';
+                        html += '<tr>';
+                        for (const c of cells) {
+                            html += `<${tag} style="border:1px solid #2a2a3a; padding:4px 8px; text-align:left; ${i===0?'background:#181826; color:#d4c79a;':''}">${escapeHtml(c)}</${tag}>`;
+                        }
+                        html += '</tr>';
+                    }
+                    html += '</table>';
+                    if (rows.length > max) {
+                        html += `<div style="color:#8a8a9a; padding:10px; font-size:11px;">showing first ${max} of ${rows.length} rows. download for full file.</div>`;
+                    }
+                    document.getElementById('csv-table-content').innerHTML = html;
+                    function escapeHtml(s) {
+                        return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+                    }
+                })();
+                </script>
+            {% else %}
+                <div style="text-align:center; padding:60px 40px; background:#181826;
+                    border:1px solid #2a2a3a; border-radius:6px;">
+                    <div style="font-size:48px; margin-bottom:14px;">📊</div>
+                    <div style="color:#d4c79a; font-size:14px; margin-bottom:6px;">
+                        Spreadsheet preview not available in-browser
+                    </div>
+                    <div style="color:#8a8a9a; font-size:12px; margin-bottom:18px;">
+                        Excel files render best in Excel, Numbers, or LibreOffice.
+                    </div>
+                    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                        <a href="{{ content_url }}" download
+                           style="display:inline-block; background:#2d4a8f; color:white;
+                                  border:1px solid #5a7ab3; padding:10px 24px;
+                                  border-radius:3px; text-decoration:none;
+                                  font-size:12px; letter-spacing:1px; text-transform:uppercase;">
+                            Download
+                        </a>
+                        <button onclick="openReplaceContent()" style="background:#4a6a3f;
+                                color:white; border:1px solid #6a8a5f; padding:10px 24px;
+                                border-radius:3px; cursor:pointer; font-family:inherit;
+                                font-size:12px; letter-spacing:1px; text-transform:uppercase;">
+                            ↑ Replace
+                        </button>
+                    </div>
+                    <div style="margin-top:12px; color:#6a6a7a; font-size:10px;">
+                        {{ manifest.content_filename }} · {{ artifact.size_bytes }} bytes
+                    </div>
+                </div>
+            {% endif %}
+        {% elif fname.endswith('.pptx') or fname.endswith('.ppt') or fname.endswith('.key') %}
+            <div style="text-align:center; padding:60px 40px; background:#181826;
+                border:1px solid #2a2a3a; border-radius:6px;">
+                <div style="font-size:48px; margin-bottom:14px;">🎞️</div>
+                <div style="color:#d4c79a; font-size:14px; margin-bottom:6px;">
+                    Slideshow preview not available in-browser
+                </div>
+                <div style="color:#8a8a9a; font-size:12px; margin-bottom:18px;">
+                    Presentations render best in PowerPoint, Keynote, or LibreOffice Impress.
+                </div>
+                <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                    <a href="{{ content_url }}" download
+                       style="display:inline-block; background:#2d4a8f; color:white;
+                              border:1px solid #5a7ab3; padding:10px 24px;
+                              border-radius:3px; text-decoration:none;
+                              font-size:12px; letter-spacing:1px; text-transform:uppercase;">
+                        Download
+                    </a>
+                    <button onclick="openReplaceContent()" style="background:#4a6a3f;
+                            color:white; border:1px solid #6a8a5f; padding:10px 24px;
+                            border-radius:3px; cursor:pointer; font-family:inherit;
+                            font-size:12px; letter-spacing:1px; text-transform:uppercase;">
+                        ↑ Replace
+                    </button>
+                </div>
+                <div style="margin-top:12px; color:#6a6a7a; font-size:10px;">
+                    {{ manifest.content_filename }} · {{ artifact.size_bytes }} bytes
+                </div>
+            </div>
+        {% elif fname.endswith('.docx') or fname.endswith('.doc') %}
+            {# home1g: surface .docx as clean download with replace #}
+            <div style="text-align:center; padding:60px 40px; background:#181826;
+                border:1px solid #2a2a3a; border-radius:6px;">
+                <div style="font-size:48px; margin-bottom:14px;">📝</div>
+                <div style="color:#d4c79a; font-size:14px; margin-bottom:6px;">
+                    Word document preview not available in-browser
+                </div>
+                <div style="color:#8a8a9a; font-size:12px; margin-bottom:18px;">
+                    .docx files render best in Word, Pages, or LibreOffice Writer.
+                </div>
+                <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                    <a href="{{ content_url }}" download
+                       style="display:inline-block; background:#2d4a8f; color:white;
+                              border:1px solid #5a7ab3; padding:10px 24px;
+                              border-radius:3px; text-decoration:none;
+                              font-size:12px; letter-spacing:1px; text-transform:uppercase;">
+                        Download
+                    </a>
+                    <button onclick="openReplaceContent()" style="background:#4a6a3f;
+                            color:white; border:1px solid #6a8a5f; padding:10px 24px;
+                            border-radius:3px; cursor:pointer; font-family:inherit;
+                            font-size:12px; letter-spacing:1px; text-transform:uppercase;">
+                        ↑ Replace
+                    </button>
+                </div>
+                <div style="margin-top:12px; color:#6a6a7a; font-size:10px;">
+                    {{ manifest.content_filename }} · {{ artifact.size_bytes }} bytes
+                </div>
+            </div>
+        {% elif fname.endswith('.md') or fname.endswith('.markdown') or fname.endswith('.txt') or fname.endswith('.html') or fname.endswith('.htm') %}
+            <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+                <button id="edit-toggle-btn" onclick="toggleEdit()"
+                    style="background:#2d4a8f; border:1px solid #5a7ab3; color:white;
+                           padding:5px 14px; border-radius:3px; cursor:pointer;
+                           font-family:inherit; font-size:11px; text-transform:uppercase;
+                           letter-spacing:1px;">Edit</button>
+            </div>
+            <div id="reader-text-content" class="reader-content long-form">
+                <em>loading content...</em>
+            </div>
+            <div id="reader-edit-pane" style="display:none;">
+                <textarea id="reader-edit-textarea"
+                    style="width:100%; min-height:60vh; background:#0e0e16;
+                           border:1px solid #2a2a3a; border-radius:3px;
+                           color:#d8d8d8; padding:14px 16px;
+                           font-family:'JetBrains Mono', monospace; font-size:13px;
+                           line-height:1.6; box-sizing:border-box; resize:vertical;"></textarea>
+                <div style="margin-top:10px; display:flex; gap:8px;">
+                    <button onclick="saveContent()" id="save-btn"
+                        style="background:#4a6a3f; border:1px solid #6a8a5f; color:white;
+                               padding:8px 16px; border-radius:3px; cursor:pointer;
+                               font-family:inherit; font-size:12px; text-transform:uppercase;">Save</button>
+                    <button onclick="cancelEdit()"
+                        style="background:#333; border:1px solid #555; color:#ccc;
+                               padding:8px 16px; border-radius:3px; cursor:pointer;
+                               font-family:inherit; font-size:12px;">Cancel</button>
+                    <span id="edit-status" style="margin-left:auto; align-self:center;
+                                                   color:#8a8a9a; font-size:11px;"></span>
+                </div>
+            </div>
+            <script>
+            (async function() {
+                const r = await fetch("{{ content_url }}");
+                const text = await r.text();
+                const filename = "{{ manifest.content_filename or '' }}";
+                const lower = filename.toLowerCase();
+                const el = document.getElementById('reader-text-content');
+                if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
+                    el.innerHTML = renderMarkdown(text);
+                } else if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+                    el.innerHTML = text;
+                } else {
+                    el.innerHTML = '<pre>' + escapeHtml(text) + '</pre>';
+                }
+            })();
+            function escapeHtml(s) {
+                return s.replace(/[&<>"']/g, c => ({
+                    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+                }[c]));
+            }
+            function renderMarkdown(md) {
+                // Minimal markdown renderer. Handles headings, bold, italic,
+                // code blocks, inline code, lists, blockquotes, paragraphs.
+                let html = md;
+                // Code blocks first (to prevent inner markdown processing)
+                const codeBlocks = [];
+                    html = html.replace(/```([\s\S]*?)```/g, (m, code) => {
+                        codeBlocks.push(code);
+                        return `\x00CODEBLOCK${codeBlocks.length - 1}\x00`;
+                    });
+                    // Escape HTML in remaining content
+                    html = escapeHtml(html);
+                    // Headings
+                    html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+                    html = html.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+                    html = html.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+                    // Bold, italic
+                    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+                    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+                    // Inline code
+                    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+                    // Blockquotes
+                    html = html.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+                    // Lists (simple)
+                    html = html.replace(/^[-*] (.+)$/gm, '<li>$1</li>');
+                    html = html.replace(/(<li>.*<\/li>(\n|$))+/g, m => '<ul>' + m + '</ul>');
+                    // Paragraphs from double newlines
+                    html = html.split(/\n\n+/).map(block => {
+                        if (block.match(/^<(h[123]|ul|blockquote|pre)/)) return block;
+                        if (block.trim() === '') return '';
+                        return '<p>' + block.replace(/\n/g, '<br>') + '</p>';
+                    }).join('\n');
+                    // Restore code blocks
+                    html = html.replace(/\x00CODEBLOCK(\d+)\x00/g, (m, i) => {
+                        return '<pre><code>' + escapeHtml(codeBlocks[parseInt(i)]) + '</code></pre>';
+                    });
+                    return html;
+                }
+            </script>
+        {% elif artifact.kind == "image" %}
+            <div class="reader-image">
+                <img src="{{ content_url }}" alt="{{ artifact.title }}">
+            </div>
+        {% elif artifact.kind == "video" %}
+            <div class="reader-video">
+                <video controls preload="metadata" playsinline
+                       controlslist="nodownload"
+                       style="width: 100%; max-height: 75vh; background: #000;">
+                    <source src="{{ content_url }}">
+                    Your browser does not support inline video playback.
+                    <a href="{{ content_url }}" download style="color:#5a7ab3;">Download</a>
+                </video>
+                <div style="font-size:11px; color:#6a6a7a; margin-top:8px; text-align:center;">
+                    {{ manifest.content_filename }}
+                    {% if manifest.media_encrypted %}
+                    · <span style="color:#79e08f;">encrypted at rest</span>
+                    {% endif %}
+                </div>
+            </div>
+        {% elif artifact.kind == "audio" %}
+            <div class="reader-audio">
+                <audio controls>
+                    <source src="{{ content_url }}">
+                </audio>
+            </div>
+        {% elif artifact.kind == "3d" %}
+            <div id="three-viewer" style="width:100%; height:75vh; background:#0e0e16;
+                border:1px solid #2a2a3a; border-radius:3px; position:relative;">
+                <div id="three-fallback" style="display:flex; flex-direction:column;
+                    align-items:center; justify-content:center; height:100%;
+                    color:#8a8a9a; text-align:center; padding:20px;">
+                    <div style="font-size:48px; margin-bottom:14px;">🧊</div>
+                    <div style="font-size:14px; color:#d4c79a; margin-bottom:8px;">{{ manifest.content_filename }}</div>
+                    <div id="three-status" style="font-size:11px;">checking for vendored three.js...</div>
+                    <div style="margin-top:14px;">
+                        <a href="{{ content_url }}" download style="color:#5a7ab3;">Download original</a>
+                    </div>
+                </div>
+            </div>
+            <script>
+            // home1b: optional three.js 3D viewer.
+            // Checks for /static/vendored/three.min.js, GLTFLoader.js, OrbitControls.js.
+            // If any are missing, falls back to download-only view.
+            (async function() {
+                const statusEl = document.getElementById('three-status');
+
+                async function fileExists(url) {
+                    try {
+                        const r = await fetch(url, { method: 'HEAD' });
+                        return r.ok;
+                    } catch (e) { return false; }
+                }
+
+                const threeExists = await fileExists('/static/vendored/three.min.js');
+                const loaderExists = await fileExists('/static/vendored/GLTFLoader.js');
+                const controlsExists = await fileExists('/static/vendored/OrbitControls.js');
+
+                if (!threeExists || !loaderExists || !controlsExists) {
+                    statusEl.innerHTML =
+                        'Interactive 3D viewer requires three.js to be vendored locally. ' +
+                        '<br>See <code>app/static/vendored/README.md</code> for setup.';
+                    return;
+                }
+
+                statusEl.textContent = 'loading three.js...';
+
+                // Load scripts in order
+                function loadScript(src) {
+                    return new Promise((resolve, reject) => {
+                        const s = document.createElement('script');
+                        s.src = src;
+                        s.onload = resolve;
+                        s.onerror = reject;
+                        document.head.appendChild(s);
+                    });
+                }
+
+                try {
+                    await loadScript('/static/vendored/three.min.js');
+                    await loadScript('/static/vendored/GLTFLoader.js');
+                    await loadScript('/static/vendored/OrbitControls.js');
+                } catch (e) {
+                    statusEl.textContent = 'Failed to load three.js: ' + e.message;
+                    return;
+                }
+
+                if (!window.THREE) {
+                    statusEl.textContent = 'three.js loaded but THREE global not present';
+                    return;
+                }
+
+                // Hide fallback, init viewer
+                document.getElementById('three-fallback').style.display = 'none';
+                const viewer = document.getElementById('three-viewer');
+                const width = viewer.clientWidth;
+                const height = viewer.clientHeight;
+
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x0e0e16);
+
+                const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+                camera.position.set(2, 2, 4);
+
+                const renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(width, height);
+                renderer.setPixelRatio(window.devicePixelRatio);
+                viewer.appendChild(renderer.domElement);
+
+                // Lights
+                scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                dirLight.position.set(5, 10, 7);
+                scene.add(dirLight);
+
+                // Grid
+                const grid = new THREE.GridHelper(10, 10, 0x2a2a3a, 0x1a1a26);
+                scene.add(grid);
+
+                // Orbit controls
+                const OrbitControlsClass = THREE.OrbitControls ||
+                    (window.OrbitControls) || null;
+                let controls = null;
+                if (OrbitControlsClass) {
+                    controls = new OrbitControlsClass(camera, renderer.domElement);
+                    controls.enableDamping = true;
+                    controls.dampingFactor = 0.05;
+                }
+
+                // Load model
+                const LoaderClass = THREE.GLTFLoader || window.GLTFLoader;
+                if (!LoaderClass) {
+                    statusEl.textContent = 'GLTFLoader not registered on THREE namespace';
+                    return;
+                }
+                const loader = new LoaderClass();
+                loader.load(
+                    '{{ content_url }}',
+                    (gltf) => {
+                        scene.add(gltf.scene);
+                        // Auto-fit
+                        const box = new THREE.Box3().setFromObject(gltf.scene);
+                        const size = box.getSize(new THREE.Vector3()).length();
+                        const center = box.getCenter(new THREE.Vector3());
+                        gltf.scene.position.x -= center.x;
+                        gltf.scene.position.y -= center.y;
+                        gltf.scene.position.z -= center.z;
+                        camera.position.set(size * 0.6, size * 0.5, size * 1.2);
+                        camera.near = size / 100;
+                        camera.far = size * 100;
+                        camera.updateProjectionMatrix();
+                        if (controls) controls.target.set(0, 0, 0);
+                    },
+                    undefined,
+                    (err) => {
+                        document.getElementById('three-fallback').style.display = '';
+                        statusEl.textContent = 'Failed to load model: ' + err.message;
+                    }
+                );
+
+                function animate() {
+                    requestAnimationFrame(animate);
+                    if (controls) controls.update();
+                    renderer.render(scene, camera);
+                }
+                animate();
+            })();
+            </script>
+        {% elif artifact.kind == "code" %}
+            <div id="reader-code-content" class="reader-content">
+                <em>loading...</em>
+            </div>
+            <script>
+            (async function() {
+                const r = await fetch("{{ content_url }}");
+                const text = await r.text();
+                const el = document.getElementById('reader-code-content');
+                el.innerHTML = '<pre style="background:#0e0e16; border:1px solid #2a2a3a; padding:14px; border-radius:3px; overflow-x:auto;"><code style="font-family:monospace; font-size:12px; color:#c0c0c0; line-height:1.5;">' +
+                    text.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])) + '</code></pre>';
+            })();
+            </script>
+        {% else %}
+            <div style="text-align:center; padding:40px; color:#8a8a9a;">
+                <div style="font-size:13px;">{{ artifact.kind }} artifact</div>
+                <div style="margin-top:10px; font-size:11px;">
+                    <a href="{{ content_url }}" download style="color:#5a7ab3;">Download {{ manifest.content_filename }}</a>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="reader-sidebar">
+        <div class="sidebar-section">
+            <div class="sidebar-label">Provenance</div>
+            <div class="sidebar-value">
+                {% if artifact.chain_event_id %}
+                    ✓ Chain-signed<br>
+                    <span style="color:#6a6a7a; font-size:10px;">event: {{ artifact.chain_event_id }}</span>
+                {% else %}
+                    ⚠ Unsigned<br>
+                    <span style="color:#6a6a7a; font-size:10px;">session was locked at ingest</span>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if artifact.tags %}
+        <div class="sidebar-section">
+            <div class="sidebar-label">Tags <a href="#" onclick="editTags(event)" style="float:right; color:#5a7ab3; text-decoration:none; font-size:10px;">edit</a></div>
+            <div class="sidebar-value" id="tags-display">
+                {% for tag in artifact.tags %}
+                    <a href="/library?tag={{ tag }}" style="color:#5a7ab3; text-decoration:none; margin-right:4px;">#{{ tag }}</a>
+                {% endfor %}
+            </div>
+            <div id="tags-edit" style="display:none;">
+                <input id="tags-input" type="text"
+                    value="{{ ','.join(artifact.tags) }}"
+                    style="width: 100%; background: #0e0e16; border: 1px solid #2a2a3a;
+                           border-radius: 3px; color: #e0e0e0; padding: 6px 8px;
+                           font-family: inherit; font-size: 12px; box-sizing: border-box;">
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                    <button onclick="saveTags()" style="flex:1; background: #4a6a3f; color:white; border:none; padding:6px; border-radius:3px; cursor:pointer; font-family:inherit; font-size:11px;">Save</button>
+                    <button onclick="cancelEditTags()" style="background:#333; color:#ccc; border:none; padding:6px 10px; border-radius:3px; cursor:pointer; font-family:inherit; font-size:11px;">Cancel</button>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="sidebar-section">
+            <div class="sidebar-label">Tags <a href="#" onclick="editTags(event)" style="float:right; color:#5a7ab3; text-decoration:none; font-size:10px;">+ add</a></div>
+            <div class="sidebar-value" id="tags-display" style="color:#6a6a7a; font-style:italic; font-size:11px;">no tags yet</div>
+            <div id="tags-edit" style="display:none;">
+                <input id="tags-input" type="text" placeholder="comma-separated tags"
+                    style="width: 100%; background: #0e0e16; border: 1px solid #2a2a3a;
+                           border-radius: 3px; color: #e0e0e0; padding: 6px 8px;
+                           font-family: inherit; font-size: 12px; box-sizing: border-box;">
+                <div style="display:flex; gap:6px; margin-top:6px;">
+                    <button onclick="saveTags()" style="flex:1; background: #4a6a3f; color:white; border:none; padding:6px; border-radius:3px; cursor:pointer; font-family:inherit; font-size:11px;">Save</button>
+                    <button onclick="cancelEditTags()" style="background:#333; color:#ccc; border:none; padding:6px 10px; border-radius:3px; cursor:pointer; font-family:inherit; font-size:11px;">Cancel</button>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="sidebar-section">
+            <div class="sidebar-label">Storage</div>
+            <div class="sidebar-value">
+                Zip-packaged<br>
+                <span style="color:#6a6a7a; font-size:10px;">id: {{ artifact.id }}</span><br>
+                <span style="color:#6a6a7a; font-size:10px;">{{ '%.1f'|format(artifact.size_bytes / 1024) }} KB compressed</span>
+            </div>
+        </div>
+
+        {% if manifest.celestial_witness %}
+        <div class="sidebar-section">
+            <div class="sidebar-label">Celestial Witness</div>
+            <div class="sidebar-value">{{ manifest.celestial_witness }}</div>
+        </div>
+        {% else %}
+        <div class="sidebar-section" style="opacity:0.6;">
+            <div class="sidebar-label">Celestial Witness</div>
+            <div class="sidebar-value" style="font-size:10px; color:#6a6a7a;">
+                Will populate when Nav Station Phase 3 ships
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="sidebar-section">
+            <div class="sidebar-label">Actions</div>
+            <div class="sidebar-actions">
+                <a href="{{ content_url }}" download>Download Original</a>
+                <button class="danger" onclick="doDelete()">Delete Artifact</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function doDelete() {
+    if (!confirm('Delete this artifact permanently? The zip will be removed from disk.')) return;
+    try {
+        const r = await fetch('/api/library/{{ artifact.id }}', {
+            method: 'DELETE',
+            credentials: 'same-origin',
+        });
+        if (r.ok) {
+            window.location.href = '/library';
+        } else {
+            alert('Delete failed: ' + r.status);
+        }
+    } catch (e) { alert('Error: ' + e.message); }
+}
+
+function editTags(event) {
+    event.preventDefault();
+    document.getElementById('tags-display').style.display = 'none';
+    document.getElementById('tags-edit').style.display = '';
+    document.getElementById('tags-input').focus();
+}
+function cancelEditTags() {
+    document.getElementById('tags-display').style.display = '';
+    document.getElementById('tags-edit').style.display = 'none';
+}
+async function saveTags() {
+    const raw = document.getElementById('tags-input').value;
+    const tags = raw.split(',').map(t => t.trim()).filter(t => t);
+    try {
+        const r = await fetch('/api/library/{{ artifact.id }}/tags', {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ tags: tags }),
+            credentials: 'same-origin',
+        });
+        if (r.ok) {
+            location.reload();
+        } else {
+            alert('Save failed: ' + r.status);
+        }
+    } catch (e) { alert('Error: ' + e.message); }
+}
+
+// home1d: inline content edit
+let _editOriginalContent = null;
+
+async function toggleEdit() {
+    const viewPane = document.getElementById('reader-text-content');
+    const editPane = document.getElementById('reader-edit-pane');
+    const btn = document.getElementById('edit-toggle-btn');
+    const textarea = document.getElementById('reader-edit-textarea');
+    if (!viewPane || !editPane) return;
+
+    // Fetch the raw source (not the rendered version)
+    try {
+        const r = await fetch("/library/{{ artifact.id }}/content");
+        const text = await r.text();
+        _editOriginalContent = text;
+        textarea.value = text;
+    } catch (e) {
+        alert('Could not load content for edit: ' + e.message);
+        return;
+    }
+    viewPane.style.display = 'none';
+    editPane.style.display = '';
+    btn.style.display = 'none';
+    textarea.focus();
+}
+
+function cancelEdit() {
+    document.getElementById('reader-text-content').style.display = '';
+    document.getElementById('reader-edit-pane').style.display = 'none';
+    document.getElementById('edit-toggle-btn').style.display = '';
+    document.getElementById('edit-status').textContent = '';
+}
+
+async function saveContent() {
+    const newContent = document.getElementById('reader-edit-textarea').value;
+    if (newContent === _editOriginalContent) {
+        document.getElementById('edit-status').textContent = 'No changes';
+        setTimeout(cancelEdit, 800);
+        return;
+    }
+    const btn = document.getElementById('save-btn');
+    const status = document.getElementById('edit-status');
+    btn.disabled = true;
+    status.textContent = 'saving...';
+    try {
+        const r = await fetch('/api/library/{{ artifact.id }}/content', {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ content: newContent }),
+            credentials: 'same-origin',
+        });
+        if (r.ok) {
+            const d = await r.json().catch(() => ({}));
+            if (d.version) {
+                status.textContent = 'saved as version ' + d.version + ' (prior preserved, witnessed). reloading...';
+            } else {
+                status.textContent = 'saved. reloading...';
+            }
+            setTimeout(() => location.reload(), 900);
+        } else {
+            const body = await r.text();
+            alert('Save failed (' + r.status + '): ' + body);
+            btn.disabled = false;
+            status.textContent = '';
+        }
+    } catch (e) {
+        alert('Error: ' + e.message);
+        btn.disabled = false;
+        status.textContent = '';
+    }
+}
+
+// home1g: Working-document FULL expansion — replace content for binary artifacts.
+// Operator downloads the file, edits externally, uploads the modified version.
+function openReplaceContent() {
+    // Create the hidden input on demand if it doesn't exist
+    let input = document.getElementById('replace-content-input');
+    if (!input) {
+        input = document.createElement('input');
+        input.type = 'file';
+        input.id = 'replace-content-input';
+        input.style.display = 'none';
+        input.onchange = doReplaceContent;
+        document.body.appendChild(input);
+    }
+    input.click();
+}
+
+async function doReplaceContent() {
+    const input = document.getElementById('replace-content-input');
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const currentFilename = "{{ manifest.content_filename or '' }}";
+    const preserveName = file.name === currentFilename;
+    let confirmMsg;
+    if (preserveName) {
+        confirmMsg = `Replace content of "${currentFilename}" with the uploaded version?\n\nThis is atomic — the artifact's zip is rewritten in place.`;
+    } else {
+        confirmMsg = `Upload has a different filename: "${file.name}"\nCurrent: "${currentFilename}"\n\nReplace and update filename? (Click Cancel to preserve the existing filename.)`;
+    }
+    const updateFilename = !preserveName && confirm(confirmMsg);
+    if (!preserveName && !updateFilename) {
+        if (!confirm(`Keep filename "${currentFilename}" and replace content only?`)) {
+            input.value = '';
+            return;
+        }
+    } else if (preserveName) {
+        if (!confirm(confirmMsg)) {
+            input.value = '';
+            return;
+        }
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('preserve_filename', preserveName || !updateFilename ? 'true' : 'false');
+    try {
+        const r = await fetch('/api/library/{{ artifact.id }}/replace_content', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin',
+        });
+        if (r.ok) {
+            const data = await r.json();
+            alert(`Replaced. New size: ${data.new_size_bytes} bytes.`);
+            location.reload();
+        } else {
+            const body = await r.text();
+            alert('Replace failed (' + r.status + '): ' + body);
+        }
+    } catch (e) {
+        alert('Error: ' + e.message);
+    } finally {
+        input.value = '';
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,4 @@
+#!/bin/bash
+# HOM3.app launcher: finds the HOM3 folder next to the .app and runs it.
+DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+exec "$DIR/HOM3.command"

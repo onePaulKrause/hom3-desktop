@@ -1,0 +1,27 @@
+.charthouse{border:1px solid var(--hom3-line,#22384f);background:var(--hom3-panel,#0d1826);color:var(--hom3-fg,#d8e4f0);font-family:ui-monospace,Menlo,Consolas,monospace;padding:10px;margin-bottom:14px;font-size:12px}
+.cht-bar{display:flex;align-items:center;gap:10px;border-bottom:1px solid #22384f;padding-bottom:6px;margin-bottom:8px}
+.cht-brand{font-weight:700;letter-spacing:.28em}
+.cht-sub{opacity:.6;letter-spacing:.15em}
+.cht-chain{margin-left:auto;font-size:11px;padding:1px 7px;border:1px solid #2c4a63}
+.cht-chain.ok{color:#63d19a;border-color:#63d19a}.cht-chain.bad{color:#e86a6a;border-color:#e86a6a}
+.cht-counters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.cht-chip{border:1px solid #2c4a63;padding:1px 7px;letter-spacing:.1em}
+.cht-add{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.cht-add input,.cht-add select{background:#0a1220;color:#d8e4f0;border:1px solid #2c4a63;padding:4px 6px;font:inherit}
+.cht-add input#cht-txt,.cht-add input#cht-rq{flex:1;min-width:180px}
+.cht-mini{background:#16283f;color:#d8e4f0;border:1px solid #3a5a73;padding:4px 10px;cursor:pointer;letter-spacing:.1em;font:inherit}
+.cht-mini:hover{background:#20374f}
+.cht-h{margin:8px 0 4px;opacity:.7;letter-spacing:.1em}
+.cht-scroll{max-height:180px;overflow:auto;border:1px solid #1a2c40}
+.cht-tall{max-height:300px}
+.cht-row,.cht-hit{display:flex;gap:8px;align-items:baseline;padding:3px 6px;border-bottom:1px solid #14202e}
+.cht-row.dead{opacity:.4;text-decoration:line-through}
+.cht-w{min-width:34px;text-align:right;font-weight:700}
+.t-leg{color:#e8c33d}.t-core{color:#63b3d1}.t-work{color:#8fa8bf}.t-log{opacity:.7}.t-chaff{opacity:.5}
+.cht-tier{min-width:74px;font-size:10px;letter-spacing:.1em}
+.cht-cat{min-width:70px;opacity:.7}.cht-agent{min-width:110px;opacity:.8}
+.cht-txt{flex:1}.cht-score{min-width:44px;color:#63d19a;font-weight:700}
+.cht-acts{display:flex;gap:4px}
+.cht-x{background:#12202e;border:1px solid #2c4a63;color:#9fb4c8;font-size:10px;padding:1px 6px;cursor:pointer}
+.cht-x:hover{background:#20374f;color:#fff}
+.cht-empty{padding:8px;opacity:.5}

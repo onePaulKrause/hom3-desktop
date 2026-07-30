@@ -1,0 +1,558 @@
+{% extends "_base.html" %}
+
+{% block content %}
+<style>
+  #sky-wrap{ position:relative; height:74vh; min-height:480px; overflow:hidden; border:1px solid var(--border);
+             border-radius:8px; background:#02050c; touch-action:none; -webkit-user-select:none; user-select:none; cursor:grab; }
+  #sky-gl{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #sky-labels{ position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .sky-lab{ position:absolute; transform:translate(-50%,-50%); font-size:11px; letter-spacing:0.12em;
+            color:rgba(150,190,240,0.75); text-shadow:0 0 8px rgba(0,0,0,0.9); white-space:nowrap; }
+  .sky-lab.sel{ color:#ffd77a; font-weight:700; }
+  .sky-card{ position:absolute; left:12px; bottom:12px; max-width:330px; background:rgba(4,10,20,0.88);
+             border:1px solid var(--border-lit); border-radius:8px; padding:10px 12px; font-size:12px;
+             color:var(--ink); display:none; backdrop-filter:blur(4px); }
+  .sky-ctl{ position:absolute; top:10px; left:10px; right:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .sky-ctl input{ background:rgba(6,14,26,0.8); border:1px solid var(--border); color:var(--ink);
+                  padding:6px 10px; border-radius:7px; font-family:inherit; font-size:12px; outline:none; width:220px; }
+  .sky-tgl{ padding:5px 10px; background:rgba(6,14,26,0.8); border:1px solid var(--border); border-radius:7px;
+            color:var(--ink-dim); font-family:inherit; font-size:10px; letter-spacing:0.1em; cursor:pointer; }
+  .sky-tgl.on{ color:var(--accent); border-color:var(--accent); }
+  .sky-shoot{ position:absolute; width:130px; height:2px; pointer-events:none;
+              background:linear-gradient(90deg, rgba(255,255,255,0), rgba(220,235,255,0.95));
+              border-radius:2px; animation:shoot 0.9s ease-out forwards; }
+  @keyframes shoot{ from{ opacity:0; transform:translate(0,0) rotate(var(--ang)); }
+                    12%{ opacity:1; } to{ opacity:0; transform:translate(var(--dx),var(--dy)) rotate(var(--ang)); } }
+</style>
+
+<main class="grid">
+  <section class="tile span-12">
+    <div class="tile-head">
+      <h2>STARS &middot; STAND UNDER YOUR SKY
+        <span class="info-icon" onclick="toggleInfo('stars')">i</span></h2>
+      <span class="tile-sub" id="stars-sub">computing your sky&hellip;</span>
+    </div>
+    <div id="info-stars" class="info-pop" style="margin:0 4px 8px;">
+      A live planetarium of the sky over your location, right now. Drag to look around,
+      scroll or pinch to zoom, tap any star to identify its constellation, or search one
+      and be turned to face it. Computed locally from your manually-set location against
+      a bundled, frozen catalog (193 stars, 32 constellation figures) plus the offline
+      ephemeris for the sun, moon and planets. Positions only &mdash; the raw location
+      never leaves this machine.
+    </div>
+    <div style="padding:10px;">
+      <div id="sky-wrap">
+        <canvas id="sky-gl"></canvas>
+        <div id="sky-labels"></div>
+        <div class="sky-ctl">
+          <input id="sky-q" placeholder="find a constellation or star&hellip;" autocomplete="off" spellcheck="false">
+          <button class="sky-tgl on" id="tg-lines">LINES</button>
+          <button class="sky-tgl on" id="tg-names">NAMES</button>
+          <button class="sky-tgl" id="tg-grid">GRID</button>
+          <button class="sky-tgl" id="tg-ghost">BELOW HORIZON</button>
+        </div>
+        <div class="sky-card" id="sky-card"></div>
+      </div>
+      <div id="stars-legend" style="font-size:11px; color:var(--ink-dim); margin-top:10px; text-align:center;"></div>
+    </div>
+  </section>
+</main>
+
+<script type="application/json" id="sky-extras">
+{
+ "con_names": {"Ori":"Orion","UMa":"Ursa Major","UMi":"Ursa Minor","Cas":"Cassiopeia","Cyg":"Cygnus","Lyr":"Lyra","Aql":"Aquila","Sco":"Scorpius","Sgr":"Sagittarius","Leo":"Leo","Tau":"Taurus","Gem":"Gemini","CMa":"Canis Major","CMi":"Canis Minor","Aur":"Auriga","Per":"Perseus","And":"Andromeda","Peg":"Pegasus","Boo":"Bootes","Vir":"Virgo","CrB":"Corona Borealis","Cep":"Cepheus","Dra":"Draco","Cru":"Crux","Cen":"Centaurus","Ari":"Aries","Car":"Carina","Oph":"Ophiuchus","Cap":"Capricornus","Aqr":"Aquarius","Cet":"Cetus","Gru":"Grus","PsA":"Piscis Austrinus","Eri":"Eridanus","Hya":"Hydra","Psc":"Pisces","Equ":"Equuleus","Lup":"Lupus","Phe":"Phoenix","Vel":"Vela","TrA":"Triangulum Australe","Pav":"Pavo"},
+ "lore": {"Ori":"the hunter -- find the three-star belt first; everything hangs off it","UMa":"the Big Dipper is its hindquarters; the two bowl stars point to Polaris","UMi":"the Little Dipper -- Polaris at the tip of the handle is true north","Cas":"the queen's W (or M) circling the pole opposite the Big Dipper","Cyg":"the Northern Cross flying down the Milky Way","Lyr":"tiny parallelogram hanging from brilliant Vega","Aql":"Altair flanked by two guards -- the eagle of the Summer Triangle","Sco":"a real scorpion shape with red Antares as its heart","Sgr":"look for the teapot; the galaxy's core steams from its spout","Leo":"the backwards question mark (the Sickle) is the lion's head","Tau":"the V of the Hyades is the bull's face; the Pleiades ride its back","Gem":"two bright twins standing side by side above Orion","CMa":"Sirius, the brightest star in the night, marks the great dog","CMi":"just Procyon and a companion -- the little dog","Aur":"a bright pentagon with golden Capella at the top","Per":"between Cassiopeia and the Pleiades; Algol is the winking demon star","And":"a curve of stars sweeping from the corner of the Great Square","Peg":"the Great Square of autumn -- huge and nearly empty inside","Boo":"a kite shape with orange Arcturus at its base -- follow the Dipper's arc","Vir":"follow the arc to Arcturus, then spike on to Spica","CrB":"a small perfect crown between Bootes and Hercules","Cep":"a child's drawing of a house, tipped over near the pole","Dra":"a winding tail between the two dippers, head near Vega","Cru":"the Southern Cross -- smallest constellation, unmistakable","Cen":"the two brilliant pointers lead to the Southern Cross","Ari":"a short bent line of three -- the ram","Car":"Canopus, second-brightest of all, anchors the ship's keel","Oph":"a great house-shaped serpent-bearer standing on the ecliptic","Cap":"a wide smile of faint stars -- the sea-goat","Aqr":"the water-bearer's Y-shaped urn","Cet":"the sea monster wallowing below Pisces","Gru":"the crane striding the far southern sky"},
+ "star_colors": {"Betelgeuse":[1.0,0.62,0.42],"Antares":[1.0,0.58,0.4],"Aldebaran":[1.0,0.72,0.5],"Arcturus":[1.0,0.78,0.55],"Rigel":[0.72,0.82,1.0],"Spica":[0.72,0.8,1.0],"Vega":[0.85,0.9,1.0],"Sirius":[0.9,0.94,1.0],"Capella":[1.0,0.9,0.7],"Pollux":[1.0,0.8,0.58],"Alnitak":[0.75,0.83,1.0],"Alnilam":[0.75,0.83,1.0],"Mintaka":[0.75,0.83,1.0],"Altair":[0.92,0.95,1.0],"Deneb":[0.88,0.92,1.0],"Procyon":[0.97,0.97,0.9],"Achernar":[0.75,0.85,1.0],"Canopus":[0.98,0.98,0.92],"Hamal":[1.0,0.78,0.55],"Dubhe":[1.0,0.85,0.65],"Kochab":[1.0,0.8,0.58],"Alphard":[1.0,0.75,0.5],"Enif":[1.0,0.75,0.52],"Scheat":[1.0,0.68,0.45],"Mirach":[1.0,0.68,0.45],"Almach":[1.0,0.78,0.55],"Eltanin":[1.0,0.78,0.55],"Alpha Cen":[1.0,0.92,0.75],"Hadar":[0.75,0.83,1.0],"Acrux":[0.75,0.83,1.0],"Mimosa":[0.75,0.83,1.0],"Shaula":[0.75,0.85,1.0],"Regulus":[0.85,0.9,1.0],"Castor":[0.9,0.93,1.0],"Mira":[1.0,0.55,0.4],"Gacrux":[1.0,0.62,0.42]},
+ "mw_anchors": ["Deneb","Schedar","Mirfak","Capella","El Nath","Alhena","Sirius","Avior","Acrux","Hadar","Shaula","Kaus Australis","Altair","Deneb"],
+ "planet_colors": {"Mercury":[0.85,0.82,0.78],"Venus":[1.0,0.97,0.85],"Mars":[1.0,0.55,0.38],"Jupiter":[1.0,0.9,0.75],"Saturn":[0.95,0.88,0.65]}
+}
+</script>
+
+<script>
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  var EX = JSON.parse($("sky-extras").textContent);
+  var wrap = $("sky-wrap"), cvs = $("sky-gl"), labels = $("sky-labels");
+  var gl = cvs.getContext("webgl2", { antialias: true, alpha: false });
+  if (!gl) { $("stars-sub").textContent = "this sky needs WebGL2 -- the browser said no"; return; }
+
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  var Wpx = 0, Hpx = 0, asp = 1;
+  function resize() {
+    var r = wrap.getBoundingClientRect();
+    Wpx = Math.floor(r.width * DPR); Hpx = Math.floor(r.height * DPR);
+    cvs.width = Wpx; cvs.height = Hpx; asp = Wpx / Hpx;
+    gl.viewport(0, 0, Wpx, Hpx);
+  }
+  window.addEventListener("resize", resize); resize();
+
+  // ---- camera ----
+  var yaw = Math.PI, pitch = 0.45, fov = 70 * Math.PI / 180;   // start facing south, tilted up
+  function basis() {
+    var cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // forward for (yaw, pitch): yaw 0 = north (-z)
+    var f = [sy * cp, sp, -cy * cp];
+    var r = [cy, 0, sy];
+    var u = [-sy * sp, cp, cy * sp];
+    return { f: f, r: r, u: u };
+  }
+  function dirOf(altDeg, azDeg) {
+    var al = altDeg * Math.PI / 180, az = azDeg * Math.PI / 180;
+    return [Math.sin(az) * Math.cos(al), Math.sin(al), -Math.cos(az) * Math.cos(al)];
+  }
+  function project(d) {   // -> {x,y,vis} in css px
+    var b = basis();
+    var vx = d[0] * b.r[0] + d[1] * b.r[1] + d[2] * b.r[2];
+    var vy = d[0] * b.u[0] + d[1] * b.u[1] + d[2] * b.u[2];
+    var vz = d[0] * b.f[0] + d[1] * b.f[1] + d[2] * b.f[2];
+    if (vz <= 0.02) return { vis: false };
+    var t = Math.tan(fov / 2);
+    var sx = (vx / (vz * t * asp)) * 0.5 + 0.5, sy = 0.5 - (vy / (vz * t)) * 0.5;
+    return { x: sx * (Wpx / DPR), y: sy * (Hpx / DPR), vis: sx > -0.05 && sx < 1.05 && sy > -0.05 && sy < 1.05 };
+  }
+
+  // ---- shaders ----
+  function sh(type, src) {
+    var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  function prog(vs, fs) {
+    var p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  var CAMU = "uniform vec3 uR,uU,uF; uniform float uT2,uAsp;\n" +
+    "vec4 proj(vec3 d){ float vx=dot(d,uR), vy=dot(d,uU), vz=dot(d,uF);\n" +
+    "  return vec4(vx/(uT2*uAsp), vy/uT2, 0.0, vz); }\n";
+
+  var pSky = prog(
+    "#version 300 es\nlayout(location=0) in vec2 aP; out vec2 vP; void main(){ vP=aP; gl_Position=vec4(aP,0.999,1.0); }",
+    "#version 300 es\nprecision highp float; in vec2 vP; out vec4 o;\n" +
+    "uniform vec3 uR,uU,uF; uniform float uT2,uAsp,uDay;\n" +
+    "void main(){ vec3 ray = normalize(uF + uR*vP.x*uT2*uAsp + uU*vP.y*uT2);\n" +
+    "  float h = clamp(ray.y, -0.25, 1.0);\n" +
+    "  vec3 zen = mix(vec3(0.004,0.010,0.028), vec3(0.22,0.45,0.80), uDay);\n" +
+    "  vec3 hor = mix(vec3(0.030,0.060,0.105), vec3(0.55,0.70,0.88), uDay);\n" +
+    "  vec3 c = mix(hor, zen, smoothstep(0.0,0.7,h));\n" +
+    "  if (ray.y < 0.0) c = mix(vec3(0.010,0.016,0.022), c, exp(ray.y*6.0));\n" +
+    "  o = vec4(c, 1.0); }");
+
+  var pPts = prog(
+    "#version 300 es\n" + CAMU +
+    "layout(location=0) in vec3 aD; layout(location=1) in float aMag; layout(location=2) in vec3 aC;\n" +
+    "layout(location=3) in float aPh; layout(location=4) in float aKind;\n" +
+    "uniform float uTime,uZoom,uDay,uGhost; out vec3 vC; out float vA; out float vBig;\n" +
+    "void main(){ vec4 p = proj(aD); gl_Position = p;\n" +
+    "  float tw = 0.86 + 0.14*sin(uTime*2.6 + aPh*17.0);\n" +
+    "  float s = clamp(9.5 - aMag*1.75, 1.6, 11.0) * uZoom;\n" +
+    "  if (aKind > 1.5) s = 8.0*uZoom;                     // planets\n" +
+    "  gl_PointSize = s * tw;\n" +
+    "  vBig = step(7.2, s);\n" +
+    "  float below = smoothstep(0.015, -0.03, aD.y);\n" +
+    "  float ba = mix(1.0, uGhost*0.22, below);\n" +
+    "  float day = (aKind > 0.5) ? 1.0 : (1.0 - uDay*0.93);\n" +
+    "  vA = ba * day * tw; vC = aC; }",
+    "#version 300 es\nprecision highp float; in vec3 vC; in float vA; in float vBig; out vec4 o;\n" +
+    "void main(){ vec2 q = gl_PointCoord*2.0-1.0; float r = length(q);\n" +
+    "  float core = exp(-r*r*5.0);\n" +
+    "  float rays = vBig * 0.35 * exp(-abs(q.x)*9.0-abs(q.y)*1.6);\n" +
+    "  rays += vBig * 0.35 * exp(-abs(q.y)*9.0-abs(q.x)*1.6);\n" +
+    "  float a = clamp(core+rays,0.0,1.0)*vA; if(a<0.01) discard;\n" +
+    "  o = vec4(vC, a); }");
+
+  var pLin = prog(
+    "#version 300 es\n" + CAMU +
+    "layout(location=0) in vec3 aD; layout(location=1) in vec4 aC;\n" +
+    "uniform float uGhost; out vec4 vC;\n" +
+    "void main(){ gl_Position = proj(aD);\n" +
+    "  float below = smoothstep(0.015,-0.03,aD.y);\n" +
+    "  vC = vec4(aC.rgb, aC.a * mix(1.0, uGhost*0.25, below)); }",
+    "#version 300 es\nprecision highp float; in vec4 vC; out vec4 o; void main(){ if(vC.a<0.01) discard; o=vC; }");
+
+  var pMW = prog(
+    "#version 300 es\n" + CAMU +
+    "layout(location=0) in vec3 aD; layout(location=1) in float aW;\n" +
+    "uniform float uGhost; out float vW; out float vB;\n" +
+    "void main(){ gl_Position=proj(aD); vW=aW; vB = smoothstep(0.015,-0.03,aD.y)*(1.0-uGhost); }",
+    "#version 300 es\nprecision highp float; in float vW; in float vB; out vec4 o; uniform float uDay;\n" +
+    "float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\n" +
+    "void main(){ float edge = 1.0-abs(vW); float n = h(gl_FragCoord.xy*0.05)*0.5+0.5;\n" +
+    "  float a = edge*edge*0.13*n*(1.0-uDay)* (1.0-vB); if(a<0.005) discard;\n" +
+    "  o = vec4(0.62,0.72,0.95, a); }");
+
+  // ---- buffers ----
+  function makeVao(list) {
+    var vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    for (var i = 0; i < list.length; i++) {
+      var b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, list[i].data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(list[i].loc);
+      gl.vertexAttribPointer(list[i].loc, list[i].n, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindVertexArray(null);
+    return vao;
+  }
+  var fsq = makeVao([{ loc: 0, n: 2, data: new Float32Array([-1,-1, 3,-1, -1,3]) }]);
+
+  var stars = [], consLines = {}, bodies = [], sunAlt = -30, moon = null;
+  var vaoStars = null, nStars = 0, vaoLines = null, nLines = 0, vaoGrid = null, nGrid = 0, vaoMW = null, nMW = 0;
+  var byName = {}, conCentroid = {}, selCon = null;
+
+  function starColor(name, mag) {
+    if (EX.star_colors[name]) return EX.star_colors[name];
+    return mag < 1.5 ? [0.92, 0.95, 1.0] : [0.85, 0.89, 0.98];
+  }
+
+  function rebuildStars() {
+    var ds = [], ms = [], cs = [], ph = [], kd = [];
+    byName = {};
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i], d = dirOf(s.alt, s.az);
+      byName[s.name] = { d: d, s: s };
+      var c = starColor(s.name, s.mag);
+      ds.push(d[0], d[1], d[2]); ms.push(s.mag); cs.push(c[0], c[1], c[2]);
+      ph.push((i * 0.7317) % 1.0); kd.push(0);
+    }
+    for (var j = 0; j < bodies.length; j++) {
+      var b = bodies[j], bd = dirOf(b.alt, b.az);
+      var pc = EX.planet_colors[b.name] || [1, 1, 1];
+      ds.push(bd[0], bd[1], bd[2]); ms.push(-0.5); cs.push(pc[0], pc[1], pc[2]);
+      ph.push(0.5); kd.push(2);
+    }
+    nStars = ms.length;
+    vaoStars = makeVao([
+      { loc: 0, n: 3, data: new Float32Array(ds) }, { loc: 1, n: 1, data: new Float32Array(ms) },
+      { loc: 2, n: 3, data: new Float32Array(cs) }, { loc: 3, n: 1, data: new Float32Array(ph) },
+      { loc: 4, n: 1, data: new Float32Array(kd) }]);
+    rebuildLines();
+    rebuildMW();
+    rebuildCentroids();
+  }
+
+  function rebuildLines() {
+    var ds = [], cs = [];
+    for (var con in consLines) {
+      var gold = (con === selCon);
+      var a = gold ? 0.95 : (selCon ? 0.10 : 0.34);
+      var col = gold ? [1.0, 0.84, 0.45] : [0.45, 0.62, 0.9];
+      var prs = consLines[con];
+      for (var k = 0; k < prs.length; k++) {
+        var A = byName[prs[k][0]], B = byName[prs[k][1]];
+        if (!A || !B) continue;
+        ds.push(A.d[0], A.d[1], A.d[2], B.d[0], B.d[1], B.d[2]);
+        cs.push(col[0], col[1], col[2], a, col[0], col[1], col[2], a);
+      }
+    }
+    nLines = ds.length / 3;
+    vaoLines = makeVao([{ loc: 0, n: 3, data: new Float32Array(ds) },
+                        { loc: 1, n: 4, data: new Float32Array(cs) }]);
+  }
+
+  function rebuildGrid() {
+    var ds = [], cs = [];
+    function seg(d1, d2, a) {
+      ds.push(d1[0], d1[1], d1[2], d2[0], d2[1], d2[2]);
+      cs.push(0.35, 0.5, 0.7, a, 0.35, 0.5, 0.7, a);
+    }
+    for (var alt = 0; alt <= 60; alt += 30) {
+      var a = alt === 0 ? 0.5 : 0.16;
+      for (var az = 0; az < 360; az += 5) seg(dirOf(alt, az), dirOf(alt, az + 5), a);
+    }
+    for (var az2 = 0; az2 < 360; az2 += 30)
+      for (var al2 = 0; al2 < 80; al2 += 5) seg(dirOf(al2, az2), dirOf(al2 + 5, az2), 0.14);
+    nGrid = ds.length / 3;
+    vaoGrid = makeVao([{ loc: 0, n: 3, data: new Float32Array(ds) },
+                       { loc: 1, n: 4, data: new Float32Array(cs) }]);
+  }
+  rebuildGrid();
+
+  function rebuildMW() {
+    var pts = [];
+    for (var i = 0; i < EX.mw_anchors.length; i++) {
+      var e = byName[EX.mw_anchors[i]];
+      if (e) pts.push(e.d);
+    }
+    if (pts.length < 4) { nMW = 0; return; }
+    function nrm(v) { var l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; }
+    function catmull(p0, p1, p2, p3, t) {
+      var t2 = t * t, t3 = t2 * t, o = [];
+      for (var k = 0; k < 3; k++)
+        o[k] = 0.5 * (2*p1[k] + (p2[k]-p0[k])*t + (2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2 + (3*p1[k]-p0[k]-3*p2[k]+p3[k])*t3);
+      return nrm(o);
+    }
+    var strip = [], ws = [], HALF = 0.14;
+    var n = pts.length - 1;
+    for (var s = 0; s < n; s++) {
+      var p0 = pts[(s - 1 + n) % n], p1 = pts[s], p2 = pts[s + 1], p3 = pts[(s + 2) % n];
+      for (var t = 0; t < 12; t++) {
+        var u = t / 12, c = catmull(p0, p1, p2, p3, u), c2 = catmull(p0, p1, p2, p3, u + 0.02);
+        var tan = nrm([c2[0]-c[0], c2[1]-c[1], c2[2]-c[2]]);
+        var side = nrm([tan[1]*c[2]-tan[2]*c[1], tan[2]*c[0]-tan[0]*c[2], tan[0]*c[1]-tan[1]*c[0]]);
+        strip.push(c[0]+side[0]*HALF, c[1]+side[1]*HALF, c[2]+side[2]*HALF,
+                   c[0]-side[0]*HALF, c[1]-side[1]*HALF, c[2]-side[2]*HALF);
+        ws.push(1, -1);
+      }
+    }
+    nMW = ws.length;
+    vaoMW = makeVao([{ loc: 0, n: 3, data: new Float32Array(strip) },
+                     { loc: 1, n: 1, data: new Float32Array(ws) }]);
+  }
+
+  function rebuildCentroids() {
+    conCentroid = {};
+    var acc = {};
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i]; if (!s.con) continue;
+      if (!consLines[s.con]) continue;
+      (acc[s.con] = acc[s.con] || []).push(dirOf(s.alt, s.az));
+    }
+    for (var con in acc) {
+      var v = [0, 0, 0];
+      for (var j = 0; j < acc[con].length; j++)
+        { v[0] += acc[con][j][0]; v[1] += acc[con][j][1]; v[2] += acc[con][j][2]; }
+      var l = Math.hypot(v[0], v[1], v[2]) || 1;
+      conCentroid[con] = [v[0]/l, v[1]/l, v[2]/l];
+    }
+  }
+
+  // ---- input: drag look, wheel/pinch zoom, tap identify ----
+  var dragging = false, lx = 0, ly = 0, moved = 0, pinch = 0;
+  wrap.addEventListener("pointerdown", function (e) {
+    if (e.target.closest && (e.target.closest(".sky-ctl") || e.target.closest(".sky-card"))) return;
+    dragging = true; lx = e.clientX; ly = e.clientY; moved = 0;
+    wrap.setPointerCapture && wrap.setPointerCapture(e.pointerId);
+  });
+  wrap.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    var k = fov / (Hpx / DPR);
+    yaw += dx * k; pitch += dy * k;
+    pitch = Math.max(-0.35, Math.min(1.52, pitch));
+    easing = false;
+  });
+  wrap.addEventListener("pointerup", function (e) {
+    if (dragging && moved < 6) identifyAt(e.clientX, e.clientY);
+    dragging = false;
+  });
+  wrap.addEventListener("pointercancel", function () { dragging = false; });
+  wrap.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    fov = Math.max(22 * Math.PI/180, Math.min(100 * Math.PI/180, fov * (e.deltaY > 0 ? 1.08 : 0.92)));
+  }, { passive: false });
+  wrap.addEventListener("touchmove", function (e) {
+    if (e.touches.length === 2) {
+      var d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinch) fov = Math.max(22*Math.PI/180, Math.min(100*Math.PI/180, fov * pinch / d));
+      pinch = d; dragging = false;
+    }
+  }, { passive: true });
+  wrap.addEventListener("touchend", function () { pinch = 0; });
+
+  function identifyAt(cx, cy) {
+    var r = wrap.getBoundingClientRect();
+    var best = null, bestD = 26;   // px radius
+    for (var name in byName) {
+      var p = project(byName[name].d);
+      if (!p.vis) continue;
+      var d = Math.hypot(p.x - (cx - r.left), p.y - (cy - r.top));
+      if (d < bestD) { bestD = d; best = byName[name].s; }
+    }
+    if (best && best.con && consLines[best.con]) select(best.con, best);
+    else { selCon = null; $("sky-card").style.display = "none"; rebuildLines(); }
+  }
+
+  function select(con, star) {
+    selCon = con; rebuildLines();
+    var vis = 0, bright = null;
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      if (s.con !== con) continue;
+      if (s.above_horizon) vis++;
+      if (!bright || s.mag < bright.mag) bright = s;
+    }
+    var cen = conCentroid[con];
+    var azDeg = cen ? ((Math.atan2(cen[0], -cen[2]) * 180 / Math.PI) + 360) % 360 : 0;
+    var altDeg = cen ? Math.asin(Math.max(-1, Math.min(1, cen[1]))) * 180 / Math.PI : 0;
+    var comp = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(azDeg/22.5)%16];
+    var card = $("sky-card");
+    card.innerHTML = "<div style='font-size:14px;font-weight:700;color:#ffd77a'>" + (EX.con_names[con] || con) + "</div>" +
+      (star ? "<div style='color:var(--ink-dim);font-size:11px'>you tapped " + star.name + " (mag " + star.mag.toFixed(2) + ")</div>" : "") +
+      "<div style='margin-top:6px'>" + (altDeg > 0 ? ("look <b>" + comp + "</b>, " + Math.round(altDeg) + "&deg; up") : "below the horizon right now") +
+      " &middot; " + vis + " of its stars up" +
+      (bright ? " &middot; brightest: " + bright.name : "") + "</div>" +
+      (EX.lore[con] ? "<div style='margin-top:6px;font-style:italic;color:var(--ink-dim)'>" + EX.lore[con] + "</div>" : "");
+    card.style.display = "block";
+  }
+
+  // ---- search: ease the camera onto it ----
+  var easing = false, tyaw = 0, tpitch = 0;
+  $("sky-q").addEventListener("keydown", function (ev) {
+    if (ev.key !== "Enter") return;
+    var q = this.value.trim().toLowerCase(); if (!q) return;
+    var con = null, star = null;
+    for (var c in EX.con_names) if (c.toLowerCase() === q || EX.con_names[c].toLowerCase().indexOf(q) === 0) { con = c; break; }
+    if (!con) for (var n in byName) if (n.toLowerCase().indexOf(q) === 0) { star = byName[n].s; con = star.con; break; }
+    if (!con || !conCentroid[con]) { flashSub("no such sky-mark in the catalog"); return; }
+    var d = star ? dirOf(star.alt, star.az) : conCentroid[con];
+    tyaw = Math.atan2(d[0], -d[2]);
+    tpitch = Math.asin(Math.max(-0.99, Math.min(0.99, d[1])));
+    if (tpitch < 0) tpitch = 0.05;   // below horizon: face its azimuth at the horizon
+    easing = true;
+    select(con, star);
+  });
+  function flashSub(t) { var el = $("stars-sub"), keep = el.textContent; el.textContent = t; setTimeout(function () { el.textContent = keep; }, 2400); }
+
+  // ---- toggles ----
+  var show = { lines: true, names: true, grid: false, ghost: false };
+  function tgl(id, key) {
+    $(id).addEventListener("click", function () {
+      show[key] = !show[key];
+      this.classList.toggle("on", show[key]);
+    });
+  }
+  tgl("tg-lines", "lines"); tgl("tg-names", "names"); tgl("tg-grid", "grid"); tgl("tg-ghost", "ghost");
+
+  // ---- labels (DOM projected) ----
+  var labelEls = {};
+  function labelFor(key, txt, cls) {
+    var el = labelEls[key];
+    if (!el) { el = document.createElement("div"); el.className = "sky-lab " + (cls || ""); labels.appendChild(el); labelEls[key] = el; }
+    el.textContent = txt;
+    return el;
+  }
+  var CARD = [["N", 0], ["E", 90], ["S", 180], ["W", 270]];
+  function paintLabels() {
+    for (var k in labelEls) labelEls[k].style.display = "none";
+    for (var i = 0; i < CARD.length; i++) {
+      var p = project(dirOf(1.2, CARD[i][1]));
+      if (p.vis) { var el = labelFor("card" + i, CARD[i][0]); el.style.display = ""; el.style.left = p.x + "px"; el.style.top = p.y + "px"; el.style.color = "rgba(120,160,210,0.9)"; }
+    }
+    if (show.names) {
+      for (var con in conCentroid) {
+        if (conCentroid[con][1] < -0.06 && !show.ghost) continue;
+        var q = project(conCentroid[con]);
+        if (!q.vis) continue;
+        var e2 = labelFor("con" + con, EX.con_names[con] || con, con === selCon ? "sel" : "");
+        e2.className = "sky-lab" + (con === selCon ? " sel" : "");
+        e2.style.display = ""; e2.style.left = q.x + "px"; e2.style.top = q.y + "px";
+      }
+    }
+    for (var b = 0; b < bodies.length; b++) {
+      var pb = project(dirOf(bodies[b].alt, bodies[b].az));
+      if (pb.vis && (bodies[b].alt > -1 || show.ghost)) {
+        var e3 = labelFor("pl" + bodies[b].name, bodies[b].name);
+        e3.style.display = ""; e3.style.left = pb.x + "px"; e3.style.top = (pb.y + 14) + "px"; e3.style.color = "rgba(255,225,170,0.85)";
+      }
+    }
+    if (moon && (moon.alt > -1 || show.ghost)) {
+      var pm = project(dirOf(moon.alt, moon.az));
+      if (pm.vis) {
+        var e4 = labelFor("moon", "Moon " + Math.round((moon.illum || 0) * 100) + "%");
+        e4.style.display = ""; e4.style.left = pm.x + "px"; e4.style.top = (pm.y + 18) + "px"; e4.style.color = "rgba(230,235,245,0.9)";
+      }
+    }
+  }
+
+  // ---- shooting stars ----
+  function shoot() {
+    var d = document.createElement("div");
+    d.className = "sky-shoot";
+    var ang = -20 - Math.random() * 40, len = 240 + Math.random() * 260;
+    d.style.setProperty("--ang", ang + "deg");
+    d.style.setProperty("--dx", (len * Math.cos(ang * Math.PI/180)) + "px");
+    d.style.setProperty("--dy", (len * Math.sin(ang * Math.PI/180)) + "px");
+    d.style.left = (10 + Math.random() * 70) + "%";
+    d.style.top = (8 + Math.random() * 40) + "%";
+    labels.appendChild(d);
+    setTimeout(function () { d.remove(); }, 1000);
+    setTimeout(shoot, 16000 + Math.random() * 26000);
+  }
+  setTimeout(shoot, 9000);
+
+  // ---- render loop ----
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  function camU(p) {
+    var b = basis();
+    gl.uniform3fv(gl.getUniformLocation(p, "uR"), b.r);
+    gl.uniform3fv(gl.getUniformLocation(p, "uU"), b.u);
+    gl.uniform3fv(gl.getUniformLocation(p, "uF"), b.f);
+    gl.uniform1f(gl.getUniformLocation(p, "uT2"), Math.tan(fov / 2));
+    gl.uniform1f(gl.getUniformLocation(p, "uAsp"), asp);
+  }
+  var day = 0;
+  function frame(t) {
+    if (easing) {
+      var dy2 = ((tyaw - yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      yaw += dy2 * 0.08; pitch += (tpitch - pitch) * 0.08;
+      if (Math.abs(dy2) < 0.004 && Math.abs(tpitch - pitch) < 0.004) easing = false;
+    }
+    day = Math.max(0, Math.min(1, (sunAlt + 10) / 16));
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(pSky); camU(pSky);
+    gl.uniform1f(gl.getUniformLocation(pSky, "uDay"), day);
+    gl.bindVertexArray(fsq); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (nMW) {
+      gl.useProgram(pMW); camU(pMW);
+      gl.uniform1f(gl.getUniformLocation(pMW, "uGhost"), show.ghost ? 0.0 : 0.0);
+      gl.uniform1f(gl.getUniformLocation(pMW, "uDay"), day);
+      gl.bindVertexArray(vaoMW); gl.drawArrays(gl.TRIANGLE_STRIP, 0, nMW);
+    }
+    if (show.grid && nGrid) {
+      gl.useProgram(pLin); camU(pLin);
+      gl.uniform1f(gl.getUniformLocation(pLin, "uGhost"), 1.0);
+      gl.bindVertexArray(vaoGrid); gl.drawArrays(gl.LINES, 0, nGrid);
+    }
+    if (show.lines && nLines) {
+      gl.useProgram(pLin); camU(pLin);
+      gl.uniform1f(gl.getUniformLocation(pLin, "uGhost"), show.ghost ? 1.0 : 0.0);
+      gl.bindVertexArray(vaoLines); gl.drawArrays(gl.LINES, 0, nLines);
+    }
+    if (nStars) {
+      gl.useProgram(pPts); camU(pPts);
+      gl.uniform1f(gl.getUniformLocation(pPts, "uTime"), t * 0.001);
+      gl.uniform1f(gl.getUniformLocation(pPts, "uZoom"), Math.sqrt(1.22 / Math.tan(fov / 2)));
+      gl.uniform1f(gl.getUniformLocation(pPts, "uDay"), day);
+      gl.uniform1f(gl.getUniformLocation(pPts, "uGhost"), show.ghost ? 1.0 : 0.0);
+      gl.bindVertexArray(vaoStars); gl.drawArrays(gl.POINTS, 0, nStars);
+    }
+    paintLabels();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---- data ----
+  async function loadSky() {
+    try {
+      var r = await fetch("/api/stars/sky", { credentials: "same-origin" });
+      var d = await r.json();
+      if (!d.available) {
+        $("stars-sub").textContent = "sky unavailable (" + (d.reason || "?") + ")" + (d.fix ? " -- " + d.fix : "");
+        return;
+      }
+      stars = d.stars; consLines = d.constellation_lines || {};
+      $("stars-sub").textContent = d.visible_count + " bright stars above your horizon -- the sky is live";
+      $("stars-legend").textContent = "drag to look around, scroll or pinch to zoom, tap a star to name its constellation -- positions computed locally, your location never leaves this machine";
+    } catch (e) { $("stars-sub").textContent = "could not load sky"; return; }
+    try {
+      var r2 = await fetch("/api/celestial/sky", { credentials: "same-origin" });
+      var c = await r2.json();
+      if (c && c.available !== false) {
+        sunAlt = (c.sun && typeof c.sun.alt === "number") ? c.sun.alt : -30;
+        moon = c.moon ? { alt: c.moon.alt, az: c.moon.az, illum: (c.moon.illum != null ? c.moon.illum : c.illum) } : null;
+        bodies = (c.planets || []).filter(function (p) { return typeof p.alt === "number"; });
+        if (moon && moon.alt != null) bodies = bodies.concat([{ name: "Moon", alt: moon.alt, az: moon.az }]);
+        if (c.sun && c.sun.alt > -1) bodies = bodies.concat([{ name: "Sun", alt: c.sun.alt, az: c.sun.az }]);
+      }
+    } catch (e) { /* bodies are optional */ }
+    rebuildStars();
+  }
+  loadSky();
+  setInterval(loadSky, 120000);
+})();
+</script>
+{% endblock %}

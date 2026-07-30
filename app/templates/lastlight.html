@@ -1,0 +1,1910 @@
+{% extends "_base.html" %}
+{% block title %}LASTLIGHT{% endblock %}
+{% block content %}
+{% include "_lastlight_stage.html" %}
+
+<main class="grid">
+  <section class="tile span-12">
+    <div class="tile-head">
+      <h2>LASTLIGHT &middot; THE LASTLIGHT SHORE</h2>
+      <span class="tile-sub">Ed25519-bound character &middot; quests, lore and gear are signed, append-only events on your logbook &middot; tamper-evident, not tamper-proof</span>
+    </div>
+
+    <div style="display:block;font-family:'JetBrains Mono',monospace;color:#cfe3e0;">
+
+      <!-- THE SHORE: full-bleed play -->
+      <div style="flex:1 1 360px;min-width:320px;max-width:660px;">
+        <div id="ll-journey-wrap" style="background:linear-gradient(180deg,#0b1b24,#081419);border:2px solid #14323f;padding:10px 12px;margin-bottom:8px;">
+          <div id="ll-journey-title" style="font-size:13px;margin-bottom:9px;letter-spacing:0.3px;color:#9fb4ba;">The Lastlight Shore</div>
+          <div id="ll-journey-rail" style="margin-bottom:7px;"></div>
+          <div id="ll-journey-threshold" style="font-size:11px;color:#9fb4ba;font-style:italic;min-height:14px;"></div>
+          <div id="ll-journey-lore" style="font-size:10px;color:#7c9a93;margin-top:7px;display:none;border-top:1px solid #14222b;padding-top:7px;line-height:1.5;"></div>
+        </div>
+        <div id="ll-quest-banner" style="background:#0b1b24;border:2px solid #0e7490;padding:8px 10px;margin-bottom:8px;font-size:12px;min-height:20px;">
+          accept a quest from the log to begin
+        </div>
+        <div style="position:relative;width:100%;">
+          <canvas id="ll-canvas" width="960" height="540"
+            style="width:100%;max-height:78vh;aspect-ratio:16/9;height:auto;display:block;background:#04090c;border:2px solid #14b8a6;"></canvas>
+          <div id="ll-overlay" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"></div>
+          <div id="ll-floats" style="position:absolute;inset:0;pointer-events:none;overflow:hidden;"></div>
+          <div id="ll-arrows" style="position:absolute;inset:0;pointer-events:none;"></div>
+          <div id="ll-toast" style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:70%;background:rgba(4,12,18,0.92);border:1px solid #3b2d14;padding:9px 14px;font-size:11px;line-height:1.55;color:#cfe3e0;opacity:0;transition:opacity 0.6s;pointer-events:none;text-align:center;"></div>
+          <div id="ll-stagecard" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;opacity:0;transition:opacity 0.8s;background:rgba(2,8,12,0.35);"></div>
+          <div id="ll-guide-modal" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,8,12,0.72);z-index:5;"></div>
+          <div id="ll-hud" style="position:absolute;left:10px;top:10px;right:10px;pointer-events:none;display:none;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-size:9px;color:#9fb4ba;text-shadow:0 0 3px #000;">HP</span>
+              <div style="flex:1;max-width:190px;height:8px;background:#0a1620;border:1px solid #14323f;">
+                <div id="ll-hp-fill" style="height:100%;width:100%;background:#34d399;"></div>
+              </div>
+            </div>
+            <canvas id="ll-map" width="150" height="84" style="position:absolute;right:0;top:0;border:1px solid #14323f;background:rgba(4,12,16,0.6);"></canvas>
+            <div id="ll-boss-hud" style="display:none;margin-top:9px;max-width:60%;">
+              <div id="ll-boss-name" style="font-size:11px;color:#fca5a5;font-weight:700;letter-spacing:1px;text-shadow:0 0 5px #000;"></div>
+              <div style="height:9px;background:#1a0a0a;border:1px solid #5a1a1a;margin-top:2px;">
+                <div id="ll-boss-fill" style="height:100%;width:100%;background:#ef4444;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:6px;text-align:center;">
+          <button id="ll-attack" style="padding:8px 24px;background:#f59e0b;color:#1a1205;border:none;font-weight:800;font-family:inherit;font-size:13px;cursor:pointer;letter-spacing:1px;">BEACON STRIKE</button>
+          <div style="width:180px;height:4px;background:#0a1620;border:1px solid #14323f;margin:5px auto 0;">
+            <div id="ll-atk-cdfill" style="height:100%;width:100%;background:#f59e0b;"></div>
+          </div>
+          <div style="font-size:10px;color:#5f7d86;margin-top:5px;">WASD / arrows or tap-drag to move &middot; SPACE or the button to strike &middot; stand on a violet cache and press G</div>
+        </div>
+        <style>
+          .ll-float { position:absolute; transform:translate(-50%,0); font-size:13px; font-weight:800;
+                      text-shadow:0 0 4px #000; animation:llFloatUp 0.9s ease-out forwards; }
+          @keyframes llFloatUp { from { opacity:1; margin-top:0; } to { opacity:0; margin-top:-34px; } }
+        </style>
+      </div>
+
+      <!-- BELOW THE SHORE: the campaign table -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start;margin-top:14px;">
+
+        <div id="ll-create" style="display:none;background:#0b1b24;border:2px solid #14532d;padding:12px;margin-bottom:12px;">
+          <div style="font-size:13px;font-weight:700;color:#34d399;margin-bottom:8px;">FORGE YOUR CHARACTER</div>
+          <div style="font-size:11px;color:#7c9a93;margin-bottom:8px;">One character, one Ed25519 identity, bound to this instance and signed onto your logbook. This happens once.</div>
+          <input id="ll-name" maxlength="32" placeholder="name your wanderer"
+            style="width:100%;box-sizing:border-box;padding:8px;background:#06121a;border:1px solid #14b8a6;color:#e6fffa;font-family:inherit;font-size:13px;margin-bottom:8px;"/>
+          <button id="ll-forge" style="width:100%;padding:9px;background:#14b8a6;color:#03120e;border:none;font-weight:700;font-family:inherit;cursor:pointer;">FORGE &amp; SIGN GENESIS</button>
+          <div id="ll-create-msg" style="font-size:11px;color:#fcd34d;margin-top:8px;min-height:14px;"></div>
+        </div>
+
+        <div id="ll-quests-wrap" style="display:none;background:#0b1b24;border:2px solid #3b2d14;padding:12px;margin-bottom:12px;">
+          <div id="ll-guides-head" style="font-size:10px;color:#f59e0b;letter-spacing:1px;margin-bottom:6px;">THE HARBOR BOARD &middot; who guides you now</div>
+          <div id="ll-dash-guides" style="margin-bottom:10px;"></div>
+          <div style="font-size:12px;font-weight:700;color:#fcd34d;margin-bottom:6px;">QUEST LOG</div>
+          <div id="ll-zone-lore" style="font-size:10px;color:#7c9a93;font-style:italic;margin-bottom:10px;line-height:1.5;"></div>
+          <div id="ll-quests"></div>
+        </div>
+
+        <div id="ll-identity" style="display:none;background:#0b1b24;border:2px solid #0e7490;padding:12px;margin-bottom:12px;">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+            <span id="ll-name-disp" style="font-size:16px;font-weight:800;color:#5eead4;"></span>
+            <span id="ll-level" style="font-size:12px;color:#fcd34d;font-weight:700;"></span>
+          </div>
+          <div id="ll-char" style="font-size:10px;color:#5f7d86;word-break:break-all;margin:4px 0 8px;"></div>
+          <div style="background:#06121a;border:1px solid #0e7490;height:12px;position:relative;margin-bottom:2px;">
+            <div id="ll-xpbar" style="position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#14b8a6,#5eead4);"></div>
+          </div>
+          <div id="ll-xptext" style="font-size:9px;color:#5f7d86;text-align:right;margin-bottom:8px;"></div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="ll-verify" style="flex:1;padding:7px;background:#0e7490;color:#e6fffa;border:none;font-weight:700;font-family:inherit;cursor:pointer;font-size:11px;">VERIFY CHAIN</button>
+            <div style="font-size:10px;color:#5f7d86;">events: <span id="ll-events">0</span></div>
+          </div>
+          <div id="ll-verify-msg" style="font-size:11px;margin-top:8px;min-height:16px;color:#7c9a93;"></div>
+        </div>
+
+        <div id="ll-equip-wrap" style="display:none;background:#0b1b24;border:2px solid #1e3a5f;padding:12px;margin-bottom:12px;">
+          <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:8px;">CHARACTER</div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;">
+            <div style="flex:0 0 auto;text-align:center;">
+              <canvas id="ll-hero" width="260" height="320"
+                style="width:200px;height:246px;background:radial-gradient(ellipse at 50% 82%, #10222e 0%, #060d12 70%);border:1px solid #1e3a5f;"></canvas>
+              <div id="ll-hero-cap" style="font-size:9px;color:#5f7d86;margin-top:4px;">the wanderer, as equipped</div>
+            </div>
+            <div style="flex:1 1 240px;min-width:220px;">
+              <div id="ll-doll"></div>
+              <div id="ll-stats" style="margin-top:10px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="ll-inv-wrap" style="display:none;background:#0b1b24;border:2px solid #1e3a5f;padding:12px;margin-bottom:12px;">
+          <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:4px;">INVENTORY</div>
+          <div style="font-size:9px;color:#5f7d86;margin-bottom:8px;">tap an item to inspect, equip or salvage &middot; every change is signed</div>
+          <div id="ll-item-detail"></div>
+          <div id="ll-inventory"></div>
+        </div>
+
+        
+
+        <div id="ll-ach-wrap" style="display:none;background:#0b1b24;border:2px solid #3a2a14;padding:12px;margin-bottom:12px;">
+          <div style="font-size:12px;font-weight:700;color:#fbbf24;margin-bottom:4px;">ACHIEVEMENTS</div>
+          <div style="font-size:9px;color:#5f7d86;margin-bottom:10px;">use the platform &middot; unlock unique gear &middot; each verified against a real signed signal</div>
+          <div id="ll-achievements"></div>
+        </div>
+
+        <div id="ll-chron-wrap" style="display:none;background:#0b1b24;border:2px solid #2a2440;padding:12px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-size:12px;font-weight:700;color:#c4b5fd;">CHRONICLE</span>
+            <button id="ll-chron-refresh" style="font-size:9px;padding:3px 7px;background:#2a2440;color:#c4b5fd;border:1px solid #4c3f78;cursor:pointer;font-family:inherit;">refresh</button>
+          </div>
+          <div style="font-size:9px;color:#5f7d86;margin-bottom:8px;">your signed, append-only history</div>
+          <div id="ll-chronicle"></div>
+        </div>
+
+        <div id="ll-status" style="font-size:10px;color:#5f7d86;line-height:1.5;"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+/* hom3-x10-balance-v4l */
+(function () {
+  "use strict";
+  var RARITY = { common: "#9ca3af", uncommon: "#34d399", rare: "#3b82f6", epic: "#a855f7", legendary: "#f59e0b" };
+  var SALVAGE_VALUE = { common: 1, uncommon: 3, rare: 8, epic: 20, legendary: 50 };
+  var REFORGE_COST = 12;
+  var SLOTS = ["weapon", "head", "chest", "cloak", "trinket", "ring"];
+  var selectedUid = "";
+
+  var state = { exists: false, unlocked: false };
+  var quests = { quests: [], zone: {} };
+  var activeQuest = null;
+  // objective progress is read from the chain (server quest_log), not tracked locally
+
+  function $(id) { return document.getElementById(id); }
+  function show(id, on) { $(id).style.display = on ? "" : "none"; }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function flash(t) {
+    $("ll-overlay").innerHTML = "<div style=\"background:rgba(3,18,14,0.85);color:#5eead4;" +
+      "padding:6px 12px;border:1px solid #14b8a6;font-size:12px;\">" + esc(t) + "</div>";
+    $("ll-overlay")._until = Date.now() + 1600;
+  }
+
+  function paintIdentity() {
+    if (!state.exists) {
+      show("ll-identity", false); show("ll-equip-wrap", false); show("ll-inv-wrap", false);
+      show("ll-quests-wrap", false); show("ll-chron-wrap", false); show("ll-ach-wrap", false);
+      show("ll-create", true);
+      $("ll-forge").disabled = !state.unlocked;
+      $("ll-create-msg").textContent = state.unlocked ? "" : "office is locked -- unlock to sign your genesis.";
+      return;
+    }
+    show("ll-create", false); show("ll-identity", true);
+    show("ll-equip-wrap", true); show("ll-inv-wrap", true); show("ll-quests-wrap", true);
+    refreshGear();
+    BUFF = {};
+    (state.buffs || []).forEach(function (b) { BUFF[b.buff] = (BUFF[b.buff] || 0) + b.mag; });
+    loadPois();
+    show("ll-chron-wrap", true); show("ll-ach-wrap", true);
+    $("ll-name-disp").textContent = state.name || "Wanderer";
+    $("ll-level").textContent = "LV " + state.level + " / " + state.level_cap;
+    $("ll-char").textContent = state.char_short || "";
+    $("ll-events").textContent = state.events;
+    var lp = state.level_progress || { into: 0, needed: 0 };
+    var pct = lp.needed ? Math.round((lp.into / lp.needed) * 100) : 100;
+    $("ll-xpbar").style.width = pct + "%";
+    $("ll-xptext").textContent = lp.needed ? (lp.into + " / " + lp.needed + " xp") : "max level";
+    renderCharacter(); renderInventory(); renderItemDetail();
+  }
+
+  function rarColor(r) { return RARITY[r] || "#9ca3af"; }
+
+  function slotBox(slot, gc, gr) {
+    var eq = (state.equipment || {})[slot];
+    var col = eq ? rarColor(eq.rarity) : "#24323a";
+    var inner = eq
+      ? "<div style='font-size:9px;color:" + col + ";font-weight:700;line-height:1.15'>" + esc(eq.item) + "</div><div style='font-size:8px;color:#5f7d86'>i" + eq.ilvl + "</div>"
+      : "<div style='font-size:8px;color:#3a4a52;text-transform:uppercase;letter-spacing:1px'>" + slot + "</div>";
+    var attr = eq ? " data-unslot=\"" + esc(slot) + "\" class=\"ll-unequip\"" : "";
+    return "<div" + attr + " style='grid-column:" + gc + ";grid-row:" + gr + ";border:1px solid " + (eq ? col : "#1e3a5f") +
+      ";background:#06121a;min-height:40px;padding:4px;display:flex;flex-direction:column;justify-content:center;text-align:center;cursor:" + (eq ? "pointer" : "default") + "'>" + inner + "</div>";
+  }
+
+  function figureCell() {
+    return "<div style='grid-column:2;grid-row:2 / span 2;display:flex;align-items:center;justify-content:center'>" +
+      "<div style='position:relative;width:42px;height:60px'>" +
+      "<div style='position:absolute;left:13px;top:0;width:16px;height:14px;background:#f5dcb3;border:1px solid #0f766e'></div>" +
+      "<div style='position:absolute;left:13px;top:-3px;width:16px;height:4px;background:#0f766e'></div>" +
+      "<div style='position:absolute;left:11px;top:14px;width:20px;height:22px;background:#2dd4bf;border:1px solid #0f766e'></div>" +
+      "<div style='position:absolute;left:5px;top:16px;width:6px;height:16px;background:#2dd4bf'></div>" +
+      "<div style='position:absolute;left:31px;top:16px;width:6px;height:16px;background:#2dd4bf'></div>" +
+      "<div style='position:absolute;left:13px;top:36px;width:7px;height:18px;background:#14222b'></div>" +
+      "<div style='position:absolute;left:22px;top:36px;width:7px;height:18px;background:#14222b'></div>" +
+      "</div></div>";
+  }
+
+  function renderCharacter() {
+    var html = "<div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px'>";
+    html += slotBox("head", 2, 1);
+    html += slotBox("weapon", 1, 2);
+    html += figureCell();
+    html += slotBox("cloak", 3, 2);
+    html += slotBox("chest", 1, 3);
+    html += slotBox("trinket", 3, 3);
+    html += slotBox("ring", 2, 4);
+    html += "</div>";
+    $("ll-doll").innerHTML = html;
+    var stats = state.stats || {}, keys = state.stat_keys || ["ward", "might", "vigor", "focus"], labels = state.stat_labels || {};
+    var sh = "<div style='display:grid;grid-template-columns:1fr 1fr;gap:4px'>";
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      sh += "<div style='display:flex;justify-content:space-between;background:#06121a;border:1px solid #1e3a5f;padding:3px 6px;font-size:11px'><span style='color:#5f7d86'>" + (labels[k] || k) + "</span><span style='color:#7dd3fc;font-weight:700'>" + (stats[k] || 0) + "</span></div>";
+    }
+    sh += "</div>";
+    sh += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:8px;border-top:1px solid #14222b;padding-top:7px'>" +
+      "<div style='font-size:10px;color:#7c9a93'>POWER <span style='color:#fcd34d;font-weight:700'>" + (state.power || 0) +
+      "</span> &middot; GLIMMER <span style='color:#7dd3fc;font-weight:700'>" + (state.glimmer || 0) + "</span></div>" +
+      "<button id='ll-reforge'" + (((state.glimmer || 0) < REFORGE_COST) ? " disabled" : "") +
+      " style='padding:4px 10px;background:#1e3a5f;color:#7dd3fc;border:none;font-family:inherit;font-size:10px;cursor:pointer;opacity:" +
+      (((state.glimmer || 0) < REFORGE_COST) ? "0.5" : "1") + "'>REFORGE &middot; " + REFORGE_COST + "</button></div>";
+    var bl = (state.buffs || []).map(function (b) {
+      return "<div style='font-size:10px;color:#c084fc;margin-top:3px'>&#10022; " + esc(b.line) + " <span style='color:#5f7d86'>(" + esc(b.item) + ", certified)</span></div>";
+    }).join("");
+    $("ll-stats").innerHTML = sh + bl;
+    var rb = $("ll-reforge"); if (rb) rb.addEventListener("click", reforge);
+    var u = document.getElementsByClassName("ll-unequip");
+    for (var j = 0; j < u.length; j++) u[j].addEventListener("click", function () { unequip(this.getAttribute("data-unslot")); });
+  }
+
+  function renderInventory() {
+    var inv = state.inventory || [], eq = state.equipment || {}, eqKey = {};
+    for (var s in eq) eqKey[eq[s].item + "|" + s] = true;
+    if (!inv.length) { $("ll-inventory").innerHTML = "<div style='font-size:10px;color:#5f7d86'>no items yet -- earn them from quests, caches and achievements</div>"; return; }
+    var html = "<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px'>";
+    for (var i = 0; i < inv.length; i++) {
+      var it = inv[i], col = rarColor(it.rarity), equipped = eqKey[it.item + "|" + it.slot];
+      var sel = it.uid === selectedUid;
+      var statsTxt = "", sk = it.stats || {};
+      for (var k in sk) statsTxt += (statsTxt ? " " : "") + k + "+" + sk[k];
+      html += "<div data-i=\"" + i + "\" class=\"ll-invitem\" style='border:1px solid " + (sel ? "#7dd3fc" : col) + ";box-shadow:" + (sel ? "0 0 0 1px #7dd3fc" : "none") + ";background:#06121a;padding:5px;cursor:pointer;opacity:" + (equipped ? "0.5" : "1") + "'>" +
+        "<div style='font-size:10px;color:" + col + ";font-weight:700;line-height:1.15'>" + esc(it.item) + "</div>" +
+        "<div style='font-size:8px;color:#5f7d86'>" + esc(it.slot) + " &middot; i" + it.ilvl + (equipped ? " &middot; <span style=\"color:#34d399\">equipped</span>" : "") + "</div>" +
+        "<div style='font-size:8px;color:#7c9a93'>" + esc(statsTxt) + "</div></div>";
+    }
+    html += "</div>";
+    $("ll-inventory").innerHTML = html;
+    var b = document.getElementsByClassName("ll-invitem");
+    for (var j = 0; j < b.length; j++) b[j].addEventListener("click", function () {
+      var it = (state.inventory || [])[parseInt(this.getAttribute("data-i"), 10)];
+      if (it) selectItem(it);
+    });
+  }
+
+  function selectItem(it) { selectedUid = it ? it.uid : ""; renderItemDetail(); renderInventory(); }
+
+  function renderItemDetail() {
+    var host = $("ll-item-detail"); if (!host) return;
+    if (!selectedUid) { host.innerHTML = ""; return; }
+    var inv = state.inventory || [], it = null;
+    for (var i = 0; i < inv.length; i++) if (inv[i].uid === selectedUid) { it = inv[i]; break; }
+    if (!it) { host.innerHTML = ""; selectedUid = ""; return; }
+    var col = rarColor(it.rarity);
+    var eq = (state.equipment || {})[it.slot] || null;
+    var equippedThis = eq && eq.uid === it.uid;
+    var keys = state.stat_keys || ["ward", "might", "vigor", "focus"], labels = state.stat_labels || {};
+    var rows = "";
+    for (var k = 0; k < keys.length; k++) {
+      var key = keys[k];
+      var iv = (it.stats || {})[key] || 0, ev = eq ? ((eq.stats || {})[key] || 0) : 0;
+      if (iv === 0 && ev === 0) continue;
+      var delta = iv - ev;
+      var dcol = delta > 0 ? "#34d399" : (delta < 0 ? "#f87171" : "#5f7d86");
+      var dtxt = delta === 0 ? "&middot;" : (delta > 0 ? "+" + delta : "" + delta);
+      rows += "<div style='display:flex;justify-content:space-between;font-size:10px;padding:1px 0'><span style='color:#7c9a93'>" +
+        (labels[key] || key) + "</span><span><span style='color:#cbd5e1'>" + iv + "</span> <span style='color:" + dcol + "'>(" + dtxt + ")</span></span></div>";
+    }
+    if (!rows) rows = "<div style='font-size:10px;color:#5f7d86'>no stats</div>";
+    var sv = SALVAGE_VALUE[it.rarity] || 1;
+    var cmp = eq ? (equippedThis ? "currently equipped" : "vs equipped: " + esc(eq.item)) : "nothing equipped in " + esc(it.slot);
+    host.innerHTML =
+      "<div style='border:1px solid " + col + ";background:#06121a;padding:8px;margin-bottom:8px'>" +
+      "<div style='display:flex;justify-content:space-between;align-items:center'>" +
+      "<div style='font-size:11px;font-weight:700;color:" + col + "'>" + esc(it.item) + "</div>" +
+      "<div style='font-size:8px;color:#5f7d86'>" + esc(it.slot) + " &middot; i" + it.ilvl + "</div></div>" +
+      "<div style='font-size:8px;color:#5f7d86;margin:3px 0 5px'>" + cmp + "</div>" + rows +
+      "<div style='display:flex;gap:6px;margin-top:7px'>" +
+      (equippedThis
+        ? "<button id='ll-d-uneq' style='flex:1;padding:4px;background:#1e3a5f;color:#cbd5e1;border:none;font-family:inherit;font-size:10px;cursor:pointer'>UNEQUIP</button>"
+        : "<button id='ll-d-eq' style='flex:1;padding:4px;background:#14b8a6;color:#03120e;border:none;font-family:inherit;font-size:10px;font-weight:700;cursor:pointer'>EQUIP</button>") +
+      "<button id='ll-d-salv' style='flex:1;padding:4px;background:#3a1a1a;color:#f87171;border:1px solid #7f1d1d;font-family:inherit;font-size:10px;cursor:pointer'>SALVAGE +" + sv + "</button>" +
+      "</div></div>";
+    var eb = $("ll-d-eq"); if (eb) eb.addEventListener("click", function () { equip(it); });
+    var ub = $("ll-d-uneq"); if (ub) ub.addEventListener("click", function () { unequip(it.slot); });
+    var sb = $("ll-d-salv"); if (sb) sb.addEventListener("click", function () { salvage(it.uid); });
+  }
+
+  async function equip(it) {
+    var d = await post("/api/lastlight/equip", { item: it.item, slot: it.slot, uid: it.uid });
+    if (d.ok) { state = d.state; paintIdentity(); flash("equipped " + it.item); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "cannot equip")); }
+  }
+  async function unequip(slot) {
+    var d = await post("/api/lastlight/unequip", { slot: slot });
+    if (d.ok) { state = d.state; paintIdentity(); flash("unequipped " + slot); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "cannot unequip")); }
+  }
+  async function salvage(uid) {
+    var d = await post("/api/lastlight/salvage", { uid: uid });
+    if (d.ok) { selectedUid = ""; state = d.state; paintIdentity(); flash("salvaged for glimmer"); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "cannot salvage")); }
+  }
+  async function reforge() {
+    var d = await post("/api/lastlight/reforge", {});
+    if (d.ok) { state = d.state; paintIdentity(); if (d.item) flashLoot(d.item); else flash("reforged"); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "not enough glimmer")); }
+  }
+
+  function railNode(s, prev, last) {
+    var acc = (s.palette && s.palette.accent) || "#7dd3fc";
+    var isCur = s.status === "current", isCleared = s.status === "cleared", isLocked = s.status === "locked";
+    var badgeBg = isCleared ? acc : "#06121a";
+    var badgeBorder = isLocked ? "#24323a" : acc;
+    var badgeColor = isCleared ? "#03120e" : (isCur ? acc : "#3a4a52");
+    var label = isCleared ? "kept" : (isCur ? (s.have + "/" + s.need + " cleared") : "locked");
+    var lblCol = isCleared ? acc : (isCur ? "#fcd34d" : "#3a4a52");
+    var leftBar = prev ? (prev.status === "cleared" ? acc : "#24323a") : "transparent";
+    var rightBar = last ? "transparent" : (isCleared ? acc : "#24323a");
+    return "<div data-st='" + (s.stage - 1) + "' class='ll-jnode' style='flex:1;text-align:center;cursor:pointer'>" +
+      "<div style='display:flex;align-items:center'>" +
+      "<div style='flex:1;height:2px;background:" + leftBar + "'></div>" +
+      "<div style='width:30px;height:30px;border-radius:50%;border:2px solid " + badgeBorder + ";background:" + badgeBg +
+      ";color:" + badgeColor + ";display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;" +
+      (isCur ? "box-shadow:0 0 11px " + acc : "") + "'>" + s.stage + "</div>" +
+      "<div style='flex:1;height:2px;background:" + rightBar + "'></div></div>" +
+      "<div style='font-size:9px;margin-top:4px;color:" + (isLocked ? "#3a4a52" : "#cbd5e1") + ";font-weight:" + (isCur ? "700" : "400") + "'>" + esc(s.name) + "</div>" +
+      "<div style='font-size:8px;color:" + lblCol + "'>" + label + "</div></div>";
+  }
+
+  function renderJourney(j) {
+    journeyData = j;
+    var stages = j.stages || [];
+    var cur = (j.current != null) ? stages[j.current] : (stages[0] || null);
+    var newStage = cur ? cur.stage : 1;
+    if (cur && cur.palette) {
+      if (!renderJourney._init) {
+        applyPalette(cur.palette);                                  // first load: snap
+        renderJourney._init = true;
+      } else if (newStage !== curStage) {
+        beginPaletteShift(cur.palette, cur.name, cur.threshold);   // travelled: fade + card
+        var sp2 = STAGE_START[newStage] || STAGE_START[1];
+        player.x = sp2[0]; player.y = sp2[1];
+        cam.x = Math.max(0, Math.min(WORLD_W - W, player.x - W / 2));
+        cam.y = Math.max(0, Math.min(WORLD_H - H, player.y - H / 2));
+      } else if (palT < 0) {
+        applyPalette(cur.palette);
+      }
+    }
+    curStage = newStage;
+    var rail = "<div style='display:flex;align-items:stretch'>";
+    for (var i = 0; i < stages.length; i++) rail += railNode(stages[i], i > 0 ? stages[i - 1] : null, i === stages.length - 1);
+    rail += "</div>";
+    $("ll-journey-rail").innerHTML = rail;
+    if (cur) {
+      $("ll-journey-title").innerHTML = "<span style='color:#5f7d86;font-size:10px;letter-spacing:1px'>STAGE " + cur.stage + " / " + stages.length +
+        "</span> &middot; <b style='color:#5eead4'>" + esc(cur.name) + "</b> <span style='color:#7c9a93;font-size:10px'>&mdash; " + esc(cur.setting) + "</span>";
+      $("ll-journey-threshold").textContent = j.complete ? "The shore is kept. The watch is yours." : (cur.status === "current" ? cur.threshold : "");
+    }
+    var nodes = document.getElementsByClassName("ll-jnode");
+    for (var k = 0; k < nodes.length; k++) nodes[k].addEventListener("click", function () {
+      showStageLore(stages[parseInt(this.getAttribute("data-st"), 10)]);
+    });
+    // narrative beat: flash a stage's cleared line the first time it clears
+    var nowCleared = {};
+    for (var m = 0; m < stages.length; m++) if (stages[m].cleared) nowCleared[stages[m].id] = stages[m];
+    if (_clearedSeen === null) { _clearedSeen = nowCleared; }
+    else {
+      for (var id in nowCleared) if (!_clearedSeen[id]) flash(nowCleared[id].cleared_line);
+      _clearedSeen = nowCleared;
+    }
+  }
+
+  function showStageLore(s) {
+    if (!s) return;
+    var host = $("ll-journey-lore"); if (!host) return;
+    var acc = (s.palette && s.palette.accent) || "#7dd3fc";
+    var line = s.status === "cleared" ? s.cleared_line : (s.status === "locked" ? "Walk the path to reach this." : s.threshold);
+    host.style.display = "";
+    host.innerHTML = "<div style='color:" + acc + ";font-size:9px;letter-spacing:1px;margin-bottom:3px'>STAGE " + s.stage + " &middot; " + esc((s.status || "").toUpperCase()) + "</div>" +
+      "<div style='color:#9fb4ba;font-style:italic;margin-bottom:4px'>" + esc(line) + "</div>" +
+      "<div>" + esc(s.lore) + "</div>" +
+      "<div style='color:#5f7d86;margin-top:4px'>&mdash; " + esc(s.giver) + "</div>";
+  }
+
+  async function loadJourney() {
+    try {
+      var r = await fetch("/api/lastlight/journey");
+      var d = await r.json();
+      if (d.ok && d.journey) renderJourney(d.journey);
+    } catch (e) { /* offline-safe */ }
+  }
+
+  function paintStatus() {
+    $("ll-status").innerHTML =
+      (state.unlocked ? "office unlocked &middot; progress is signed live" :
+        "office locked &middot; play continues, but events are recorded only when unlocked") +
+      "<br>signing stays in core under confirm &middot; single-player &middot; network-denied" +
+      "<br>your character and its gear are yours, Ed25519-bound on your logbook (not a financial instrument)";
+  }
+
+  function updateBanner() {
+    var b = $("ll-quest-banner");
+    if (!state.exists) { b.textContent = "forge a character to begin"; return; }
+    if (!activeQuest) { b.innerHTML = "<span style='color:#7c9a93'>no active quest &middot; accept one from the log</span>"; return; }
+    var have = activeQuest.progress || 0, need = activeQuest.need || 0;
+    var ready = have >= need;
+    var isSig = activeQuest.objective && activeQuest.objective.type === "platform_signal";
+    var what = isSig ? (activeQuest.objective.phrase || "a signed act") : "clear waves";
+    b.innerHTML = "<b style=\"color:#fcd34d\">" + esc(activeQuest.name) + "</b> &middot; " + esc(what) + " " +
+      Math.min(have, need) + "/" + need + " <span style='color:#5f7d86'>(signed)</span>" +
+      (ready ? " <button id=\"ll-turnin\" style=\"margin-left:8px;padding:3px 10px;background:#34d399;color:#03120e;border:none;font-weight:700;font-family:inherit;cursor:pointer;\">TURN IN</button>"
+             : (isSig ? " <span style='color:#5f7d86'>(the proof happens elsewhere in the house)</span>"
+                      : " <span style='color:#5f7d86'>(clear a full wave to advance)</span>"));
+    if (ready) { $("ll-turnin").addEventListener("click", function () { turnIn(activeQuest.id); }); }
+  }
+
+  function questCard(q) {
+    var rewGear = (q.reward.gear || []).map(function (g) {
+      return "<span style=\"color:" + (RARITY[g.rarity] || "#9ca3af") + "\">" + esc(g.item) + "</span>";
+    }).join(", ");
+    var reward = "+" + (q.reward.xp || 0) + " xp" + (rewGear ? " &middot; " + rewGear : "");
+    var obj = "";
+    if (q.objective && q.objective.type === "platform_signal") obj = q.objective.phrase || "a signed act in the house";
+    else if (q.objective && q.objective.count) obj = "clear " + q.objective.count + " waves";
+    var pill, body = "", border = "#3b2d14";
+    if (q.status === "completed") {
+      pill = "<span style='color:#34d399'>COMPLETED</span>"; border = "#14532d";
+    } else if (q.status === "active") {
+      pill = "<span style='color:#fcd34d'>ACTIVE</span>"; border = "#0e7490";
+      body = (q.lore ? "<div style='font-size:10px;color:#9fb4ba;font-style:italic;margin-top:6px;line-height:1.5'>&quot;" + esc(q.lore) + "&quot;</div>" : "") +
+        "<div style='font-size:10px;color:#7c9a93;margin-top:4px'>tracking in the objective bar above" + (q.giver ? " &middot; for " + esc(q.giver) : "") + "</div>";
+    } else if (q.status === "locked") {
+      pill = "<span style='color:#5f7d86'>LOCKED</span>";
+      body = "<div style='font-size:10px;color:#5f7d86;margin-top:4px'>requires an earlier quest</div>";
+    } else {
+      pill = "<span style='color:#5eead4'>AVAILABLE</span>";
+      if (q.lore) body = "<div style='font-size:10px;color:#9fb4ba;font-style:italic;margin-top:6px;line-height:1.5'>&quot;" + esc(q.lore) + "&quot;</div>" +
+        (q.giver ? "<div style='font-size:9px;color:#5f7d86;margin-top:3px'>&mdash; " + esc(q.giver) + "</div>" : "");
+      body = "<button data-q=\"" + esc(q.id) + "\" class=\"ll-accept\" style='margin-top:6px;padding:5px 10px;background:#14b8a6;color:#03120e;border:none;font-weight:700;font-family:inherit;cursor:pointer;font-size:11px'>ACCEPT</button>";
+    }
+    return "<div style=\"border:1px solid " + border + ";padding:8px;margin-bottom:8px;background:#06121a;\">" +
+      "<div style=\"display:flex;justify-content:space-between;gap:6px\"><b style=\"font-size:12px;color:#e6fffa\">" + esc(q.name) + "</b>" + pill + "</div>" +
+      "<div style=\"font-size:9px;color:#5f7d86;margin:2px 0\">" + esc(q.giver) + "</div>" +
+      "<div style=\"font-size:10px;color:#9fb4b0;font-style:italic;line-height:1.5;margin:4px 0\">" + esc(q.lore) + "</div>" +
+      "<div style=\"font-size:10px;color:#7c9a93\">objective: " + obj + "</div>" +
+      "<div style=\"font-size:10px;color:#7c9a93\">reward: " + reward + "</div>" + body + "</div>";
+  }
+
+  function renderQuests() {
+    $("ll-zone-lore").textContent = (quests.zone && quests.zone.lore) || "";
+    var html = "";
+    for (var i = 0; i < quests.quests.length; i++) html += questCard(quests.quests[i]);
+    $("ll-quests").innerHTML = html;
+    var btns = document.getElementsByClassName("ll-accept");
+    for (var j = 0; j < btns.length; j++) {
+      btns[j].addEventListener("click", function () { acceptQuest(this.getAttribute("data-q")); });
+    }
+    // determine active quest
+    activeQuest = null;
+    for (var k = 0; k < quests.quests.length; k++) {
+      if (quests.quests[k].status === "active") { activeQuest = quests.quests[k]; break; }
+    }
+    updateBanner();
+  }
+
+  function renderChronicle(d) {
+    var html = "";
+    var e = d.entries || [];
+    for (var i = e.length - 1; i >= 0; i--) {
+      var ev = e[i];
+      var badge = ev.verified ? "<span style='color:#34d399'>&#10003;</span>" : "<span style='color:#f87171'>&#10007;</span>";
+      html += "<div style=\"font-size:10px;padding:4px 0;border-bottom:1px solid #14222b;line-height:1.4\">" +
+        badge + " " + esc(ev.summary) +
+        "<br><span style='color:#5f7d86;font-size:9px'>" + esc(ev.ts) + " &middot; " + esc(ev.signer_short) + "</span></div>";
+    }
+    if (!d.chain_ok) {
+      html = "<div style='color:#f87171;font-size:11px;margin-bottom:8px'>TAMPER DETECTED -- chain broke at event " + (d.first_bad_event_id || "?") + "</div>" + html;
+    }
+    $("ll-chronicle").innerHTML = html || "<div style='color:#5f7d86;font-size:10px'>no events yet</div>";
+  }
+
+  async function refresh() {
+    try {
+      var r = await fetch("/api/lastlight/state");
+      state = await r.json();
+      paintIdentity(); paintStatus();
+      await loadJourney();
+      if (state.exists) { await loadQuests(); await loadAchievements(); await loadChronicle(); }
+      else updateBanner();
+    } catch (e) { /* local read blip */ }
+  }
+  async function loadQuests() {
+    try { var r = await fetch("/api/lastlight/quests"); quests = await r.json(); renderQuests(); }
+    catch (e) { /* */ }
+  }
+  async function loadChronicle() {
+    try { var r = await fetch("/api/lastlight/chronicle"); renderChronicle(await r.json()); }
+    catch (e) { /* */ }
+  }
+
+  function renderAchievements(d) {
+    var a = d.achievements || [], html = "";
+    for (var i = 0; i < a.length; i++) {
+      var x = a[i];
+      var rew = (x.reward.gear || []).map(function (g) {
+        return "<span style=\"color:" + (RARITY[g.rarity] || "#9ca3af") + "\">" + esc(g.item) + "</span>";
+      }).join(", ");
+      var pct = x.threshold ? Math.min(100, Math.round((x.current / x.threshold) * 100)) : 0;
+      var pill = "", btn = "";
+      if (x.status === "unlocked") { pill = "<span style='color:#34d399'>UNLOCKED</span>"; }
+      else if (x.status === "ready") {
+        pill = "<span style='color:#fbbf24'>READY</span>";
+        btn = "<button data-a=\"" + esc(x.id) + "\" class=\"ll-claim\" style='margin-top:6px;padding:5px 10px;background:#fbbf24;color:#1a1205;border:none;font-weight:700;font-family:inherit;cursor:pointer;font-size:11px'>CLAIM</button>";
+      }
+      else if (x.status === "pending") { pill = "<span style='color:#5f7d86'>COMING SOON</span>"; }
+      else { pill = "<span style='color:#7dd3fc'>" + x.current + "/" + x.threshold + "</span>"; }
+      var bar = (x.status !== "unlocked" && x.status !== "pending")
+        ? "<div style='background:#0b1b24;height:6px;margin:5px 0'><div style='height:6px;width:" + pct + "%;background:#fbbf24'></div></div>" : "";
+      html += "<div style=\"border:1px solid #2a2414;padding:8px;margin-bottom:8px;background:#06121a;\">" +
+        "<div style=\"display:flex;justify-content:space-between;gap:6px\"><b style=\"font-size:12px;color:#fde68a\">" + esc(x.name) + "</b>" + pill + "</div>" +
+        "<div style=\"font-size:10px;color:#9fb4b0;font-style:italic;line-height:1.5;margin:4px 0\">" + esc(x.lore) + "</div>" +
+        "<div style=\"font-size:10px;color:#7c9a93\">" + esc(x.how) + "</div>" + bar +
+        "<div style=\"font-size:10px;color:#7c9a93\">reward: " + rew + " &middot; +" + (x.reward.xp || 0) + " xp</div>" + btn + "</div>";
+    }
+    $("ll-achievements").innerHTML = html;
+    var b = document.getElementsByClassName("ll-claim");
+    for (var j = 0; j < b.length; j++) b[j].addEventListener("click", function () { claimAch(this.getAttribute("data-a")); });
+  }
+  async function loadAchievements() {
+    try { var r = await fetch("/api/lastlight/achievements"); renderAchievements(await r.json()); }
+    catch (e) { /* */ }
+  }
+  async function claimAch(id) {
+    var d = await post("/api/lastlight/achievement/claim", { ach: id });
+    if (d.ok) { state = d.state; paintIdentity(); renderAchievements(d.achievements); await loadChronicle(); flash("achievement unlocked -- gear signed"); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "cannot claim")); }
+  }
+
+  async function post(url, body) {
+    var r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    return await r.json();
+  }
+
+  $("ll-forge").addEventListener("click", async function () {
+    $("ll-create-msg").style.color = "#7c9a93";
+    $("ll-create-msg").textContent = "signing genesis...";
+    var d = await post("/api/lastlight/character", { name: ($("ll-name").value || "").trim() });
+    if (d.ok) { state = d.state; player.hp = maxHp(); player.maxhp = player.hp; paintIdentity(); paintStatus(); await loadQuests(); await loadAchievements(); await loadChronicle(); await loadJourney(); resetWave(0); }
+    else { $("ll-create-msg").style.color = "#fcd34d"; $("ll-create-msg").textContent = d.locked ? "office is locked -- unlock to sign genesis." : ("could not forge: " + (d.error || "error")); }
+  });
+
+  $("ll-verify").addEventListener("click", async function () {
+    var m = $("ll-verify-msg"); m.style.color = "#7c9a93"; m.textContent = "walking the chain...";
+    try {
+      var d = await (await fetch("/api/lastlight/verify")).json();
+      if (d.ok) { m.style.color = "#34d399"; m.innerHTML = "chain verified &#10003; signatures + birth cert intact"; }
+      else { m.style.color = "#f87171"; m.innerHTML = "TAMPER DETECTED &#10007; " + esc(d.reason || "did not verify"); }
+    } catch (e) { m.style.color = "#f87171"; m.textContent = "verify failed (local error)"; }
+  });
+
+  $("ll-chron-refresh").addEventListener("click", loadChronicle);
+
+  async function acceptQuest(id) {
+    var d = await post("/api/lastlight/quest/accept", { quest: id });
+    if (d.ok) { state = d.state; quests = d.quests; paintIdentity(); renderQuests(); await loadJourney(); flash("quest accepted -- signed"); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "could not accept")); }
+  }
+  async function turnIn(id) {
+    var d = await post("/api/lastlight/quest/complete", { quest: id });
+    if (d.ok) { state = d.state; quests = d.quests; paintIdentity(); renderQuests(); await loadChronicle(); await loadJourney(); flash("quest complete -- reward signed onto chain"); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "could not turn in")); }
+  }
+  var caching = false;
+  async function grabCache() {
+    if (caching) return; caching = true;
+    var d = await post("/api/lastlight/cache", {});
+    if (d.ok) { state = d.state; paintIdentity(); flash("cache claimed -- gear signed"); await loadChronicle(); }
+    else { flash(d.locked ? "office locked -- unlock first" : (d.error || "no cache")); }
+    caching = false;
+  }
+  function flashLoot(drop) {
+    var col = RARITY[drop.rarity] || "#9ca3af";
+    $("ll-overlay").innerHTML = "<div style=\"background:rgba(3,18,14,0.9);padding:8px 14px;border:1px solid " + col +
+      ";font-size:13px;color:" + col + ";font-weight:700\">LOOT &middot; " + esc(drop.item) + "</div>";
+    $("ll-overlay")._until = Date.now() + 1900;
+  }
+  var killing = false;
+  async function recordKill() {
+    if (killing) return; killing = true;
+    var d = await post("/api/lastlight/wave", {});
+    if (d.ok) {
+      state = d.state; paintIdentity();
+      if (d.drop) flashLoot(d.drop);
+      if (activeQuest) await loadQuests();
+      await loadJourney();
+    } else if (d.locked) { state.unlocked = false; paintStatus(); }
+    killing = false;
+  }
+
+  // ============================================================
+  // Minimal top-down loop (WebGL2). Engine stays tiny on purpose --
+  // the point is the signed character mechanic, not the renderer.
+  // ============================================================
+  var W = 960, H = 540, WORLD_W = 2880, WORLD_H = 1620, gl = $("ll-canvas").getContext("webgl2");
+  var prog = null, U = {}, glOk = false;
+  var bgProg = null, BU = {}, bgOk = false, t0 = (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+  function sh(t, s) {
+    var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) { return null; }
+    return o;
+  }
+  function link(vs, fs) {
+    var v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
+    if (!v || !f) return null;
+    var pr = gl.createProgram(); gl.attachShader(pr, v); gl.attachShader(pr, f);
+    gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+    return pr;
+  }
+
+  function initGL() {
+    if (!gl) return false;
+    // entity program: solid colored quads in pixel space
+    var vs = "#version 300 es\nin vec2 a;uniform vec2 r;uniform vec2 p;uniform vec2 z;" +
+      "void main(){vec2 px=p+a*z;vec2 c=(px/r)*2.0-1.0;gl_Position=vec4(c.x,-c.y,0.0,1.0);}";
+    var fs = "#version 300 es\nprecision mediump float;uniform vec4 col;out vec4 o;void main(){o=col;}";
+    prog = link(vs, fs);
+    if (!prog) return false;
+    gl.useProgram(prog);
+    U.r = gl.getUniformLocation(prog, "r"); U.p = gl.getUniformLocation(prog, "p");
+    U.z = gl.getUniformLocation(prog, "z"); U.col = gl.getUniformLocation(prog, "col");
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(U.r, W, H);
+    glOk = true;
+    initBG();
+    initChar();
+    return true;
+  }
+
+  // ---- the character shader: smooth SDF anatomy, one quad per soul ----
+  var CHAR_VS =
+    "#version 300 es\nin vec2 a;uniform vec2 r;uniform vec2 uC;uniform float uH;out vec2 vP;" +
+    "void main(){vec2 l=a*2.0-1.0;vP=l*1.35;vec2 px=uC+l*uH*1.35;" +
+    "vec2 c=(px/r)*2.0-1.0;gl_Position=vec4(c.x,-c.y,0.0,1.0);}";
+  var CHAR_FS =
+    "#version 300 es\nprecision highp float;\n" +
+    "in vec2 vP;out vec4 o;\n" +
+    "uniform float uT;uniform float uPh;uniform float uMove;uniform float uFace;\n" +
+    "uniform int uKind;uniform vec3 uCol;uniform float uTele;uniform float uFlash;\n" +
+    "uniform vec2 uLight;\n" +
+    "uniform int uWk;uniform float uHelm;uniform float uChest;uniform float uCloak;\n" +
+    "uniform float uTrk;uniform float uRing;uniform vec3 uCloakC;uniform vec3 uAuraC;uniform float uAuraS;\n" +
+    "float sdC(vec2 p,vec2 c,float r){return length(p-c)-r;}\n" +
+    "float sdS(vec2 p,vec2 a,vec2 b,float r){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0);return length(pa-ba*h)-r;}\n" +
+    "float smin(float a,float b,float k){float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}\n" +
+    "float chsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}\n" +
+    "float cvn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(chsh(i),chsh(i+vec2(1,0)),f.x),mix(chsh(i+vec2(0,1)),chsh(i+vec2(1,1)),f.x),f.y);}\n" +
+    "float d; vec3 bc;\n" +
+    "void part(float nd, vec3 c, float k){ if(nd<d) bc=c; d=smin(d,nd,k); }\n" +
+    "void main(){\n" +
+    "  vec2 p=vec2(vP.x*uFace,vP.y);\n" +
+    "  float g=sin(uT*9.0+uPh)*uMove;\n" +
+    "  float br=sin(uT*2.2+uPh)*0.02;\n" +
+    "  d=9.0; bc=uCol; float dW=9.0, glow=0.0; vec3 gC=vec3(0.0);\n" +
+    "  vec2 hR=vec2(0.0), hL=vec2(0.0);\n" +
+    "  if(uKind==0){\n" +
+    "    // THE WANDERER: coat, skin, hair, belt, boots -- a hero, not a visitor\n" +
+    "    vec3 SKIN=vec3(0.94,0.80,0.65), HAIR=vec3(0.17,0.12,0.09);\n" +
+    "    vec3 COAT=vec3(0.09,0.44,0.41), COATD=vec3(0.06,0.30,0.29);\n" +
+    "    vec3 PANT=vec3(0.11,0.14,0.17), BOOT=vec3(0.06,0.06,0.08), BELT=vec3(0.32,0.23,0.12);\n" +
+    "    vec3 METAL=vec3(0.60,0.65,0.72);\n" +
+    "    vec2 hip=vec2(0.0,0.28), sh=vec2(0.0,-0.16+br), hd=vec2(0.0,-0.48+br);\n" +
+    "    hR=vec2(0.27,0.08-g*0.09); hL=vec2(-0.25,0.08+g*0.09);\n" +
+    "    float lift1=max(0.0,g)*0.09, lift2=max(0.0,-g)*0.09;\n" +
+    "    // boots + pants\n" +
+    "    part(sdS(p,hip+vec2(-0.06,0.0),vec2(-0.11+g*0.20,0.46-lift1),0.060),PANT,0.05);\n" +
+    "    part(sdS(p,hip+vec2(0.06,0.0),vec2(0.11-g*0.20,0.46-lift2),0.060),PANT,0.05);\n" +
+    "    part(sdS(p,vec2(-0.11+g*0.20,0.46-lift1),vec2(-0.12+g*0.24,0.62-lift1),0.062),BOOT,0.03);\n" +
+    "    part(sdS(p,vec2(0.11-g*0.20,0.46-lift2),vec2(0.12-g*0.24,0.62-lift2),0.062),BOOT,0.03);\n" +
+    "    // coat: broad shoulders tapering to the waist, tails split behind the stride\n" +
+    "    part(sdS(p,sh+vec2(-0.19,0.0),sh+vec2(0.19,0.0),0.105),(uChest>0.5?METAL:COAT),0.06);\n" +
+    "    part(sdS(p,sh+vec2(0.0,0.02),vec2(0.0,0.16),0.140),(uChest>0.5?METAL:COAT),0.07);\n" +
+    "    part(sdS(p,vec2(0.0,0.16),hip,0.100),COAT,0.06);\n" +
+    "    part(sdS(p,hip+vec2(-0.08,0.02),vec2(-0.14-g*0.05,0.44),0.055),COATD,0.05);\n" +
+    "    part(sdS(p,hip+vec2(0.08,0.02),vec2(0.13+g*0.05,0.42),0.050),COATD,0.05);\n" +
+    "    // belt + buckle\n" +
+    "    part(sdS(p,vec2(-0.12,0.235),vec2(0.12,0.235),0.032),BELT,0.02);\n" +
+    "    float bk=sdC(p,vec2(0.0,0.235),0.028); glow+=0.35*smoothstep(0.02,-0.01,bk); gC+=vec3(0.9,0.8,0.5);\n" +
+    "    // arms in sleeves, skin hands\n" +
+    "    part(sdS(p,sh+vec2(0.17,0.0),vec2(0.24,0.02),0.055),COAT,0.05);\n" +
+    "    part(sdS(p,vec2(0.24,0.02),hR,0.048),COAT,0.04);\n" +
+    "    part(sdS(p,sh+vec2(-0.17,0.0),vec2(-0.23,0.03),0.055),COAT,0.05);\n" +
+    "    part(sdS(p,vec2(-0.23,0.03),hL,0.048),COAT,0.04);\n" +
+    "    part(sdC(p,hR,0.045),SKIN,0.02); part(sdC(p,hL,0.045),SKIN,0.02);\n" +
+    "    // pauldrons when armored\n" +
+    "    if(uChest>0.5){ part(sdC(p,sh+vec2(0.185,-0.02),0.085),METAL,0.04); part(sdC(p,sh+vec2(-0.185,-0.02),0.085),METAL,0.04); }\n" +
+    "    // neck + head\n" +
+    "    part(sdS(p,hd+vec2(0.0,0.10),sh,0.045),SKIN,0.04);\n" +
+    "    part(sdC(p,hd,0.140),SKIN,0.04);\n" +
+    "    // hair (windswept) or helm\n" +
+    "    if(uHelm>0.5){ float dm=max(sdC(p,hd,0.165),p.y-hd.y+0.01); part(dm,METAL,0.03);\n" +
+    "      part(sdS(p,hd+vec2(-0.02,-0.17),hd+vec2(0.10,-0.13),0.035),COATD,0.02); }\n" +
+    "    else { float dh=max(sdC(p,hd+vec2(-0.01,-0.02),0.160),p.y-hd.y+0.015); part(dh,HAIR,0.03);\n" +
+    "      part(sdS(p,hd+vec2(-0.13,-0.05),hd+vec2(-0.21,0.00),0.045),HAIR,0.03); }\n" +
+    "    // collar\n" +
+    "    part(sdS(p,sh+vec2(-0.10,-0.05),sh+vec2(-0.03,-0.10),0.028),COATD,0.02);\n" +
+    "    part(sdS(p,sh+vec2(0.10,-0.05),sh+vec2(0.03,-0.10),0.028),COATD,0.02);\n" +
+    "  } else {\n" +
+    "    vec2 hip=vec2(0.0,0.30), sh=vec2(0.0,-0.18+br), hd=vec2(0.0,-0.52+br);\n" +
+    "    float hr=0.16, tr=0.17, lr=0.055, ar=0.05;\n" +
+    "    if(uKind==1){ sh.x-=0.06; hd=vec2(0.10,-0.40); hd.x+=sin(uT*3.0+uPh)*0.03; tr=0.15; }\n" +
+    "    if(uKind==2){ sh=vec2(0.10,-0.10); hd=vec2(0.26,-0.30); hip=vec2(-0.06,0.32); tr=0.14; }\n" +
+    "    if(uKind==3){ tr=0.30; hr=0.12; hd=vec2(0.06,-0.30); sh=vec2(0.0,-0.10); }\n" +
+    "    if(uKind>=4&&uKind!=6){ tr=0.26; hd=vec2(0.0,-0.55); }\n" +
+    "    if(uKind==6){ tr=0.22; hr=0.14; hd=vec2(0.0,-0.50); sh=vec2(0.0,-0.14); }\n" +
+    "    float lift1=max(0.0,g)*0.10, lift2=max(0.0,-g)*0.10;\n" +
+    "    if(uKind==5){ d=min(sdC(p,vec2(-0.08,0.42),0.07),sdC(p,vec2(0.10,0.40),0.07)); }\n" +
+    "    else{ d=sdS(p,hip,vec2(-0.11+g*0.22,0.62-lift1),lr);\n" +
+    "          d=min(d,sdS(p,hip,vec2(0.11-g*0.22,0.62-lift2),lr)); }\n" +
+    "    d=smin(d,sdS(p,hip,sh,tr),0.08);\n" +
+    "    d=smin(d,sdC(p,hd,hr),0.07);\n" +
+    "    if(uKind==2){ hR=vec2(0.42,0.16); hL=vec2(0.34,0.24);\n" +
+    "      d=smin(d,sdS(p,sh,hR,ar),0.05); d=smin(d,sdS(p,sh+vec2(-0.02,0.04),hL,ar),0.05);\n" +
+    "    } else if(uKind==3||uKind==4){ hR=vec2(0.34,0.34+g*0.05); hL=vec2(-0.34,0.34-g*0.05);\n" +
+    "      d=smin(d,sdS(p,sh+vec2(0.16,0.0),hR,0.085),0.07);\n" +
+    "      d=smin(d,sdS(p,sh+vec2(-0.16,0.0),hL,0.085),0.07);\n" +
+    "    } else if(uKind==5){ hR=vec2(0.24,-0.02); hL=vec2(-0.24,-0.02);\n" +
+    "      d=smin(d,sdS(p,sh+vec2(0.10,0.0),hR,ar),0.05); d=smin(d,sdS(p,sh+vec2(-0.10,0.0),hL,ar),0.05);\n" +
+    "      float orb=sdC(p,vec2(0.0,0.02),0.075); glow+=0.9*smoothstep(0.10,-0.02,orb); gC+=vec3(0.55,0.95,0.75);\n" +
+    "    } else { hR=vec2(0.30,0.14+g*0.08); hL=vec2(-0.28,0.16-g*0.08);\n" +
+    "      d=smin(d,sdS(p,sh+vec2(0.08,0.0),hR,ar),0.05); d=smin(d,sdS(p,sh+vec2(-0.08,0.0),hL,ar),0.05); }\n" +
+    "    if(uKind==4){ float cr=min(min(sdC(p,hd+vec2(-0.10,-0.16),0.035),sdC(p,hd+vec2(0.0,-0.19),0.04)),sdC(p,hd+vec2(0.10,-0.16),0.035)); d=min(d,cr); }\n" +
+    "    if(uKind==6){ float robe=sdS(p,vec2(0.0,-0.10),vec2(0.0,0.55),0.20); robe=smin(robe,sdC(p,vec2(0.0,0.50),0.20),0.10); d=min(d,robe);\n" +
+    "      vec2 lan=vec2(0.30,0.06); d=min(d,sdS(p,sh+vec2(0.10,0.0),lan+vec2(0.0,-0.05),0.035));\n" +   // arm to lantern
+    "      float lg=sdC(p,lan,0.06); glow+=1.4*smoothstep(0.10,-0.02,lg); gC+=vec3(1.0,0.82,0.42);\n" +   // lantern glow
+    "      d=min(d,sdS(p,lan+vec2(0.0,-0.09),lan+vec2(0.0,0.09),0.010));\n" +                            // lantern hook
+    "      float hood=max(sdC(p,hd+vec2(0.0,-0.02),0.17),-(p.y-hd.y-0.06)); d=min(d,hood); }\n" +          // hood
+    "    if(uKind==6){ bc=vec3(0.18,0.30,0.40); }\n" +
+    "    bc=uCol;\n" +
+    "  }\n" +
+    "  // cloak behind (player)\n" +
+    "  float dcl=9.0;\n" +
+    "  if(uKind==0&&uCloak>0.5){ float sway=sin(uT*2.6)*0.06+uMove*0.10; vec2 sh2=vec2(0.0,-0.16+br);\n" +
+    "    dcl=sdS(p,sh2+vec2(-0.12,0.02),vec2(-0.24-sway,0.52),0.16);\n" +
+    "    dcl=smin(dcl,sdS(p,sh2+vec2(-0.02,0.0),vec2(-0.06-sway*0.6,0.58),0.13),0.10); }\n" +
+    "  // weapon (player)\n" +
+    "  if(uKind==0){\n" +
+    "    if(uWk==1){ dW=min(sdS(p,hR,hR+vec2(0.17,-0.30),0.028), sdS(p,hR+vec2(-0.04,-0.03),hR+vec2(0.07,-0.06),0.022)); }\n" +
+    "    if(uWk==2){ float sw=sin(uT*6.0)*0.10; dW=sdS(p,hR,hR+vec2(0.14,0.16),0.02); float st=sdC(p,hR+vec2(0.14+sw,0.20),0.045); dW=min(dW,st); }\n" +
+    "    if(uWk==3){ dW=sdS(p,hR,hR+vec2(0.10,-0.24),0.026); dW=min(dW,sdS(p,hR+vec2(0.10,-0.24),hR+vec2(0.23,-0.18),0.026)); }\n" +
+    "    if(uWk==5){ dW=sdS(p,hR,hR+vec2(0.20,-0.36),0.030); dW=min(dW,sdS(p,hR+vec2(-0.05,-0.03),hR+vec2(0.08,-0.07),0.024));\n" +
+    "      glow+=0.9*smoothstep(0.045,-0.005,dW); gC+=uAuraC; }\n" +
+    "    if(uWk==4){ dW=sdS(p,hR+vec2(0.02,0.30),hR+vec2(0.06,-0.42),0.024); float ln=sdC(p,hR+vec2(0.06,-0.42),0.06); dW=min(dW,ln); glow+=0.8*smoothstep(0.09,-0.02,ln); gC+=vec3(1.0,0.82,0.45); }\n" +
+    "    if(uTrk>0.5){ vec2 tp=vec2(cos(uT*2.0)*0.32, -0.52+sin(uT*2.0)*0.15); float tk=sdC(p,tp,0.028); glow+=0.7*smoothstep(0.05,-0.01,tk); gC+=uAuraC; }\n" +
+    "    if(uRing>0.5){ float rg=sdC(p,hL,0.02); glow+=(0.5+0.5*sin(uT*5.0))*0.6*smoothstep(0.035,-0.005,rg); gC+=uAuraC; }\n" +
+    "  }\n" +
+    "  float body=min(d,dcl); float dAll=min(body,dW);\n" +
+    "  float aBody=smoothstep(0.012,-0.012,dAll);\n" +
+    "  if(aBody<=0.001&&glow<=0.01){\n" +
+    "    float shd=length((vP-vec2(0.0,0.74))*vec2(1.0,3.2))-0.34;\n" +
+    "    float as=smoothstep(0.10,-0.20,shd)*0.35; o=vec4(vec3(0.0,0.02,0.02),as); if(as<=0.001) discard; return; }\n" +
+    "  vec3 col=(dcl<d? uCloakC*0.85 : bc)*(0.62+0.42*smoothstep(0.7,-0.7,p.y));\n" +
+    "  if(uKind==0){ float weave=cvn(p*26.0)*0.5+cvn(p*52.0)*0.25; col*=0.88+0.20*weave;\n" +
+    "    float fold=pow(0.5+0.5*sin(p.y*20.0+p.x*6.0),4.0); col*=0.92+0.12*fold; }\n" +
+    "  vec2 n=normalize(vec2(uFace,1.0)*uLight+vec2(0.0001));\n" +
+    "  float rim=smoothstep(0.05,0.0,abs(dAll))*clamp(dot(normalize(p-vec2(0.0,0.05)),n),0.0,1.0);\n" +
+    "  col+=vec3(1.0,0.9,0.72)*rim*0.55;\n" +
+    "  col=mix(col,vec3(0.05,0.07,0.08),smoothstep(-0.006,0.010,dAll)*0.9*step(dAll,0.012));\n" +
+    "  if(dW<body){ col=mix(vec3(0.80,0.84,0.92),vec3(0.35,0.28,0.2),step(2.5,float(uWk)))*(0.8+0.3*rim); }\n" +
+    "  if(uKind==6){ vec2 hd6=vec2(0.0,-0.50);\n" +
+    "    float e1=sdC(p,hd6+vec2(-0.05,-0.01),0.016), e2=sdC(p,hd6+vec2(0.05,-0.01),0.016);\n" +
+    "    glow+=0.5*(smoothstep(0.02,-0.01,e1)+smoothstep(0.02,-0.01,e2)); gC+=vec3(1.0,0.85,0.5); }\n" +
+    "  else if(uKind!=0){ vec2 hd2=(uKind==1?vec2(0.10,-0.40):(uKind==2?vec2(0.26,-0.30):(uKind==3?vec2(0.06,-0.30):vec2(0.0,-0.55))));\n" +
+    "    float e1=sdC(p,hd2+vec2(0.05,-0.02),0.028), e2=sdC(p,hd2+vec2(0.13,-0.02),0.024);\n" +
+    "    vec3 ec=mix(vec3(0.95,0.25,0.2),vec3(1.0,0.85,0.3),uTele);\n" +
+    "    float mott=cvn(p*7.0)*0.6+cvn(p*15.0)*0.3;\n" +
+    "    col=mix(col,col*vec3(0.6,0.85,0.55),mott*0.5);\n" +
+    "    col=mix(col,vec3(0.28,0.22,0.20),smoothstep(0.6,0.9,mott)*0.4);\n" +
+    "    float sinew=pow(0.5+0.5*sin(p.y*24.0+p.x*8.0+mott*4.0),6.0);\n" +
+    "    col+=vec3(0.5,0.1,0.12)*sinew*0.25*(0.5+0.5*sin(uT*2.0));\n" +
+    "    if(uKind==3){ float musc=smoothstep(0.3,0.0,abs(p.x)-0.12)*smoothstep(0.4,-0.2,p.y); col+=vec3(0.15,0.2,0.12)*musc*0.4; }\n" +
+    "    float socket=smoothstep(0.05,0.0,min(e1,e2)); col=mix(col,vec3(0.02,0.01,0.0),socket*0.6);\n" +
+    "    float teeth=smoothstep(0.012,0.0,abs(fract((p.x-hd2.x)*30.0)-0.5)-0.35)*smoothstep(0.04,0.0,abs(p.y-hd2.y-0.06))*step(0.5,mott);\n" +
+    "    col=mix(col,vec3(0.7,0.68,0.6),teeth*0.5);\n" +
+    "    glow+=1.3*(smoothstep(0.03,-0.01,e1)+smoothstep(0.03,-0.01,e2)); gC+=ec; }\n" +
+    "  else { vec2 hd0=vec2(0.0,-0.48+br);\n" +
+    "    float e1=sdC(p,hd0+vec2(0.045,-0.005),0.014), e2=sdC(p,hd0+vec2(0.105,-0.005),0.013);\n" +
+    "    col=mix(col,vec3(0.06,0.08,0.09),smoothstep(0.006,-0.006,min(e1,e2)));\n" +
+    "    float bw=sdS(p,hd0+vec2(0.025,-0.045),hd0+vec2(0.125,-0.045),0.008);\n" +
+    "    col=mix(col,vec3(0.10,0.08,0.06),smoothstep(0.006,-0.006,bw)*0.8); }\n" +
+    "  col=mix(col,vec3(1.0,0.5,0.35),uTele*0.35*(0.5+0.5*sin(uT*20.0)));\n" +
+    "  col=mix(col,vec3(1.0),uFlash);\n" +
+    "  float aura=uAuraS*smoothstep(0.20,0.02,body)*step(0.0,body);\n" +
+    "  o=vec4(col*aBody + gC*glow + uAuraC*aura, max(aBody,max(min(glow,1.0),aura*0.8)));\n" +
+    "  if(o.a<0.01) discard;\n" +
+    "}";
+  var pChar = null, CU = {};
+  function initChar() {
+    pChar = link(CHAR_VS, CHAR_FS);
+    initProp();
+    if (!pChar) return;
+    var names = ["r","uC","uH","uT","uPh","uMove","uFace","uKind","uCol","uTele","uFlash","uLight","uWk","uHelm","uChest","uCloak","uTrk","uRing","uCloakC","uAuraC","uAuraS"];
+    for (var i = 0; i < names.length; i++) CU[names[i]] = gl.getUniformLocation(pChar, names[i]);
+  }
+
+  // ---- terrain: each stage has ground truth. rock 0, log 1, reeds 2,
+  // pool 3, pillar 4, wall 5, bell 6. solids carry a blocker radius.
+  var PROP_FS =
+    "#version 300 es\nprecision highp float;in vec2 vP;out vec4 o;\n" +
+    "uniform float uT;uniform int uType;uniform vec3 uAcc;uniform float uDim;\n" +
+    "float sdC(vec2 p,vec2 c,float r){return length(p-c)-r;}\n" +
+    "float sdS(vec2 p,vec2 a,vec2 b,float r){vec2 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0);return length(pa-ba*h)-r;}\n" +
+    "float smin(float a,float b,float k){float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}\n" +
+    "float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\n" +
+    "float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);float a=hsh(i),b=hsh(i+vec2(1,0)),c=hsh(i+vec2(0,1)),e=hsh(i+vec2(1,1));return mix(mix(a,b,f.x),mix(c,e,f.x),f.y);}\n" +
+    "float fb(vec2 p){float v=0.0,a=0.5;for(int i=0;i<4;i++){v+=a*vn(p);p*=2.03;a*=0.5;}return v;}\n" +
+    "void main(){ vec2 p=vP; float d=9.0; vec3 col=vec3(0.3); float amax=1.0; float spec=0.0;\n" +
+    "  if(uType==0){ d=smin(sdC(p,vec2(-0.18,0.12),0.34),sdC(p,vec2(0.20,0.05),0.30),0.18); d=smin(d,sdC(p,vec2(0.02,-0.22),0.24),0.16);\n" +
+    "    float grain=fb(p*7.0); float fac=fb(p*3.2+grain*0.3);\n" +
+    "    vec3 stone=mix(vec3(0.26,0.29,0.28),vec3(0.42,0.45,0.44),fac);\n" +
+    "    stone*=(0.65+0.5*smoothstep(0.6,-0.6,p.y));\n" +
+    "    stone+=vec3(0.5,0.52,0.55)*step(0.86,grain)*0.5;\n" +
+    "    float moss=smoothstep(0.15,-0.35,p.y)*smoothstep(0.4,0.7,fb(p*4.0+1.7));\n" +
+    "    stone=mix(stone,vec3(0.14,0.28,0.14),moss*0.8);\n" +
+    "    col=stone; spec=smoothstep(0.05,0.0,abs(d))*smoothstep(-0.1,-0.4,p.y)*0.6; }\n" +
+    "  if(uType==1){ d=sdS(p,vec2(-0.55,0.10),vec2(0.55,-0.02),0.19);\n" +
+    "    float bark=fb(vec2(p.x*10.0,p.y*22.0));\n" +
+    "    vec3 wood=mix(vec3(0.28,0.19,0.11),vec3(0.44,0.32,0.20),bark);\n" +
+    "    wood*=(0.72+0.4*smoothstep(0.5,-0.5,p.y));\n" +
+    "    float ridge=sin(p.x*30.0+bark*3.0)*0.5+0.5; wood*=0.8+0.25*ridge;\n" +
+    "    float knot=smoothstep(0.06,0.0,length(p-vec2(-0.15,0.02))-0.03); wood=mix(wood,vec3(0.14,0.09,0.05),knot);\n" +
+    "    vec2 ec=(p-vec2(0.55,-0.02))*vec2(1.0,1.6); float rr=length(ec);\n" +
+    "    float rings=sin(rr*70.0)*0.5+0.5; vec3 endw=mix(vec3(0.40,0.30,0.19),vec3(0.52,0.42,0.28),rings);\n" +
+    "    wood=mix(wood,endw,smoothstep(0.14,0.11,rr)*step(0.40,p.x));\n" +
+    "    col=wood; spec=smoothstep(0.05,0.0,abs(d))*0.5; }\n" +
+    "  if(uType==2){ float seed=9.0;\n" +
+    "    for(int i=0;i<7;i++){ float fi=float(i); float bx=-0.50+fi*0.165; float sw=sin(uT*1.8+fi*1.7)*0.11;\n" +
+    "      float tip=-0.58+0.08*sin(fi*2.0); float bd=sdS(p,vec2(bx,0.62),vec2(bx+sw,tip),0.020+0.010*hsh(vec2(fi,1.0)));\n" +
+    "      d=min(d,bd); seed=min(seed,sdC(p,vec2(bx+sw,tip),0.032)); }\n" +
+    "    col=mix(vec3(0.12,0.26,0.15),vec3(0.34,0.52,0.28),smoothstep(0.55,-0.6,p.y));\n" +
+    "    col*=0.8+0.3*hsh(floor(p*vec2(20.0,3.0)));\n" +
+    "    float sa=smoothstep(0.02,-0.02,seed); col=mix(col,vec3(0.42,0.32,0.16),sa);\n" +
+    "    d=min(d,seed); amax=0.96; spec=smoothstep(0.04,0.0,abs(d))*0.3; }\n" +
+    "  if(uType==3){ d=length(p*vec2(1.0,2.4))-0.85;\n" +
+    "    float caust=fb(p*vec2(6.0,10.0)+vec2(uT*0.3,uT*0.15));\n" +
+    "    caust=pow(0.5+0.5*sin(caust*6.28+uT*1.5),3.0);\n" +
+    "    vec3 deep=vec3(0.02,0.07,0.11), shallow=vec3(0.08,0.20,0.24);\n" +
+    "    col=mix(deep,shallow,smoothstep(0.0,-0.6,d)*0.8+0.2);\n" +
+    "    col+=uAcc*caust*0.30;\n" +
+    "    col+=vec3(0.4,0.55,0.6)*pow(0.5+0.5*sin(p.x*14.0+uT*2.0),4.0)*0.12;\n" +
+    "    float foam=smoothstep(0.05,-0.02,abs(d+0.03)); col=mix(col,vec3(0.55,0.68,0.7),foam*0.4);\n" +
+    "    o=vec4(col,0.88*smoothstep(0.05,-0.10,d)); if(o.a<0.02) discard; return; }\n" +
+    "  if(uType==4){ d=sdS(p,vec2(0.0,0.55),vec2(0.0,-0.45),0.21); d=max(d,-sdC(p,vec2(0.16,-0.50),0.14));\n" +
+    "    col=vec3(0.52,0.53,0.49)*(0.7+0.45*smoothstep(0.7,-0.7,p.y)); col=mix(col,vec3(0.22,0.34,0.22),smoothstep(0.1,0.65,p.y)*0.6);\n" +
+    "    float flute=sin(p.x*40.0)*0.5+0.5; col*=0.82+0.22*flute;\n" +
+    "    float band=smoothstep(0.02,0.0,abs(fract(p.y*3.5)-0.5)-0.42); col=mix(col,col*1.3,band*0.5);\n" +
+    "    col*=0.9+0.12*fb(p*8.0); spec=smoothstep(0.05,0.0,abs(d))*0.4; }\n" +
+    "  if(uType==5){ d=sdS(p,vec2(-0.62,0.10),vec2(0.62,0.10),0.32); d=max(d,-sdC(p,vec2(0.30,-0.24),0.16));\n" +
+    "    col=vec3(0.40,0.40,0.38)*(0.7+0.4*smoothstep(0.6,-0.6,p.y));\n" +
+    "    vec2 brick=vec2(p.x*4.0+step(0.5,fract(p.y*3.0))*0.5,p.y*3.0);\n" +
+    "    vec2 bf=fract(brick); float mort=smoothstep(0.06,0.12,bf.x)*smoothstep(0.94,0.88,bf.x)*smoothstep(0.08,0.14,bf.y)*smoothstep(0.92,0.86,bf.y);\n" +
+    "    vec3 blk=vec3(0.34,0.34,0.33)*(0.8+0.3*hsh(floor(brick)));\n" +
+    "    col=mix(vec3(0.16,0.16,0.15),blk,mort);\n" +
+    "    col*=0.85+0.15*fb(p*10.0); spec=smoothstep(0.05,0.0,abs(d))*mort*0.3; }\n" +
+    "  if(uType==9){ float rr=abs(length(p)-0.62); float ang=atan(p.y,p.x);\n" +
+    "    float dash=step(0.5,fract(ang*2.2/6.283+uT*0.35));\n" +
+    "    col=uAcc*(0.30+0.55*dash)*smoothstep(0.10,0.0,rr);\n" +
+    "    col+=uAcc*0.25*smoothstep(0.5,0.0,length(p))*(0.5+0.5*sin(uT*3.0+length(p)*9.0));\n" +
+    "    o=vec4(col, smoothstep(0.14,0.02,rr)*0.95 + 0.35*smoothstep(0.5,0.0,length(p))); if(o.a<0.02) discard; return; }\n" +
+    "  if(uType==10){ float rr=length(p*vec2(1.0,1.5));\n" +
+    "    float n10=hsh(floor(p*6.0+uT*0.8));\n" +
+    "    col=mix(vec3(0.03,0.01,0.06),vec3(0.30,0.10,0.42),n10*smoothstep(0.9,0.2,rr));\n" +
+    "    col+=vec3(0.55,0.25,0.75)*0.35*smoothstep(0.08,0.0,abs(rr-0.78))*(0.5+0.5*sin(uT*2.4));\n" +
+    "    o=vec4(col, 0.9*smoothstep(0.95,0.3,rr)); if(o.a<0.02) discard; return; }\n" +
+    "  if(uType==11){ float bob=sin(uT*2.0)*0.06; vec2 gp=p-vec2(0.0,bob);\n" +
+    "    float top=max(max(gp.y*0.9-abs(gp.x)*1.3+0.30, -gp.y*1.1-abs(gp.x)*1.3+0.42), 0.0);\n" +
+    "    float gem=abs(gp.x)*1.25+abs(gp.y-0.02)*0.95-0.34;\n" +
+    "    float halo=smoothstep(0.5,0.0,length(gp))*(0.35+0.25*sin(uT*3.0));\n" +
+    "    col=uAcc*halo*0.5;\n" +                                                // pulsing halo
+    "    if(gem<0.0){ float facet=step(0.0,gp.x)*0.5+step(0.0,-gp.y+0.02)*0.3;\n" +  // facet planes
+    "      vec3 gemc=mix(uAcc*0.7,vec3(1.0),facet*0.6+top*0.5);\n" +
+    "      col=gemc*(0.6+0.6*top);\n" +
+    "      float glint=pow(max(0.0,0.5+0.5*sin(gp.x*20.0-gp.y*14.0+uT*4.0)),12.0);\n" +
+    "      col+=vec3(1.0)*glint*0.8;\n" +                                        // moving glint
+    "      col+=vec3(1.0)*smoothstep(0.04,0.0,length(gp-vec2(-0.08,-0.10)))*0.9; }\n" +  // hot highlight
+    "    float spk=0.0; for(int i=0;i<3;i++){ float fi=float(i); vec2 sp=vec2(sin(uT*1.6+fi*2.1)*0.20,-0.1-fract(uT*0.3+fi*0.33)*0.5);\n" +
+    "      spk+=smoothstep(0.035,0.0,length(gp-sp)); }\n" +                      // rising sparkles
+    "    col+=uAcc*spk*0.7 + vec3(1.0)*spk*0.3;\n" +
+    "    float ga=smoothstep(0.01,-0.02,gem); float aout=max(ga, halo*0.6+spk*0.5);\n" +
+    "    o=vec4(col, aout); if(o.a<0.02) discard; return; }\n" +
+    "  if(uType==8){ float sh8=sdS(p,vec2(0.0,0.58),vec2(0.04,-0.62),0.15);\n" +
+    "    sh8=max(sh8, abs(p.x-0.02)-(0.30-0.34*abs(p.y+0.02)));\n" +
+    "    d=sh8; col=vec3(0.50,0.53,0.66)*(0.65+0.5*smoothstep(0.7,-0.7,p.y));\n" +
+    "    float core=sdS(p,vec2(0.01,0.40),vec2(0.03,-0.48),0.03);\n" +
+    "    col+=uAcc*(0.55+0.30*sin(uT*1.7))*smoothstep(0.05,-0.01,core);\n" +
+    "    col+=uAcc*0.15*smoothstep(0.05,0.0,abs(d)); }\n" +
+    "  if(uType==7){ float pit=length(p*vec2(1.0,1.9))-0.55;\n" +
+    "    col=vec3(0.02,0.05,0.06); float ring=abs(pit+0.10);\n" +
+    "    col+=uAcc*(0.35-uDim*0.28)*smoothstep(0.07,0.0,ring)*(0.55+0.45*sin(uT*2.2));\n" +
+    "    for(int i=0;i<3;i++){ float fi=float(i); vec2 mp=vec2(sin(uT*0.9+fi*2.1)*0.18, -0.2-fract(uT*0.12+fi*0.33)*0.7);\n" +
+    "      col+=uAcc*(0.30-uDim*0.24)*smoothstep(0.05,0.0,length(p-mp)); }\n" +
+    "    o=vec4(col,0.9*smoothstep(0.05,-0.08,pit)); if(o.a<0.02) discard; return; }\n" +
+    "  if(uType==6){ float dome=sdC(p*vec2(1.0,1.12),vec2(0.0,-0.02),0.52); float mouth=sdS(p,vec2(-0.50,0.42),vec2(0.50,0.42),0.09);\n" +
+    "    d=smin(dome,mouth,0.14); d=max(d,-(p.y-0.55));\n" +
+    "    col=vec3(0.34,0.27,0.15)*(0.7+0.45*smoothstep(0.7,-0.7,p.y));\n" +
+    "    col+=uAcc*0.20*smoothstep(0.04,-0.02,abs(p.y-0.40))*(0.6+0.4*sin(uT*1.2));\n" +
+    "    float crk=sdS(p,vec2(0.05,-0.30),vec2(0.16,0.30),0.012); col=mix(col,col*0.45,smoothstep(0.01,-0.005,crk)); }\n" +
+    "  float a=smoothstep(0.012,-0.012,d)*amax;\n" +
+    "  if(a<=0.002){ if(uType!=2){ float shd=length((vP-vec2(0.0,0.70))*vec2(1.0,3.0))-0.55;\n" +
+    "      float as=smoothstep(0.12,-0.25,shd)*0.30; o=vec4(vec3(0.0,0.02,0.02),as); if(as<0.01) discard; return;} discard; }\n" +
+    "  col=mix(col,vec3(0.03,0.05,0.05),smoothstep(-0.005,0.010,d)*0.9);\n" +
+    "  vec2 ln=normalize(vec2(0.5,-1.0)); float rimlt=smoothstep(0.04,0.0,abs(d))*clamp(dot(normalize(p),ln),0.0,1.0);\n" +
+    "  col+=vec3(1.0,0.94,0.78)*rimlt*0.25 + vec3(1.0,0.96,0.85)*spec*(0.4+0.4*sin(uT*1.5));\n" +
+    "  o=vec4(col,a);\n" +
+    "}";
+  var pProp = null, PU = {};
+  function initProp() {
+    pProp = link(CHAR_VS, PROP_FS);
+    if (!pProp) return;
+    var nm = ["r", "uC", "uH", "uT", "uType", "uAcc", "uDim"];
+    for (var i = 0; i < nm.length; i++) PU[nm[i]] = gl.getUniformLocation(pProp, nm[i]);
+  }
+
+  // authored ground truth per stage (W=960, H=540); boss row (y~120) kept clear
+  var SOLID_R = { 0: 0.52, 1: 0.50, 4: 0.42, 5: 0.60, 6: 0.80, 8: 0.42 };
+  var GATES = [], RIFTS = [], gateCd = 0;
+  var TERRAIN = {
+    1: [ { t: 3, x: 560, y: 1290, s: 110 }, { t: 3, x: 2280, y: 560, s: 95 }, { t: 3, x: 1180, y: 480, s: 85 },
+         { t: 2, x: 190, y: 900, s: 48 }, { t: 2, x: 2700, y: 980, s: 48 }, { t: 2, x: 1450, y: 170, s: 42 },
+         { t: 2, x: 900, y: 1450, s: 44 }, { t: 2, x: 2050, y: 1480, s: 44 },
+         { t: 0, x: 430, y: 430, s: 46 }, { t: 0, x: 2460, y: 1240, s: 52 }, { t: 0, x: 1690, y: 990, s: 40 },
+         { t: 0, x: 980, y: 760, s: 38 }, { t: 0, x: 2130, y: 240, s: 42 },
+         { t: 1, x: 1260, y: 1440, s: 76 }, { t: 1, x: 880, y: 300, s: 64 }, { t: 1, x: 2620, y: 700, s: 70 },
+         { t: 1, x: 340, y: 1520, s: 66 }, { t: 4, x: 1800, y: 620, s: 52 } ],
+    2: [ { t: 3, x: 470, y: 1490, s: 95 }, { t: 3, x: 2350, y: 1440, s: 95 }, { t: 3, x: 1440, y: 1040, s: 110 },
+         { t: 2, x: 260, y: 560, s: 50 }, { t: 2, x: 2620, y: 620, s: 50 }, { t: 2, x: 1440, y: 1490, s: 48 },
+         { t: 2, x: 860, y: 1160, s: 44 }, { t: 2, x: 2020, y: 1160, s: 44 }, { t: 2, x: 1130, y: 260, s: 42 },
+         { t: 4, x: 900, y: 620, s: 58 }, { t: 4, x: 1980, y: 620, s: 58 }, { t: 4, x: 1440, y: 260, s: 58 },
+         { t: 4, x: 620, y: 1000, s: 52 }, { t: 4, x: 2260, y: 1000, s: 52 },
+         { t: 0, x: 190, y: 190, s: 36 }, { t: 0, x: 2690, y: 200, s: 36 }, { t: 1, x: 1700, y: 1330, s: 68 } ],
+    3: [ { t: 6, x: 1440, y: 860, s: 120 },
+         { t: 4, x: 420, y: 420, s: 56 }, { t: 4, x: 2460, y: 420, s: 56 },
+         { t: 4, x: 420, y: 1300, s: 56 }, { t: 4, x: 2460, y: 1300, s: 56 },
+         { t: 4, x: 1440, y: 200, s: 50 }, { t: 5, x: 990, y: 1370, s: 88 }, { t: 5, x: 1890, y: 1370, s: 88 },
+         { t: 5, x: 700, y: 720, s: 80 }, { t: 5, x: 2180, y: 720, s: 80 },
+         { t: 0, x: 1180, y: 1010, s: 32 }, { t: 0, x: 1700, y: 1010, s: 32 },
+         { t: 0, x: 900, y: 300, s: 38 }, { t: 0, x: 1980, y: 300, s: 38 },
+         { t: 2, x: 200, y: 900, s: 44 }, { t: 2, x: 2680, y: 900, s: 44 } ]
+  };
+  TERRAIN[4] = [
+    { t: 4, x: 1060, y: 380, s: 54 }, { t: 4, x: 1820, y: 380, s: 54 },
+    { t: 4, x: 980, y: 760, s: 54 }, { t: 4, x: 1900, y: 760, s: 54 },
+    { t: 4, x: 1250, y: 940, s: 50 }, { t: 4, x: 1630, y: 940, s: 50 },
+    { t: 8, x: 520, y: 900, s: 62 }, { t: 8, x: 2360, y: 900, s: 62 },
+    { t: 8, x: 760, y: 1350, s: 56 }, { t: 8, x: 2120, y: 1350, s: 56 },
+    { t: 8, x: 1440, y: 1120, s: 48 },
+    { t: 5, x: 420, y: 1520, s: 84 }, { t: 5, x: 2460, y: 1520, s: 84 },
+    { t: 5, x: 1440, y: 190, s: 90 },
+    { t: 0, x: 300, y: 300, s: 40 }, { t: 0, x: 2580, y: 300, s: 40 },
+    { t: 0, x: 1080, y: 1420, s: 34 }, { t: 0, x: 1800, y: 1420, s: 34 },
+    { t: 3, x: 1440, y: 1560, s: 90 }
+  ];
+  TERRAIN[5] = [
+    { t: 9, x: 320, y: 320, s: 52, link: 0 }, { t: 9, x: 2560, y: 1300, s: 52, link: 0 },
+    { t: 9, x: 2560, y: 320, s: 52, link: 1 }, { t: 9, x: 320, y: 1300, s: 52, link: 1 },
+    { t: 10, x: 1000, y: 900, s: 78 }, { t: 10, x: 1880, y: 900, s: 78 }, { t: 10, x: 1440, y: 1300, s: 70 },
+    { t: 8, x: 900, y: 470, s: 58 }, { t: 8, x: 1980, y: 470, s: 58 },
+    { t: 8, x: 1200, y: 1120, s: 50 }, { t: 8, x: 1680, y: 1120, s: 50 },
+    { t: 4, x: 1230, y: 300, s: 52 }, { t: 4, x: 1650, y: 300, s: 52 },
+    { t: 5, x: 700, y: 1520, s: 84 }, { t: 5, x: 2180, y: 1520, s: 84 },
+    { t: 0, x: 640, y: 760, s: 36 }, { t: 0, x: 2240, y: 760, s: 36 },
+    { t: 3, x: 1440, y: 720, s: 96 }
+  ];
+
+  var terrainProps = [], blockers = [];
+  function buildTerrain(st) {
+    terrainProps = TERRAIN[st] || TERRAIN[1];
+    blockers = [];
+    for (var i = 0; i < terrainProps.length; i++) {
+      var pr = terrainProps[i];
+      if (SOLID_R[pr.t] != null) blockers.push({ x: pr.x, y: pr.y, r: pr.s * SOLID_R[pr.t] });
+    }
+    GATES = terrainProps.filter(function (p) { return p.t === 9; });
+    RIFTS = terrainProps.filter(function (p) { return p.t === 10; });
+  }
+  function collide(o2, rad) {
+    for (var i = 0; i < blockers.length; i++) {
+      var b = blockers[i], dx3 = o2.x - b.x, dy3 = o2.y - b.y;
+      var dd = Math.hypot(dx3, dy3), min2 = b.r + rad;
+      if (dd < min2 && dd > 0.001) { o2.x = b.x + (dx3 / dd) * min2; o2.y = b.y + (dy3 / dd) * min2; }
+    }
+    o2.x = Math.max(24, Math.min(WORLD_W - 24, o2.x));
+    o2.y = Math.max(24, Math.min(WORLD_H - 24, o2.y));
+  }
+  function drawTerrain() {
+    if (!pProp || !terrainProps.length) return;
+    gl.useProgram(pProp);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    var t = ((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0) / 1000.0;
+    gl.uniform2f(PU.r, W, H);
+    gl.uniform1f(PU.uT, t);
+    gl.uniform3f(PU.uAcc, PAL.accentRGB[0], PAL.accentRGB[1], PAL.accentRGB[2]);
+    for (var i = 0; i < terrainProps.length; i++) {
+      var pr = terrainProps[i];
+      gl.uniform2f(PU.uC, pr.x - cam.x, pr.y - cam.y);
+      gl.uniform1f(PU.uH, pr.s);
+      gl.uniform1i(PU.uType, pr.t);
+      gl.uniform1f(PU.uDim, 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    // anomalies: the shore's rabbit holes, faint until found
+    for (var pi2 = 0; pi2 < poiList.length; pi2++) {
+      var po = poiList[pi2];
+      if (po.stage !== curStage) continue;
+      gl.uniform2f(PU.uC, po.x - cam.x, po.y - cam.y);
+      gl.uniform1f(PU.uH, 42);
+      gl.uniform1i(PU.uType, 7);
+      gl.uniform1f(PU.uDim, po.found ? 0.65 : 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    gl.useProgram(prog);
+    gl.disable(gl.BLEND);
+  }
+
+  var BUFF = {};
+  var GEAR = { wk: 0, helm: 0, chest: 0, cloak: 0, trk: 0, ring: 0,
+               cloakC: [0.2, 0.35, 0.45], auraC: [0.9, 0.8, 0.4], auraS: 0.0 };
+  function hexV(h) {
+    h = (h || "#9ca3af").replace("#", "");
+    return [parseInt(h.substr(0, 2), 16) / 255, parseInt(h.substr(2, 2), 16) / 255, parseInt(h.substr(4, 2), 16) / 255];
+  }
+  var RRANK = { common: 0.0, uncommon: 0.35, rare: 0.55, epic: 0.75, legendary: 1.0 };
+  function refreshGear() {
+    var eq = state.equipment || {};
+    var w = eq.weapon, best = null;
+    var wk = 0;
+    if (w && w.item) {
+      var n = w.item.toLowerCase();
+      if (n.indexOf("skysworn") >= 0) wk = 5;
+      else if (n.indexOf("sling") >= 0 || n.indexOf("rope") >= 0) wk = 2;
+      else if (n.indexOf("hook") >= 0 || n.indexOf("gaff") >= 0) wk = 3;
+      else if (n.indexOf("lantern") >= 0 || n.indexOf("beacon") >= 0 || n.indexOf("staff") >= 0) wk = 4;
+      else wk = 1;
+    }
+    GEAR.wk = wk;
+    GEAR.helm = eq.head ? 1 : 0;
+    GEAR.chest = eq.chest ? 1 : 0;
+    GEAR.cloak = eq.cloak ? 1 : 0;
+    GEAR.trk = eq.trinket ? 1 : 0;
+    GEAR.ring = eq.ring ? 1 : 0;
+    GEAR.cloakC = eq.cloak ? hexV(rarColor(eq.cloak.rarity)) : [0.2, 0.35, 0.45];
+    var bestR = 0;
+    for (var k in eq) { if (eq[k] && RRANK[eq[k].rarity] > bestR) { bestR = RRANK[eq[k].rarity]; best = eq[k]; } }
+    GEAR.auraS = bestR * 0.5;
+    GEAR.auraC = best ? hexV(rarColor(best.rarity)) : [0.9, 0.8, 0.4];
+  }
+
+  var heroGL = null, heroProg = null, HCU = {};
+  function initHero() {
+    var hc = $("ll-hero"); if (!hc) return;
+    heroGL = hc.getContext("webgl2", { alpha: true, antialias: true });
+    if (!heroGL) return;
+    function hsh(t, src) {
+      var x = heroGL.createShader(t); heroGL.shaderSource(x, src); heroGL.compileShader(x);
+      return heroGL.getShaderParameter(x, heroGL.COMPILE_STATUS) ? x : null;
+    }
+    var v = hsh(heroGL.VERTEX_SHADER, CHAR_VS), f = hsh(heroGL.FRAGMENT_SHADER, CHAR_FS);
+    if (!v || !f) return;
+    heroProg = heroGL.createProgram();
+    heroGL.attachShader(heroProg, v); heroGL.attachShader(heroProg, f);
+    heroGL.linkProgram(heroProg);
+    if (!heroGL.getProgramParameter(heroProg, heroGL.LINK_STATUS)) { heroProg = null; return; }
+    heroGL.useProgram(heroProg);
+    var names = ["r","uC","uH","uT","uPh","uMove","uFace","uKind","uCol","uTele","uFlash","uLight","uWk","uHelm","uChest","uCloak","uTrk","uRing","uCloakC","uAuraC","uAuraS"];
+    for (var i = 0; i < names.length; i++) HCU[names[i]] = heroGL.getUniformLocation(heroProg, names[i]);
+    var b = heroGL.createBuffer();
+    heroGL.bindBuffer(heroGL.ARRAY_BUFFER, b);
+    heroGL.bufferData(heroGL.ARRAY_BUFFER, new Float32Array([0,0,1,0,0,1,0,1,1,0,1,1]), heroGL.STATIC_DRAW);
+    heroGL.enableVertexAttribArray(0);
+    heroGL.vertexAttribPointer(0, 2, heroGL.FLOAT, false, 0, 0);
+    heroGL.enable(heroGL.BLEND); heroGL.blendFunc(heroGL.SRC_ALPHA, heroGL.ONE_MINUS_SRC_ALPHA);
+  }
+  function drawHero() {
+    var wrap = $("ll-equip-wrap");
+    if (!wrap || wrap.style.display === "none") return;
+    if (!heroGL) initHero();
+    if (!heroProg) return;
+    var t = ((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0) / 1000.0;
+    heroGL.viewport(0, 0, 260, 320);
+    heroGL.clearColor(0, 0, 0, 0); heroGL.clear(heroGL.COLOR_BUFFER_BIT);
+    heroGL.useProgram(heroProg);
+    heroGL.uniform2f(HCU.r, 260, 320);
+    heroGL.uniform2f(HCU.uC, 130, 172);
+    heroGL.uniform1f(HCU.uH, 108);
+    heroGL.uniform1f(HCU.uT, t);
+    heroGL.uniform1f(HCU.uPh, 0.6);
+    heroGL.uniform1f(HCU.uMove, 0.10);
+    heroGL.uniform1f(HCU.uFace, Math.sin(t * 0.35) > 0 ? 1 : -1);
+    heroGL.uniform1i(HCU.uKind, 0);
+    heroGL.uniform3f(HCU.uCol, 0.16, 0.72, 0.66);
+    heroGL.uniform1f(HCU.uTele, 0); heroGL.uniform1f(HCU.uFlash, 0);
+    heroGL.uniform2f(HCU.uLight, 0.5, -0.8);
+    heroGL.uniform1i(HCU.uWk, GEAR.wk);
+    heroGL.uniform1f(HCU.uHelm, GEAR.helm); heroGL.uniform1f(HCU.uChest, GEAR.chest);
+    heroGL.uniform1f(HCU.uCloak, GEAR.cloak); heroGL.uniform1f(HCU.uTrk, GEAR.trk);
+    heroGL.uniform1f(HCU.uRing, GEAR.ring);
+    heroGL.uniform3f(HCU.uCloakC, GEAR.cloakC[0], GEAR.cloakC[1], GEAR.cloakC[2]);
+    heroGL.uniform3f(HCU.uAuraC, GEAR.auraC[0], GEAR.auraC[1], GEAR.auraC[2]);
+    heroGL.uniform1f(HCU.uAuraS, Math.max(GEAR.auraS, 0.12));
+    heroGL.drawArrays(heroGL.TRIANGLES, 0, 6);
+  }
+
+  function drawChar(x, y, size, kind, o2) {
+    if (!pChar) return;
+    o2 = o2 || {};
+    gl.useProgram(pChar);
+    gl.uniform2f(CU.r, o2.res ? o2.res[0] : W, o2.res ? o2.res[1] : H);
+    gl.uniform2f(CU.uC, x - cam.x, y - cam.y);
+    gl.uniform1f(CU.uH, size);
+    gl.uniform1f(CU.uT, o2.t != null ? o2.t : (((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0) / 1000.0));
+    gl.uniform1f(CU.uPh, o2.ph || 0);
+    gl.uniform1f(CU.uMove, o2.move != null ? o2.move : 0.8);
+    gl.uniform1f(CU.uFace, o2.face || 1);
+    gl.uniform1i(CU.uKind, kind);
+    var c = o2.col || [0.46, 0.60, 0.34];
+    gl.uniform3f(CU.uCol, c[0], c[1], c[2]);
+    gl.uniform1f(CU.uTele, o2.tele ? 1.0 : 0.0);
+    gl.uniform1f(CU.uFlash, o2.flash || 0.0);
+    var lx = o2.light ? o2.light[0] : (player.x - x), ly = o2.light ? o2.light[1] : (player.y - y);
+    var lm = Math.hypot(lx, ly) || 1;
+    gl.uniform2f(CU.uLight, lx / lm, ly / lm);
+    var geared = kind === 0 && !o2.noGear;
+    gl.uniform1i(CU.uWk, geared ? GEAR.wk : 0);
+    gl.uniform1f(CU.uHelm, geared ? GEAR.helm : 0);
+    gl.uniform1f(CU.uChest, geared ? GEAR.chest : 0);
+    gl.uniform1f(CU.uCloak, geared ? GEAR.cloak : 0);
+    gl.uniform1f(CU.uTrk, geared ? GEAR.trk : 0);
+    gl.uniform1f(CU.uRing, geared ? GEAR.ring : 0);
+    gl.uniform3f(CU.uCloakC, GEAR.cloakC[0], GEAR.cloakC[1], GEAR.cloakC[2]);
+    gl.uniform3f(CU.uAuraC, GEAR.auraC[0], GEAR.auraC[1], GEAR.auraC[2]);
+    gl.uniform1f(CU.uAuraS, geared ? GEAR.auraS : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  function initBG() {
+    // atmosphere program: a fullscreen triangle with a per-stage mood, a
+    // lantern light that follows the wanderer, vignette and grain.
+    var vs = "#version 300 es\nvoid main(){vec2 v=vec2((gl_VertexID==1)?3.0:-1.0,(gl_VertexID==2)?3.0:-1.0);gl_Position=vec4(v,0.0,1.0);}";
+    var fs =
+      "#version 300 es\nprecision highp float;\n" +
+      "uniform vec2 uRes;uniform float uTime;uniform vec2 uPlayer;uniform vec2 uCam;uniform int uStage;uniform vec3 uBg;uniform vec3 uAccent;uniform vec3 uPulse;uniform vec3 uHostile;out vec4 o;\n" +
+      "float hash(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}\n" +
+      "float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);float a=hash(i),b=hash(i+vec2(1,0)),c=hash(i+vec2(0,1)),d=hash(i+vec2(1,1));return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}\n" +
+      "float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<5;i++){v+=a*noise(p);p*=2.02;a*=0.5;}return v;}\n" +
+      "void main(){vec2 uv=gl_FragCoord.xy/uRes;uv+=uCam*0.00012;float t=uTime;vec3 col=uBg;\n" +
+      "col+=uBg*0.6*pow(uv.y,1.5);col=mix(col,uAccent*0.25,pow(uv.y,4.0)*0.6);\n" +
+      // ---- textured ground plane: horizon high, grass/dirt receding, per-stage
+      "float hz=0.46;\n" +
+      "if(uv.y<hz){\n" +
+      "  float depth=(hz-uv.y)/hz;\n" +                          // 0 at horizon -> 1 near
+      "  vec2 wp=vec2((uv.x-0.5)*(0.30+depth*2.2)+uCam.x*0.0016, 1.0/(depth*3.2+0.14)+uCam.y*0.0016+t*0.02);\n" +
+      "  float soil=fbm(wp*2.4)*0.6+fbm(wp*7.0)*0.25;\n" +
+      "  vec3 gnd=mix(uBg*1.1, uBg*0.5, depth);\n" +
+      // per-stage ground palette
+      "  vec3 grassA,grassB;\n" +
+      "  if(uStage==1){grassA=vec3(0.10,0.20,0.13);grassB=vec3(0.16,0.32,0.17);}\n" +
+      "  else if(uStage==2){grassA=vec3(0.12,0.17,0.12);grassB=vec3(0.22,0.28,0.15);}\n" +
+      "  else if(uStage==3){grassA=vec3(0.10,0.13,0.16);grassB=vec3(0.16,0.22,0.24);}\n" +
+      "  else if(uStage==4){grassA=vec3(0.13,0.11,0.18);grassB=vec3(0.24,0.19,0.10);}\n" +
+      "  else{grassA=vec3(0.09,0.07,0.14);grassB=vec3(0.20,0.13,0.28);}\n" +
+      "  gnd=mix(grassA,grassB,soil);\n" +
+      // blades: many thin vertical strokes, denser & shorter with depth, swaying
+      "  float blade=0.0; float dens=44.0+depth*150.0;\n" +
+      "  float row=floor(uv.y*dens);\n" +
+      "  float jx=hash(vec2(row,3.0));\n" +
+      "  float sway=sin(t*1.4+row*0.6+wp.x*0.5)*(0.004+depth*0.010);\n" +
+      "  float bx=fract((uv.x+sway+jx)*(28.0+depth*90.0));\n" +
+      "  float bh=hash(vec2(row,floor((uv.x+jx)*(28.0+depth*90.0))));\n" +
+      "  float blades=smoothstep(0.30,0.0,abs(bx-0.5))*step(0.35,bh)*(0.5+0.5*depth);\n" +
+      "  gnd+=grassB*blades*0.35*(0.4+bh*0.8);\n" +
+      "  gnd=mix(gnd,grassA*0.7,step(0.985,hash(floor(wp*3.0)))*0.6);\n" + // scattered dark tufts
+      // wet sheen near the shore-line (stage colors), fades with depth
+      "  gnd+=uAccent*0.05*smoothstep(0.5,0.0,depth)*(0.5+0.5*sin(wp.x*3.0+t*0.7));\n" +
+      "  float horizonGlow=smoothstep(0.06,0.0,hz-uv.y);\n" +
+      "  gnd=mix(gnd,uAccent*0.4+col*0.4,horizonGlow*0.7);\n" +
+      "  col=mix(col,gnd,smoothstep(0.02,-0.02,uv.y-hz));\n" +
+      "}\n" +
+      "if(uStage==1){float band=sin(uv.x*8.0+t*0.5+fbm(uv*3.0+t*0.1)*2.0);col+=uAccent*0.05*smoothstep(0.6,1.0,band)*(0.4+0.6*uv.y)*step(hz,uv.y);col+=vec3(0.04,0.07,0.09)*fbm(uv*vec2(3.0,6.0)+vec2(t*0.05,0.0))*step(hz,uv.y);}\n" +
+      "else if(uStage==2){float mist=fbm(uv*4.0+vec2(t*0.06,-t*0.03));col+=uAccent*0.12*mist*step(hz-0.1,uv.y);col+=vec3(0.0,0.03,0.0)*fbm(uv*8.0+t*0.1);}\n" +
+      "else if(uStage>=4){vec2 c=uv-vec2(0.5,0.62);float r=length(c);float ring=sin(r*30.0-t*1.2);col+=uAccent*0.07*smoothstep(0.6,1.0,ring)*(1.0-r)*step(hz,uv.y);float em=fbm(uv*5.0+vec2(0.0,-t*0.15));col+=uAccent*0.10*em*pow(max(uv.y-hz,0.0),0.6);}\n" +
+      "else{vec2 c=uv-0.5;float r=length(c);float ring=sin(r*40.0-t*1.5);col+=uAccent*0.06*smoothstep(0.7,1.0,ring)*(1.0-r);col+=vec3(0.02)*hash(uv*uRes*0.5+t);col*=0.85;}\n" +
+      "vec2 pl=vec2(uPlayer.x,uRes.y-uPlayer.y)/uRes;float d=distance(uv,pl);col+=vec3(0.55,0.42,0.16)*(1.0-smoothstep(0.0,0.32,d))*0.9;col+=vec3(0.9,0.75,0.3)*(1.0-smoothstep(0.0,0.05,d))*0.6;\n" +
+      "if(uPulse.z>=0.0){vec2 pp=vec2(uPulse.x,uRes.y-uPulse.y)/uRes;float pr=distance(uv,pp);float rad=uPulse.z*0.28;col+=vec3(0.95,0.85,0.45)*(1.0-smoothstep(0.0,0.045,abs(pr-rad)))*(1.0-uPulse.z)*0.9;}\n" +
+      "if(uHostile.z>=0.0){vec2 hp2=vec2(uHostile.x,uRes.y-uHostile.y)/uRes;float hr=distance(uv,hp2);float rad=uHostile.z*0.34;col+=vec3(0.95,0.2,0.15)*(1.0-smoothstep(0.0,0.05,abs(hr-rad)))*(1.0-uHostile.z)*0.95;}\n" +
+      "float vig=1.0-smoothstep(0.35,0.95,distance(uv,vec2(0.5)));col*=mix(0.55,1.0,vig);if(uStage==3)col*=mix(0.7,1.0,vig);\n" +
+      "col+=(hash(uv*uRes+t*60.0)-0.5)*0.025;o=vec4(col,1.0);}";
+    bgProg = link(vs, fs);
+    if (!bgProg) { bgOk = false; return; }
+    BU.res = gl.getUniformLocation(bgProg, "uRes"); BU.time = gl.getUniformLocation(bgProg, "uTime");
+    BU.player = gl.getUniformLocation(bgProg, "uPlayer"); BU.stage = gl.getUniformLocation(bgProg, "uStage");
+    BU.bg = gl.getUniformLocation(bgProg, "uBg"); BU.accent = gl.getUniformLocation(bgProg, "uAccent");
+    BU.pulse = gl.getUniformLocation(bgProg, "uPulse");
+    BU.hostile = gl.getUniformLocation(bgProg, "uHostile");
+    bgOk = true;
+  }
+
+  function quad(x, y, w, h, c, a) {
+    gl.uniform2f(U.p, x - cam.x, y - cam.y); gl.uniform2f(U.z, w, h);
+    gl.uniform4f(U.col, c[0], c[1], c[2], (a == null ? 1 : a)); gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  var player = { x: 1440, y: 1250, s: 22, hp: 1000, maxhp: 1000 };
+  var cam = { x: 960, y: 980 };
+  var STAGE_START = { 1: [1440, 1250], 2: [480, 1250], 3: [1440, 1400], 4: [1440, 1450], 5: [280, 1450] };
+  var ARENA = { 1: [2400, 340], 2: [520, 340], 3: [1440, 620], 4: [1440, 520], 5: [1440, 470] };
+  var poiList = [], discovering = false, nearGuide = null;
+  var echoes = [], cache = null, keys = {}, localLevel = 0;
+  var boss = null, atkCd = 0, pulse = { x: 0, y: 0, t: -1 }, hostile = { x: 0, y: 0, t: -1 }, downed = 0, clearing = false;
+  var parts = [], bruteRings = [];
+  var palFrom = null, palTo = null, palT = -1;
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function lerp3(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+
+  function burst(x, y, col) {
+    for (var i = 0; i < 14 && parts.length < 220; i++) {
+      var a = Math.random() * 6.283, v = 1.2 + Math.random() * 2.6;
+      parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.6, life: 1, col: col || [1, 0.7, 0.2] });
+    }
+  }
+
+  function floatText(gx, gy, text, color) {
+    var layer = $("ll-floats"); if (!layer) return;
+    var d = document.createElement("div");
+    d.className = "ll-float";
+    d.style.left = ((gx - cam.x) / W * 100) + "%";
+    d.style.top = ((gy - cam.y) / H * 100) + "%";
+    d.style.color = color || "#fcd34d";
+    d.textContent = text;
+    layer.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 900);
+  }
+
+  function beginPaletteShift(p, name, lineTxt) {
+    palFrom = { bg: PAL.bg.slice(), wall: PAL.wall.slice(), echo: PAL.echo.slice(), accentRGB: PAL.accentRGB.slice() };
+    palTo = { bg: p.bg || PAL.bg, wall: p.wall || PAL.wall, echo: p.echo || PAL.echo,
+              accentRGB: p.accent ? hexToRgb(p.accent) : PAL.accentRGB, accent: p.accent || PAL.accent };
+    palT = 0;
+    var card = $("ll-stagecard");
+    if (card && name) {
+      card.innerHTML = "<div style='font-size:10px;letter-spacing:3px;color:" + (p.accent || "#7dd3fc") + "'>YOU HAVE REACHED</div>" +
+        "<div style='font-size:22px;font-weight:800;color:#e2e8f0;margin:4px 0'>" + esc(name) + "</div>" +
+        "<div style='font-size:11px;font-style:italic;color:#9fb4ba'>" + esc(lineTxt || "") + "</div>";
+      card.style.opacity = "1";
+      setTimeout(function () { card.style.opacity = "0"; }, 2600);
+    }
+  }
+  var touchOn = false, touchTgt = { x: 320, y: 320 };
+  var ETYPES = {
+    shambler: { hp: 180, dmg: 80, sp: 1.25, s: 18, col: [0.46, 0.60, 0.34] },
+    lunger: { hp: 120, dmg: 70, sp: 1.55, s: 16, col: [0.66, 0.66, 0.28], lunge: true },
+    brute: { hp: 460, dmg: 160, sp: 0.85, s: 25, col: [0.34, 0.47, 0.42] }
+  };
+  var STAGE_ROSTER = {
+    1: ["shambler", "shambler", "shambler", "lunger"],
+    2: ["shambler", "lunger", "lunger", "shambler"],
+    3: ["brute", "shambler", "brute", "shambler"],
+    4: ["brute", "lunger", "brute", "lunger", "shambler"],
+    5: ["brute", "brute", "lunger", "lunger", "shambler"]
+  };
+  var PAL = { bg: [0.024, 0.071, 0.102], wall: [0.078, 0.224, 0.275], echo: [0.96, 0.62, 0.04], accent: "#14b8a6", accentRGB: [0.078, 0.722, 0.651] };
+  var journeyData = null, _clearedSeen = null, curStage = 1;
+  function hexToRgb(h) {
+    h = (h || "").replace("#", "");
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+  function applyPalette(p) {
+    if (!p) return;
+    if (p.bg) PAL.bg = p.bg;
+    if (p.wall) PAL.wall = p.wall;
+    if (p.echo) PAL.echo = p.echo;
+    if (p.accent) { PAL.accent = p.accent; PAL.accentRGB = hexToRgb(p.accent); var c = $("ll-canvas"); if (c) c.style.borderColor = p.accent; }
+  }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function dmgOut() { var s = (state.stats || {}); return 14 + (s.might || 0) * 2; }
+  function maxHp() { var s = (state.stats || {}); return 70 + (s.vigor || 0) * 4; }
+
+  function isBossWave() {
+    // boss is exactly the objective-completing wave of the current stage
+    return activeQuest && activeQuest.need > 0 && (activeQuest.progress === activeQuest.need - 1);
+  }
+
+  function resetWave(level) {
+    localLevel = level; echoes = []; boss = null; hostile.t = -1;
+    parts = []; bruteRings = [];
+    buildTerrain(curStage);
+    player.maxhp = maxHp();
+    if (player.hp <= 0 || player.hp > player.maxhp) player.hp = player.maxhp;
+    var st = curStage;
+    if (isBossWave()) {
+      var idx = (journeyData && journeyData.current != null) ? journeyData.current : 0;
+      var bd = (journeyData && journeyData.stages && journeyData.stages[idx] && journeyData.stages[idx].boss) || { name: "The Tideborn" };
+      var hp = 3000 + (st - 1) * 120;
+      boss = { x: (ARENA[st] || ARENA[1])[0], y: (ARENA[st] || ARENA[1])[1], s: 52 + st * 4, hp: hp, maxhp: hp, dead: false, cd: 90, tele: 0, lunge: 0, pcd: (st >= 5 ? 130 : 200), warden: st >= 5, name: bd.name, kind: (st >= 3 ? "caster" : "lunger") };
+      for (var k = 0; k < 2 + st; k++) echoes.push(clearOfTerrain(spawnEnemy(level, st), 24));
+    } else {
+      var n = 3 + level;
+      for (var i = 0; i < n; i++) echoes.push(clearOfTerrain(spawnEnemy(level, st), 24));
+    }
+    cache = (level % 2 === 0 && !boss) ? { x: rand(70, W - 90), y: rand(70, H - 90), s: 20, taken: false } : null;
+    player.x = 320; player.y = 360;
+  }
+  function spawnEnemy(level, stage) {
+    var roster = STAGE_ROSTER[stage] || STAGE_ROSTER[1];
+    var type = roster[Math.floor(rand(0, roster.length))];
+    var d = ETYPES[type] || ETYPES.shambler;
+    var ang = rand(0, 6.283), rr = rand(620, 840);
+    var x = Math.max(40, Math.min(WORLD_W - 40, player.x + Math.cos(ang) * rr));
+    var y = Math.max(40, Math.min(WORLD_H - 40, player.y + Math.sin(ang) * rr));
+    return { x: x, y: y, s: d.s, dead: false, hp: d.hp + level * 5, dmg: d.dmg, sp: d.sp,
+             col: d.col, type: type, cd: 0, lunge: 0, lcd: Math.floor(rand(60, 160)),
+             stele: 0, scd: Math.floor(rand(60, 160)), ph: rand(0, 6.283) };
+  }
+  function clearOfTerrain(o2, rad) {
+    for (var tries = 0; tries < 8; tries++) {
+      var hit = false;
+      for (var i = 0; i < blockers.length; i++) {
+        var b = blockers[i];
+        if (Math.hypot(o2.x - b.x, o2.y - b.y) < b.r + rad) { hit = true; break; }
+      }
+      if (!hit) return o2;
+      var ang2 = rand(0, 6.283), rr2 = rand(620, 840);
+      o2.x = Math.max(40, Math.min(WORLD_W - 40, player.x + Math.cos(ang2) * rr2));
+      o2.y = Math.max(40, Math.min(WORLD_H - 40, player.y + Math.sin(ang2) * rr2));
+    }
+    return o2;
+  }
+  function aabb(a, b) { return Math.abs(a.x - b.x) < (a.s + b.s) * 0.5 && Math.abs(a.y - b.y) < (a.s + b.s) * 0.5; }
+  function seek(z, sp) {
+    var dx = player.x - z.x, dy = player.y - z.y, m = Math.hypot(dx, dy) || 1;
+    z.x += (dx / m) * sp; z.y += (dy / m) * sp;
+  }
+
+  function attack() {
+    if (!state.exists || atkCd > 0 || downed > 0) return;
+    atkCd = Math.max(8, 28 - (BUFF.cdr || 0));   // deepglass edge recovers faster
+    pulse.x = player.x; pulse.y = player.y; pulse.t = 0;
+    var R = 96 + (BUFF.strike || 0), dmg = dmgOut();
+    for (var i = 0; i < echoes.length; i++) {
+      var e = echoes[i]; if (e.dead) continue;
+      if (Math.hypot(e.x - player.x, e.y - player.y) < R) {
+        e.hp -= dmg;
+        floatText(e.x, e.y - 18, "" + dmg, "#fcd34d");
+        if (e.hp <= 0) { e.dead = true; burst(e.x, e.y, e.col); }
+      }
+    }
+    if (boss && !boss.dead && Math.hypot(boss.x - player.x, boss.y - player.y) < R + boss.s * 0.5) {
+      boss.hp -= dmg;
+      floatText(boss.x, boss.y - boss.s - 20, "" + dmg, "#fcd34d");
+      if (boss.hp <= 0) { boss.dead = true; burst(boss.x, boss.y, [0.5, 0.85, 0.4]); burst(boss.x, boss.y, [0.95, 0.6, 0.2]); }
+    }
+  }
+
+  function hurt(d) {
+    if (downed > 0) return;
+    player.hp -= d;
+    floatText(player.x, player.y - 26, "-" + d, "#f87171");
+    if (player.hp <= 0) {
+      player.hp = 0; downed = 90;
+      flash("dragged under -- the beacon pulls you back");
+    }
+  }
+
+  function step() {
+    var ov = $("ll-overlay");
+    if (ov._until && Date.now() > ov._until) { ov.innerHTML = ""; ov._until = 0; }
+    if (!state.exists) { render(); requestAnimationFrame(step); return; }
+    player.maxhp = maxHp();
+    if (player.hp > player.maxhp) player.hp = player.maxhp;
+    if (atkCd > 0) atkCd--;
+    if (pulse.t >= 0) { pulse.t += 0.06; if (pulse.t >= 1) pulse.t = -1; }
+    if (hostile.t >= 0) { hostile.t += 0.05; if (hostile.t >= 1) hostile.t = -1; }
+    // palette cross-fade between stages
+    if (palT >= 0 && palFrom && palTo) {
+      palT += 0.02;
+      var pt = Math.min(1, palT);
+      PAL.bg = lerp3(palFrom.bg, palTo.bg, pt);
+      PAL.wall = lerp3(palFrom.wall, palTo.wall, pt);
+      PAL.echo = lerp3(palFrom.echo, palTo.echo, pt);
+      PAL.accentRGB = lerp3(palFrom.accentRGB, palTo.accentRGB, pt);
+      if (palT >= 1) {
+        PAL.accent = palTo.accent;
+        var c0 = $("ll-canvas"); if (c0) c0.style.borderColor = palTo.accent;
+        palT = -1;
+      }
+    }
+    // particles
+    for (var pi = parts.length - 1; pi >= 0; pi--) {
+      var pp = parts[pi];
+      pp.x += pp.vx; pp.y += pp.vy; pp.vy += 0.05; pp.life -= 0.03;
+      if (pp.life <= 0) parts.splice(pi, 1);
+    }
+    // brute slam rings (visual)
+    for (var ri = bruteRings.length - 1; ri >= 0; ri--) {
+      bruteRings[ri].t += 0.06;
+      if (bruteRings[ri].t >= 1) bruteRings.splice(ri, 1);
+    }
+    if (player.hp < player.maxhp) player.hp = Math.min(player.maxhp, player.hp + 0.05); // slow regen
+
+    if (downed > 0) {
+      downed--;
+      if (downed === 0) { player.hp = player.maxhp; resetWave(localLevel); }
+      render(); requestAnimationFrame(step); return;
+    }
+
+    var sp = 3.4 * (1 + (BUFF.speed || 0) / 100);
+    if (BUFF.regen) { if (!step._rg) step._rg = 0; if (++step._rg % 100 === 0 && player.hp > 0) player.hp = Math.min(player.maxhp, player.hp + BUFF.regen); }
+    var dx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
+    var dy = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+    var moving = false;
+    if (dx || dy) {
+      var m = Math.hypot(dx, dy) || 1;
+      player.x = Math.max(24, Math.min(WORLD_W - 24, player.x + (dx / m) * sp));
+      player.y = Math.max(24, Math.min(WORLD_H - 24, player.y + (dy / m) * sp));
+      if (dx) player.face = dx > 0 ? 1 : -1;
+      moving = true;
+    } else if (touchOn) {
+      var tx = touchTgt.x - player.x, ty = touchTgt.y - player.y, tm = Math.hypot(tx, ty);
+      if (tm > 6) { player.x = Math.max(24, Math.min(WORLD_W - 24, player.x + (tx / tm) * sp)); player.y = Math.max(24, Math.min(WORLD_H - 24, player.y + (ty / tm) * sp)); if (Math.abs(tx) > 2) player.face = tx > 0 ? 1 : -1; moving = true; }
+    }
+    player.gait = (player.gait || 0) + (((moving ? 1.0 : 0.0) - (player.gait || 0)) * 0.2);
+    collide(player, 13);
+
+    var remaining = 0;
+    for (var i = 0; i < echoes.length; i++) {
+      var e = echoes[i];
+      if (e.dead) continue;
+      if (e.cd > 0) e.cd--;
+      var espd = e.sp;
+      if (e.type === "lunger") {
+        if (e.lunge > 0) { e.lunge--; espd = e.sp * 3.0; }
+        else if (e.lcd > 0) { e.lcd--; }
+        else if (Math.hypot(e.x - player.x, e.y - player.y) < 200) { e.lunge = 14; e.lcd = Math.floor(rand(90, 180)); }
+      }
+      if (e.type === "brute") {
+        if (e.stele > 0) {
+          e.stele--; espd = 0;                         // rooted while winding up
+          if (e.stele === 0) {
+            bruteRings.push({ x: e.x, y: e.y, t: 0 });
+            if (Math.hypot(e.x - player.x, e.y - player.y) < 110) hurt(140);
+          }
+        } else if (e.scd > 0) { e.scd--; }
+        else if (Math.hypot(e.x - player.x, e.y - player.y) < 150) {
+          e.stele = 30; e.scd = Math.floor(rand(140, 220));
+        }
+      }
+      seek(e, espd);
+      collide(e, e.s * 0.45);
+      if (aabb(player, e) && e.cd <= 0) { hurt(e.dmg); e.cd = 40; }
+      remaining++;
+    }
+    if (boss && !boss.dead) {
+      remaining++;
+      if (boss.cd > 0) boss.cd--;
+      var bdist = Math.hypot(boss.x - player.x, boss.y - player.y);
+      if (boss.tele > 0) {
+        boss.tele--;
+        if (boss.tele === 0) {
+          if (boss.kind === "caster") {
+            hostile.x = boss.x; hostile.y = boss.y; hostile.t = 0;   // AoE shockwave
+          } else { boss.lunge = 24; }
+        }
+      } else if (boss.lunge > 0) {
+        boss.lunge--; seek(boss, 4.2); collide(boss, boss.s * 0.5);
+      } else {
+        seek(boss, 1.0); collide(boss, boss.s * 0.5);
+        if (boss.cd <= 0 && bdist < 260) { boss.tele = 34; boss.cd = (boss.kind === "caster" ? 150 : 170); }
+      }
+      if (aabb(player, boss)) hurt(boss.kind === "caster" ? 12 : 16);
+      // caster shockwave: damage when the expanding ring sweeps over the player
+      if (hostile.t >= 0) {
+        var ringR = hostile.t * 320, pd = Math.hypot(player.x - hostile.x, player.y - hostile.y);
+        if (!hostile.hit && Math.abs(pd - ringR) < 26) { hurt(200); hostile.hit = true; }
+        if (hostile.t < 0.06) hostile.hit = false;
+      }
+    }
+
+    var hadEnemies = echoes.length || boss;
+    if (remaining === 0 && hadEnemies && !clearing) { clearing = true; onWaveCleared(); }
+    if (cache) cache._near = (!cache.taken && aabb(player, cache));
+    var ctx2 = Math.max(0, Math.min(WORLD_W - W, player.x - W / 2));
+    var cty2 = Math.max(0, Math.min(WORLD_H - H, player.y - H / 2));
+    cam.x += (ctx2 - cam.x) * 0.12; cam.y += (cty2 - cam.y) * 0.12;
+    if (gateCd > 0) gateCd--;
+    for (var gz = 0; gz < GATES.length; gz++) {
+      var g5 = GATES[gz];
+      if (gateCd <= 0 && Math.hypot(g5.x - player.x, g5.y - player.y) < 44) {
+        var tw = GATES.filter(function (o5) { return o5.link === g5.link && o5 !== g5; })[0];
+        if (tw) {
+          player.x = tw.x; player.y = tw.y + 60; gateCd = 110;
+          cam.x = Math.max(0, Math.min(WORLD_W - W, player.x - W / 2));
+          cam.y = Math.max(0, Math.min(WORLD_H - H, player.y - H / 2));
+          floatText(player.x, player.y - 30, "the light folds", "#c084fc");
+        }
+        break;
+      }
+    }
+    for (var rz = 0; rz < RIFTS.length; rz++) {
+      var r5 = RIFTS[rz];
+      if (Math.hypot(r5.x - player.x, r5.y - player.y) < r5.s * 0.72) {
+        if (!step._rift) step._rift = 0;
+        if (++step._rift % 22 === 0) { hurt(30); floatText(player.x, player.y - 20, "-3 the dark drinks", "#a855f7"); }
+      }
+    }
+    // stumbling on an anomaly
+    if (state.exists && !discovering) {
+      for (var pz = 0; pz < poiList.length; pz++) {
+        var po2 = poiList[pz];
+        if (po2.stage !== curStage || po2.found) continue;
+        if (Math.hypot(po2.x - player.x, po2.y - player.y) < 48) { discoverPoi(po2); break; }
+      }
+    }
+    // a guidepost hails you when you draw near
+    if (state.exists && !guideOpen) {
+      var mgs = mapGuides(); nearGuide = null;
+      for (var gz = 0; gz < mgs.length; gz++) {
+        var gd = mgs[gz];
+        if (Math.hypot(gd.x - player.x, gd.y - player.y) < 70) {
+          nearGuide = gd;
+          if (!guideHailed[gd.id]) { guideHailed[gd.id] = 1; toast("&#9733; " + esc(gd.name) + " hails you &mdash; press T to speak"); }
+          break;
+        }
+      }
+    }
+    render(); drawHero(); paintMap(); paintArrows(); requestAnimationFrame(step);
+  }
+
+  async function loadPois() {
+    try {
+      var r = await fetch("/api/lastlight/pois");
+      var d = await r.json();
+      if (d.ok) poiList = d.pois || [];
+    } catch (e) { }
+    loadGuides();
+  }
+  var guideList = [], guideHailed = {}, guideOpen = false;
+  async function loadGuides() {
+    try {
+      var r = await fetch("/api/lastlight/guideposts");
+      var d = await r.json();
+      if (d.ok) { guideList = d.guideposts || []; renderDashGuides(); }
+    } catch (e) { }
+  }
+  function mapGuides() {
+    return guideList.filter(function (g) { return g.surface === "map" && g.stage === curStage; });
+  }
+  function talkGuide(g) {
+    guideOpen = true;
+    var wrap = $("ll-guide-modal");
+    var sq = g.side_quest;
+    var btn = (sq && !g.done) ?
+      "<button id='gq-accept' style='margin-top:10px;padding:8px 16px;background:#14b8a6;color:#03120e;border:none;font-family:inherit;font-weight:700;cursor:pointer'>ACCEPT THE PATH &middot; " + esc(sq) + "</button>" :
+      (g.done ? "<div style='margin-top:8px;color:#5eead4;font-size:11px'>&#10003; you have walked this path</div>" : "");
+    wrap.innerHTML =
+      "<div style='max-width:440px;background:#0b1b24;border:2px solid #f59e0b;padding:16px;text-align:left'>" +
+      "<div style='font-size:9px;color:#f59e0b;letter-spacing:1px'>GUIDEPOST</div>" +
+      "<div style='font-size:15px;color:#fcd34d;font-weight:700;margin:2px 0'>" + esc(g.name) + "</div>" +
+      "<div style='font-size:10px;color:#7c9a93;font-style:italic;margin-bottom:8px'>" + esc(g.role) + "</div>" +
+      "<div style='font-size:12px;color:#e2e8f0;line-height:1.6;margin-bottom:8px'>&ldquo;" + esc(g.hail) + "&rdquo;</div>" +
+      "<div style='font-size:12px;color:#a5d8c8;line-height:1.6;border-left:2px solid #0e7490;padding-left:10px'>" + esc(g.guides) + "</div>" +
+      btn +
+      "<button id='gq-close' style='margin-top:10px;margin-left:8px;padding:8px 16px;background:#1e293b;color:#94a3b8;border:none;font-family:inherit;cursor:pointer'>CLOSE</button>" +
+      "</div>";
+    wrap.style.display = "flex";
+    var ac = $("gq-accept");
+    if (ac) ac.addEventListener("click", async function () {
+      ac.disabled = true;
+      try {
+        var r = await fetch("/api/lastlight/quest/accept", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quest: sq }) });
+        var d = await r.json();
+        toast(d.ok ? ("path accepted -- " + esc(sq)) : (d.error || "could not accept"));
+      } catch (e) { toast("could not accept"); }
+      closeGuide();
+      if (typeof loadState === "function") loadState();
+    });
+    $("gq-close").addEventListener("click", closeGuide);
+  }
+  function closeGuide() { guideOpen = false; var w = $("ll-guide-modal"); if (w) w.style.display = "none"; }
+  function renderDashGuides() {
+    var host = $("ll-dash-guides"); if (!host) return;
+    var dg = guideList.filter(function (g) { return g.surface === "dashboard"; });
+    if (!dg.length) { host.innerHTML = ""; return; }
+    host.innerHTML = dg.map(function (g) {
+      var sqline = g.side_quest ? (g.done ? " <span style='color:#5eead4'>&#10003;</span>" : " <span style='color:#f59e0b'>&rarr; " + esc(g.side_quest) + "</span>") : "";
+      return "<div style='border-left:2px solid #f59e0b;padding:6px 10px;margin-bottom:6px'>" +
+        "<div style='font-size:12px;color:#fcd34d;font-weight:700'>" + esc(g.name) + sqline + "</div>" +
+        "<div style='font-size:10px;color:#7c9a93;font-style:italic'>" + esc(g.role) + "</div>" +
+        "<div style='font-size:11px;color:#a5d8c8;margin-top:3px;line-height:1.5'>" + esc(g.guides) + "</div>" +
+        "</div>";
+    }).join("");
+  }
+  async function discoverPoi(po) {
+    discovering = true;
+    try {
+      var r = await fetch("/api/lastlight/discover", { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ poi: po.id }) });
+      var d = await r.json();
+      if (d.ok) {
+        po.found = true;
+        toast("<b style='color:#fcd34d'>" + esc(d.name) + "</b><br>" + esc(d.whisper) +
+              "<br><span style='color:#5f7d86'>a new entry has appeared in your quest log</span>");
+        loadQuests(); refresh();
+      } else if (d.locked) {
+        toast("something stirs here... unlock the office to kneel and look closer");
+        setTimeout(function () { discovering = false; }, 6000); return;
+      }
+    } catch (e) { }
+    setTimeout(function () { discovering = false; }, 1200);
+  }
+  function toast(html) {
+    var t = $("ll-toast"); if (!t) return;
+    t.innerHTML = html; t.style.opacity = "1";
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.style.opacity = "0"; }, 6000);
+  }
+
+  // ---- minimap + offscreen guides ----
+  function paintMap() {
+    var mc = $("ll-map"); if (!mc || !state.exists) return;
+    var mx = mc.getContext("2d"), sx = 150 / WORLD_W, sy = 84 / WORLD_H;
+    mx.clearRect(0, 0, 150, 84);
+    mx.fillStyle = "rgba(4,12,16,0.72)"; mx.fillRect(0, 0, 150, 84);
+    mx.fillStyle = "rgba(120,150,160,0.5)";
+    for (var i = 0; i < blockers.length; i++) mx.fillRect(blockers[i].x * sx - 1, blockers[i].y * sy - 1, 2, 2);
+    for (var p2 = 0; p2 < poiList.length; p2++) {
+      var po3 = poiList[p2]; if (po3.stage !== curStage) continue;
+      mx.fillStyle = po3.found ? "rgba(160,140,80,0.5)" : "#fcd34d";
+      mx.beginPath(); mx.arc(po3.x * sx, po3.y * sy, 2.2, 0, 6.283); mx.fill();
+    }
+    if (cache && !cache.taken) { mx.fillStyle = "#a855f7"; mx.fillRect(cache.x * sx - 1.5, cache.y * sy - 1.5, 3, 3); }
+    if (boss && !boss.dead) { mx.fillStyle = "#ef4444"; mx.beginPath(); mx.arc(boss.x * sx, boss.y * sy, 2.6, 0, 6.283); mx.fill(); }
+    mx.fillStyle = "#5eead4"; mx.beginPath(); mx.arc(player.x * sx, player.y * sy, 2.4, 0, 6.283); mx.fill();
+    mx.strokeStyle = "rgba(94,234,212,0.45)";
+    mx.strokeRect(cam.x * sx, cam.y * sy, W * sx, H * sy);
+  }
+  function edgeArrow(key, wx, wy, color, glyph) {
+    var layer = $("ll-arrows"); if (!layer) return;
+    var el = edgeArrow[key];
+    if (!el) { el = document.createElement("div"); el.style.cssText = "position:absolute;font-size:15px;font-weight:800;text-shadow:0 0 5px #000;pointer-events:none;"; layer.appendChild(el); edgeArrow[key] = el; }
+    var sx2 = wx - cam.x, sy2 = wy - cam.y;
+    if (sx2 > 20 && sx2 < W - 20 && sy2 > 20 && sy2 < H - 20) { el.style.display = "none"; return; }
+    var cx2 = W / 2, cy2 = H / 2, ang = Math.atan2(sy2 - cy2, sx2 - cx2);
+    var ex = Math.max(16, Math.min(W - 30, cx2 + Math.cos(ang) * (W / 2 - 34)));
+    var ey = Math.max(16, Math.min(H - 30, cy2 + Math.sin(ang) * (H / 2 - 34)));
+    el.style.display = ""; el.style.color = color;
+    el.style.left = (ex / W * 100) + "%"; el.style.top = (ey / H * 100) + "%";
+    el.textContent = glyph;
+  }
+  function paintArrows() {
+    var layer = $("ll-arrows"); if (!layer) return;
+    if (boss && !boss.dead) edgeArrow("boss", boss.x, boss.y, "#ef4444", "\u25b8");
+    else if (edgeArrow.boss) edgeArrow.boss.style.display = "none";
+    var best = null, bd = 1e9;
+    for (var i = 0; i < poiList.length; i++) {
+      var po4 = poiList[i];
+      if (po4.stage !== curStage || po4.found) continue;
+      var dd2 = Math.hypot(po4.x - player.x, po4.y - player.y);
+      if (dd2 < bd) { bd = dd2; best = po4; }
+    }
+    if (best) edgeArrow("poi", best.x, best.y, "#fcd34d", "?");
+    else if (edgeArrow.poi) edgeArrow.poi.style.display = "none";
+    if (cache && !cache.taken) edgeArrow("cache", cache.x, cache.y, "#a855f7", "\u25c8");
+    else if (edgeArrow.cache) edgeArrow.cache.style.display = "none";
+  }
+
+  async function onWaveCleared() {
+    await recordKill();             // signs the wave + refreshes progress/journey
+    clearing = false;
+    resetWave(localLevel + 1);      // now reads fresh progress for boss detection
+  }
+
+  function render() {
+    if (!glOk) return;
+    gl.viewport(0, 0, W, H);
+    if (bgOk) {
+      gl.useProgram(bgProg);
+      gl.uniform2f(BU.res, W, H);
+      gl.uniform1f(BU.time, ((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0) / 1000.0);
+      gl.uniform2f(BU.player, player.x - cam.x, player.y - cam.y);
+      gl.uniform2f(BU.cam, cam.x, cam.y);
+      gl.uniform1i(BU.stage, curStage);
+      gl.uniform3f(BU.bg, PAL.bg[0], PAL.bg[1], PAL.bg[2]);
+      gl.uniform3f(BU.accent, PAL.accentRGB[0], PAL.accentRGB[1], PAL.accentRGB[2]);
+      gl.uniform3f(BU.pulse, pulse.x, pulse.y, pulse.t);
+      gl.uniform3f(BU.hostile, hostile.x, hostile.y, hostile.t);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.useProgram(prog);
+    } else {
+      gl.clearColor(PAL.bg[0], PAL.bg[1], PAL.bg[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    // faint arena frame (alpha-blended over the atmosphere)
+    var wall = PAL.wall;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    quad(0, 0, W, 6, wall, 0.5); quad(0, H - 6, W, 6, wall, 0.5); quad(0, 0, 6, H, wall, 0.5); quad(W - 6, 0, 6, H, wall, 0.5);
+    // zombie auras (additive)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    for (var i = 0; i < echoes.length; i++) { var e = echoes[i]; if (e.dead) continue; quad(e.x - e.s, e.y - e.s, e.s * 2, e.s * 2, e.col || PAL.echo, e.lunge > 0 ? 0.28 : 0.13); }
+    if (boss && !boss.dead) quad(boss.x - boss.s, boss.y - boss.s, boss.s * 2, boss.s * 2, boss.tele > 0 ? [0.95, 0.25, 0.18] : [0.5, 0.85, 0.4], boss.tele > 0 ? 0.34 : 0.16);
+    gl.disable(gl.BLEND);
+    drawTerrain();
+    // souls of the shore: SDF characters, one quad each
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    var KINDMAP = { shambler: 1, lunger: 2, brute: 3 };
+    for (var j = 0; j < echoes.length; j++) {
+      var e2 = echoes[j]; if (e2.dead) continue;
+      var mv = (e2.type === "brute" && e2.stele > 0) ? 0.0 : (e2.lunge > 0 ? 1.4 : 0.85);
+      drawChar(e2.x, e2.y, e2.s * 1.35, KINDMAP[e2.type] || 1,
+        { ph: e2.ph || 0, face: (player.x >= e2.x ? 1 : -1), move: mv,
+          tele: e2.lunge > 0 || e2.stele > 0, col: e2.col });
+    }
+    if (boss && !boss.dead) {
+      drawChar(boss.x, boss.y, boss.s * 1.35, boss.kind === "caster" ? 5 : 4,
+        { ph: 2.1, face: (player.x >= boss.x ? 1 : -1),
+          move: boss.lunge > 0 ? 1.3 : 0.5, tele: boss.tele > 0,
+          col: [0.40, 0.60, 0.34] });
+      gl.useProgram(prog);
+      var bw = boss.s * 1.8, bx2 = boss.x - bw / 2, by2 = boss.y - boss.s - 14;
+      quad(bx2 - 1, by2 - 1, bw + 2, 7, [0.0, 0.0, 0.0], 0.6);
+      quad(bx2, by2, bw * Math.max(0, boss.hp / boss.maxhp), 5, [0.93, 0.27, 0.27]);
+    }
+    gl.useProgram(prog);
+    gl.disable(gl.BLEND);
+    // brute slam rings: expanding red square outlines
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    for (var bi = 0; bi < bruteRings.length; bi++) {
+      var br = bruteRings[bi], rr = 20 + br.t * 100, a2 = 0.7 * (1 - br.t);
+      quad(br.x - rr, br.y - rr, rr * 2, 3, [0.95, 0.25, 0.18], a2);
+      quad(br.x - rr, br.y + rr - 3, rr * 2, 3, [0.95, 0.25, 0.18], a2);
+      quad(br.x - rr, br.y - rr, 3, rr * 2, [0.95, 0.25, 0.18], a2);
+      quad(br.x + rr - 3, br.y - rr, 3, rr * 2, [0.95, 0.25, 0.18], a2);
+    }
+    // death particles
+    for (var pj = 0; pj < parts.length; pj++) {
+      var pp2 = parts[pj], ps = 3 + pp2.life * 3;
+      quad(pp2.x - ps / 2, pp2.y - ps / 2, ps, ps, pp2.col, pp2.life * 0.9);
+    }
+    gl.disable(gl.BLEND);
+    if (cache && !cache.taken && pProp) {
+      gl.useProgram(pProp);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      var tg = ((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0) / 1000.0;
+      gl.uniform2f(PU.r, W, H); gl.uniform1f(PU.uT, tg);
+      var gc = cache._near ? [0.72, 0.42, 1.0] : [0.55, 0.30, 0.85];
+      gl.uniform3f(PU.uAcc, gc[0], gc[1], gc[2]);
+      gl.uniform2f(PU.uC, cache.x - cam.x, cache.y - cam.y);
+      gl.uniform1f(PU.uH, cache.s * (cache._near ? 2.4 : 2.0));
+      gl.uniform1i(PU.uType, 11); gl.uniform1f(PU.uDim, 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.useProgram(prog); gl.disable(gl.BLEND);
+    }
+    // the wanderer: SDF hero wearing the drip
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    var mg = mapGuides();
+    for (var gi = 0; gi < mg.length; gi++) {
+      var gg = mg[gi];
+      drawChar(gg.x, gg.y, 27, 6,
+        { ph: 1.3 + gi, face: (player.x >= gg.x ? 1 : -1), move: 0.0,
+          col: [0.18, 0.30, 0.40], light: [0.4, -0.7] });
+      gl.useProgram(prog);
+      // a soft beacon ring so the guide reads as friendly + interactive
+      var near = Math.hypot(gg.x - player.x, gg.y - player.y) < 70;
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      var ry = 3, rr2 = near ? 40 : 30;
+      quad(gg.x - cam.x - rr2, gg.y - cam.y + 22, rr2 * 2, ry, [0.98, 0.72, 0.28], near ? 0.5 : 0.22);
+      gl.disable(gl.BLEND);
+    }
+    drawChar(player.x, player.y, 26, 0,
+      { ph: 0.0, face: player.face || 1, move: player.gait || 0,
+        flash: downed > 0 ? 0.5 : 0, col: [0.16, 0.72, 0.66],
+        light: [0.5, -0.8] });
+    gl.useProgram(prog);
+    gl.disable(gl.BLEND);
+    paintHud();
+  }
+
+  // (the blocky drawZombie retired -- souls are SDF characters now)
+
+  function paintHud() {
+    var hud = $("ll-hud"); if (!hud) return;
+    var cdf = $("ll-atk-cdfill"), ab = $("ll-attack");
+    if (cdf) cdf.style.width = Math.round((1 - atkCd / 28) * 100) + "%";
+    if (ab) ab.style.opacity = atkCd > 0 ? "0.55" : "1";
+    if (!state.exists) { hud.style.display = "none"; return; }
+    hud.style.display = "";
+    var pct = player.maxhp ? Math.max(0, Math.round((player.hp / player.maxhp) * 100)) : 0;
+    var fill = $("ll-hp-fill"); if (fill) { fill.style.width = pct + "%"; fill.style.background = pct > 50 ? "#34d399" : (pct > 25 ? "#fbbf24" : "#ef4444"); }
+    var bh = $("ll-boss-hud");
+    if (boss && !boss.dead) {
+      bh.style.display = ""; $("ll-boss-name").textContent = boss.name || "Boss";
+      var bf = $("ll-boss-fill"); if (bf) bf.style.width = Math.max(0, Math.round((boss.hp / boss.maxhp) * 100)) + "%";
+    } else { bh.style.display = "none"; }
+  }
+
+  var MOVE = { w: 1, a: 1, s: 1, d: 1, arrowup: 1, arrowdown: 1, arrowleft: 1, arrowright: 1 };
+  window.addEventListener("keydown", function (ev) {
+    var k = ev.key.toLowerCase();
+    if (MOVE[k]) { keys[k] = true; ev.preventDefault(); }
+    if (k === " " || k === "spacebar") { attack(); ev.preventDefault(); }
+    if (k === "g" && cache && cache._near && !cache.taken && state.exists) { cache.taken = true; grabCache(); }
+    if (k === "t" && nearGuide && !guideOpen && state.exists) { talkGuide(nearGuide); ev.preventDefault(); }
+  });
+  window.addEventListener("keyup", function (ev) { var k = ev.key.toLowerCase(); if (MOVE[k]) { keys[k] = false; ev.preventDefault(); } });
+
+  var atkBtn = $("ll-attack");
+  if (atkBtn) atkBtn.addEventListener("click", function () { attack(); });
+
+  // tap / drag to move (mobile + mouse)
+  var cvs = $("ll-canvas");
+  function ptTo(ev) {
+    var rect = cvs.getBoundingClientRect();
+    var cx = (ev.touches && ev.touches[0]) ? ev.touches[0].clientX : ev.clientX;
+    var cy = (ev.touches && ev.touches[0]) ? ev.touches[0].clientY : ev.clientY;
+    touchTgt.x = Math.max(24, Math.min(W - 24, (cx - rect.left) / rect.width * W));
+    touchTgt.y = Math.max(24, Math.min(H - 24, (cy - rect.top) / rect.height * H));
+  }
+  if (cvs) {
+    cvs.addEventListener("pointerdown", function (ev) { touchOn = true; ptTo(ev); ev.preventDefault(); });
+    cvs.addEventListener("pointermove", function (ev) { if (touchOn) { ptTo(ev); ev.preventDefault(); } });
+    window.addEventListener("pointerup", function () { touchOn = false; });
+    cvs.addEventListener("pointercancel", function () { touchOn = false; });
+  }
+
+  if (!initGL()) $("ll-overlay").innerHTML = "<div style=\"color:#f87171;font-size:13px\">WebGL2 unavailable in this view</div>";
+  resetWave(0); refresh(); loadPois(); requestAnimationFrame(step);
+})();
+</script>
+
+{% endblock %}
+
+<script>
+/* hom3-jump-v4l -- Space to jump. Grants a short jump window; if the engine
+   exposes a collision test it is softened for jumpable terrain
+   during the window; otherwise the window grants a dash so logs and
+   low obstacles can be crossed. Additive only. */
+(function(){
+  "use strict";
+  window.__llJumpUntil = 0;
+  window.addEventListener('keydown', function(e){
+    if (e.key === ' ' || e.code === 'Space'){
+      var tag=(e.target&&e.target.tagName||'').toLowerCase();
+      if (tag==='input'||tag==='textarea') return;
+      e.preventDefault();
+      window.__llJumpUntil = Date.now() + 420;
+      try {
+        document.dispatchEvent(new CustomEvent('lastlight:jump'));
+      } catch(err){}
+    }
+  }, {passive:false});
+  window.llJumping = function(){
+    return Date.now() < window.__llJumpUntil; };
+})();
+</script>

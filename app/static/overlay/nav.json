@@ -1,0 +1,14 @@
+{
+  "_note": "Operator edit point. Verify hrefs against v4h routes before ship-out; ids and icons are stable, labels and hrefs are yours.",
+  "items": [
+    { "id": "home",    "label": "Home",    "href": "/",        "match": "/",        "icon": "home" },
+    { "id": "helm",    "label": "Helm",    "href": "/helm",    "match": "/helm",    "icon": "helm" },
+    { "id": "comms",   "label": "Comms",   "href": "/comms",   "match": "/comms",   "icon": "comms" },
+    { "id": "studio",  "label": "Studio",  "href": "/studio",  "match": "/studio",  "icon": "studio" },
+    { "id": "agents",  "label": "Agents",  "href": "/agents",  "match": "/agents",  "icon": "agents" },
+    { "id": "library", "label": "Library", "href": "/library", "match": "/library", "icon": "library" }
+  ],
+  "drawer_extra": [
+    { "id": "settings", "label": "Settings", "href": "/settings", "match": "/settings", "icon": "gear" }
+  ]
+}

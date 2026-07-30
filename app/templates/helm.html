@@ -1,0 +1,213 @@
+{% extends "_base.html" %}
+{% block title %}HELM{% endblock %}
+{% block content %}
+<main class="grid">
+  <section class="tile span-12">
+    <div class="tile-head"><h2>HELM &middot; SHIP'S LOG &amp; NAV STATION</h2>
+      <span class="tile-sub">the logbook goes to sea -- signed seals, sky-bound fixes, one artifact per voyage &middot; tamper-evident, not tamper-proof</span></div>
+
+
+    <div id="hm-openrow" style="padding:12px; display:none; gap:10px; flex-wrap:wrap; align-items:center;">
+      <input id="hm-name" maxlength="48" placeholder="voyage name (reference passage)" style="flex:2; min-width:220px; padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit;">
+      <select id="hm-scn" style="flex:1; min-width:150px; padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit;"></select>
+      <button onclick="hmOpen()" style="padding:9px 16px; font-family:inherit; font-weight:700; cursor:pointer; background:var(--accent); color:#04110d; border:none;">OPEN VOYAGE &amp; SIGN</button>
+      <span style="font-size:10px; color:var(--ink-dim);">synthetic replay -- PORT-A &rarr; PORT-B structured test scenario, declared as such in every artifact</span>
+    </div>
+
+{# v3w nav station -- movable cards; sits between the voyage box and the tools below #}
+{% include "_helm_nav.html" %}
+
+    <div id="hm-ctrlrow" style="padding:12px; display:none; gap:8px; flex-wrap:wrap; align-items:center;">
+      <button id="hm-run" onclick="hmRun()" style="padding:8px 14px; font-family:inherit; font-weight:700; cursor:pointer; background:var(--bg-raised); border:1px solid var(--accent); color:var(--accent);">&#9654; RUN</button>
+      <select id="hm-speed" onchange="hmSpeed()" style="padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit;">
+        <option value="60">1s = 1 min</option><option value="240">1s = 4 min</option><option value="600">1s = 10 min</option>
+      </select>
+      <button onclick="hmAdv(360)" style="padding:8px 12px; font-family:inherit; cursor:pointer; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink);">+6h</button>
+      <button onclick="hmAdv(1440)" style="padding:8px 12px; font-family:inherit; cursor:pointer; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink);">+24h</button>
+      <button onclick="hmClose()" style="padding:8px 12px; font-family:inherit; cursor:pointer; background:var(--bg-raised); border:1px solid var(--warn); color:var(--warn);">CLOSE VOYAGE</button>
+      <button onclick="hmBundle()" style="padding:8px 12px; font-family:inherit; font-weight:700; cursor:pointer; background:var(--bg-raised); border:1px solid var(--accent); color:var(--accent);">EXPORT BUNDLE</button>
+      <button onclick="hmVerify()" style="padding:8px 12px; font-family:inherit; cursor:pointer; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink);">VERIFY BUNDLE</button>
+      <span id="hm-status" style="font-size:11px; color:var(--ink-dim); margin-left:auto;"></span>
+    </div>
+    <div style="padding:0 12px 10px;"><div style="height:6px; background:var(--bg-raised); border:1px solid var(--border);"><div id="hm-prog" style="height:100%; width:0%; background:var(--accent);"></div></div></div>
+    <div id="hm-msg" style="padding:0 12px 10px; font-size:11px; color:var(--warn); min-height:14px;"></div>
+  </section>
+
+  <section class="tile span-12">
+    <div style="padding:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px;">
+
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">NOW <span style="color:var(--ink-dim); font-weight:400;">-- vessel-measured, sealed (Layer 01)</span></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="stat"><div class="stat-label">SOG</div><div class="stat-value" id="hm-sog">--</div><div class="stat-sub">knots over ground</div></div>
+          <div class="stat"><div class="stat-label">TRUE WIND</div><div class="stat-value" id="hm-wind">--</div><div class="stat-sub" id="hm-wdir">--</div></div>
+          <div class="stat"><div class="stat-label">HOUSE SoC</div><div class="stat-value" id="hm-soc">--</div><div class="stat-sub">48V bank</div></div>
+          <div class="stat"><div class="stat-label">GEN / LOAD</div><div class="stat-value" id="hm-gw">--</div><div class="stat-sub">watts, live</div></div>
+        </div>
+        <div id="hm-phase" style="margin-top:8px; font-size:11px; color:var(--ink-dim);"></div>
+      </div>
+
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">ENERGY LEDGER <span id="hm-zff" style="float:right;"></span></div>
+        <div id="hm-energy" style="font-size:11px; line-height:1.9; color:var(--ink);"></div>
+        <div style="font-size:10px; color:var(--ink-dim); margin-top:6px;">ZeroFF verdict is operator-computed and verifier-adjudicated. Whole-chain: any fossil watt fails the voyage.</div>
+      </div>
+
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">TRACK <span style="color:var(--ink-dim); font-weight:400;">-- PORT-A &rarr; PORT-B</span></div>
+        <canvas id="hm-canvas" width="560" height="300" style="width:100%; background:var(--bg-raised); border:1px solid var(--border);"></canvas>
+        <div id="hm-fix" style="font-size:10px; color:var(--ink-dim); margin-top:6px;"></div>
+      </div>
+
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">CARGO &middot; ENVIRONMENTAL CHAIN</div>
+        <div id="hm-pallets" style="display:grid; gap:8px;"></div>
+        <div style="font-size:10px; color:var(--ink-dim); margin-top:8px;">Envelope tolerances are harness placeholders -- production values come from the food-control counterpart, never invented here.</div>
+      </div>
+
+      <div style="background:var(--bg-tile); border:1px dashed var(--border); padding:12px; opacity:.75;">
+        <div style="font-size:12px; font-weight:700; color:var(--ink-dim); margin-bottom:8px;">FORECAST &middot; LAYER 02</div>
+        <div id="hm-fc" style="font-size:11px; color:var(--ink-dim); line-height:1.8;"></div>
+        <div style="font-size:10px; color:var(--warn); margin-top:8px; letter-spacing:.06em;">ROUTING ONLY -- NEVER ENTERS A SEAL. The verifier proves absence at the byte level.</div>
+      </div>
+
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">SEAL CHAIN <span id="hm-sealcount" style="color:var(--ink-dim); font-weight:400;"></span></div>
+        <div id="hm-seals" style="font-size:10px; line-height:1.7; max-height:220px; overflow:auto;"></div>
+        <div id="hm-anchors" style="font-size:10px; color:var(--ink-dim); margin-top:6px;"></div>
+      </div>
+
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">SHIP'S LOG</div>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <select id="hm-cat" style="padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit;">
+            <option>note</option><option>watch</option><option>sighting</option><option>maintenance</option><option>incident</option>
+          </select>
+          <input id="hm-entry" maxlength="400" placeholder="entry -- signed onto the chain" style="flex:1; padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit;" onkeydown="if(event.key==='Enter')hmLog()">
+          <button onclick="hmLog()" style="padding:8px 12px; font-family:inherit; font-weight:700; cursor:pointer; background:var(--accent); color:#04110d; border:none;">SIGN</button>
+        </div>
+        <div id="hm-log" style="font-size:10px; line-height:1.7; max-height:240px; overflow:auto;"></div>
+      </div>
+
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">BUNDLE &middot; ONE ARTIFACT, INDEPENDENT READS</div>
+        <div id="hm-bundle" style="font-size:11px; color:var(--ink); line-height:1.8;">no bundle exported yet</div>
+        <div style="font-size:10px; color:var(--ink-dim); margin-top:6px;">Verifier API (read-only): <a href="/verifier/v1/helm/voyages" style="color:var(--accent);">/verifier/v1/helm/voyages</a></div>
+        <pre id="hm-report" style="font-size:10px; color:var(--ink-dim); white-space:pre-wrap; margin-top:8px; max-height:200px; overflow:auto;"></pre>
+      </div>
+
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  var S = null;
+  function fmtT(u){ var d=new Date(u*1000); return d.toISOString().slice(5,16).replace("T"," "); }
+  function deg(e6){ return (e6/1e6).toFixed(3); }
+  async function post(url, body){
+    var r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body||{})});
+    var d = await r.json();
+    if(!d.ok){ document.getElementById("hm-msg").textContent = d.error || "action failed"; }
+    else { document.getElementById("hm-msg").textContent = ""; }
+    load();
+    return d;
+  }
+  window.hmOpen = function(){ post("/api/helm/open", {name: document.getElementById("hm-name").value, scenario: document.getElementById("hm-scn").value}); };
+  window.hmRun = function(){ var run = !(S && S.replay && S.replay.running); post("/api/helm/run", {run: run, speed: parseInt(document.getElementById("hm-speed").value,10)}); };
+  window.hmSpeed = function(){ if(S && S.replay && S.replay.running) post("/api/helm/run", {run:true, speed: parseInt(document.getElementById("hm-speed").value,10)}); };
+  window.hmAdv = function(m){ post("/api/helm/advance", {minutes: m}); };
+  window.hmClose = function(){ if(confirm("Close the voyage and sign the totals?")) post("/api/helm/close", {}); };
+  window.hmLog = function(){ var t = document.getElementById("hm-entry"); if(!t.value.trim()) return; post("/api/helm/log", {body: t.value, category: document.getElementById("hm-cat").value}); t.value=""; };
+  window.hmBundle = function(){ post("/api/helm/bundle", {}); };
+  window.hmVerify = async function(){
+    var d = await post("/api/helm/verify", {});
+    if(d.ok && d.report){
+      document.getElementById("hm-report").textContent = d.report.checks.map(function(c){
+        return (c.ok?"PASS  ":"FAIL  ") + c.name + "  " + (c.detail||""); }).join("\n") +
+        "\nVERDICT: " + (d.report.ok ? "PASS -- verifies independently" : "FAIL");
+    }
+  };
+  function drawTrack(){
+    var cv = document.getElementById("hm-canvas"); if(!cv || !S || !S.track) return;
+    var g = cv.getContext("2d"); g.clearRect(0,0,cv.width,cv.height);
+    var la0=13.0e6, la1=15.5e6, lo0=-61.6e6, lo1=-59.4e6;
+    function X(lon){ return ( (lon-lo0)/(lo1-lo0) )*(cv.width-40)+20; }
+    function Y(lat){ return cv.height-20-((lat-la0)/(la1-la0))*(cv.height-40); }
+    g.strokeStyle = "rgba(140,160,180,.25)"; g.setLineDash([4,4]);
+    g.beginPath(); g.moveTo(X(-59.616e6), Y(13.098e6)); g.lineTo(X(-0.0000e6), Y(0.0000e6)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#8aa0b5"; g.font = "10px monospace";
+    g.fillText("PORT-A", X(-59.616e6)-70, Y(13.098e6)+12);
+    g.fillText("PORT-B", X(-0.0000e6)+8, Y(0.0000e6)-6);
+    if(S.track.length){
+      g.strokeStyle = getComputedStyle(document.body).getPropertyValue("--accent") || "#5cffb3";
+      g.lineWidth = 2; g.beginPath();
+      S.track.forEach(function(p,i){ var x=X(p[1]), y=Y(p[0]); if(i===0)g.moveTo(x,y); else g.lineTo(x,y); });
+      g.stroke();
+      var last = S.track[S.track.length-1];
+      g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(X(last[1]), Y(last[0]), 4, 0, 7); g.fill();
+    }
+  }
+  function render(){
+    var noV = !S || !S.voyage;
+    document.getElementById("hm-openrow").style.display = noV ? "flex" : "none";
+    document.getElementById("hm-ctrlrow").style.display = noV ? "none" : "flex";
+    if(noV){
+      var sc = document.getElementById("hm-scn");
+      if(S && S.scenarios && !sc.options.length) sc.innerHTML = S.scenarios.map(function(s){return "<option>"+s+"</option>";}).join("");
+      return;
+    }
+    var r = S.replay, n = S.now;
+    document.getElementById("hm-run").innerHTML = r.running ? "&#10074;&#10074; PAUSE" : "&#9654; RUN";
+    document.getElementById("hm-prog").style.width = r.pct + "%";
+    document.getElementById("hm-status").textContent = S.voyage.name + " [" + S.voyage.status + "] -- " + r.phase + " -- " +
+      (r.dist_e1/10).toFixed(1) + "/" + (r.route_e1/10).toFixed(0) + " nm -- T+" + Math.floor(r.sim_t/3600) + "h" +
+      (r.pause_reason ? " -- PAUSED: " + r.pause_reason : "");
+    document.getElementById("hm-sog").textContent = (n.sog_kn_e2/100).toFixed(1);
+    document.getElementById("hm-wind").textContent = (n.tws_kn_e2/100).toFixed(0) + " kn";
+    document.getElementById("hm-wdir").textContent = "from " + String(Math.round(n.twd_e1/10)).padStart(3,"0") + "T";
+    document.getElementById("hm-soc").textContent = (n.soc_bp/100).toFixed(0) + "%";
+    document.getElementById("hm-gw").textContent = n.gen_w + " / " + n.load_w;
+    document.getElementById("hm-phase").textContent = "fix " + deg(n.lat_e6) + "N " + deg(-n.lon_e6) + "W -- air " + (n.air_c_e2/100).toFixed(1) + "C";
+    var e = S.energy;
+    document.getElementById("hm-zff").innerHTML = S.zeroff_live ? "<span style='color:var(--ok); font-size:10px;'>ZEROFF (operator-computed)</span>" : "<span style='color:var(--bad); font-size:10px;'>FOSSIL DETECTED</span>";
+    document.getElementById("hm-energy").innerHTML =
+      "generated <b>" + e.gen_wh + " Wh</b> (solar " + e.solar_wh + " / regen " + e.regen_wh + ")<br>" +
+      "consumed <b>" + e.load_wh + " Wh</b> &middot; fossil <b>" + e.fossil_wh + " Wh</b><br>" +
+      "net " + (e.gen_wh - e.load_wh) + " Wh";
+    document.getElementById("hm-fix").textContent = "attested fixes: " + S.track.length + " shown (decimated) -- seals carry the sky over each fix";
+    document.getElementById("hm-pallets").innerHTML = S.pallets.map(function(p){
+      var col = p.status === "chain_broken" ? "var(--bad)" : (p.status === "recovered" ? "var(--warn)" : "var(--ok)");
+      return "<div style='border:1px solid var(--border); border-left:3px solid " + col + "; padding:6px 8px; font-size:11px;'>" +
+        "<b>" + p.pid + "</b> " + p.commodity + " <span style='color:var(--ink-dim)'>(" + p.klass + ")</span>" +
+        "<span style='float:right; color:" + col + "'>" + p.status.replace("_"," ") + "</span><br>" +
+        "<span style='color:var(--ink-dim)'>phyto " + p.phyto_sha.slice(0,10) + "&hellip; &middot; excursion " + p.excursion_min + " min</span></div>";
+    }).join("");
+    document.getElementById("hm-fc").innerHTML = S.forecast_hint.label + "<br>corridor avg forecast wind: " + (S.forecast_hint.avg_wind_kn_e2/100).toFixed(0) + " kn";
+    document.getElementById("hm-sealcount").textContent = "-- " + S.n_seals + " sealed, chain live";
+    document.getElementById("hm-seals").innerHTML = S.seals.map(function(s){
+      return "<div>#" + s.seq + " <span style='color:var(--ink-dim)'>" + fmtT(s.t1) + "</span> " + s.state +
+        " &middot; " + s.n_batches + " batches &middot; root " + s.merkle_root.slice(0,8) + "&hellip;" +
+        (s.witness_bound ? " <span style='color:var(--ok)' title='position-bound celestial witness'>&#9733;</span>" : " <span style='color:var(--ink-dim)'>&#9734;</span>") +
+        " <span style='color:var(--ink-dim)'>#"+ s.eid +"</span></div>";
+    }).join("") || "<span style='color:var(--ink-dim)'>no seals yet -- run the replay</span>";
+    document.getElementById("hm-anchors").textContent = "OTS anchoring: " + S.anchors_pending + " events pending batch (rides the existing anchor scheduler)";
+    document.getElementById("hm-log").innerHTML = S.logents.map(function(l){
+      return "<div><span style='color:var(--ink-dim)'>" + fmtT(l.t) + "</span> <b style='color:" + (l.auto ? "var(--ink-dim)" : "var(--accent)") + "'>" + l.author + "</b> <span style='color:var(--ink-dim)'>[" + l.category + "]</span> " + l.body + "</div>";
+    }).join("");
+    if(S.bundle){
+      document.getElementById("hm-bundle").innerHTML = "<b>" + S.bundle.path + "</b><br>sha256 " + S.bundle.sha256 + "&hellip; &middot; <a href='/verifier/v1/helm/voyage/" + S.voyage.id + "/bundle' style='color:var(--accent)'>download</a> &middot; <a href='/verifier/v1/helm/voyage/" + S.voyage.id + "/manifest' style='color:var(--accent)'>manifest</a>";
+    }
+    drawTrack();
+  }
+  async function load(){
+    try {
+      var r = await fetch("/api/helm/state"); var d = await r.json();
+      if(d.ok){ S = d.state; render(); }
+    } catch(e){}
+  }
+  load();
+  setInterval(load, 2500);
+})();
+</script>
+{% endblock %}

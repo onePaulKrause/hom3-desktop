@@ -1,0 +1,175 @@
+{% extends "_base.html" %}
+
+{% block content %}
+<div style="max-width:1200px;margin:0 auto;">
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">
+
+    <!-- LEFT: the terminal -->
+    <div style="flex:1 1 480px;min-width:340px;">
+      <div style="background:#0b1b24;border:2px solid #14323f;padding:10px 12px;margin-bottom:8px;">
+        <div style="font-size:13px;color:#7dd3fc;font-weight:700;letter-spacing:0.5px;">PLAINSPEAK TERMINAL</div>
+        <div style="font-size:10px;color:#5f7d86;margin-top:3px;">
+          say what you want in plain words &middot; you see exactly what will happen &middot; nothing runs until you confirm &middot; every run is signed and reversible
+        </div>
+      </div>
+
+      <div id="ps-screen" style="background:#03090d;border:2px solid #14323f;height:420px;overflow-y:auto;padding:10px 12px;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;"></div>
+
+      <div style="display:flex;gap:0;margin-top:8px;">
+        <span style="background:#0b1b24;border:2px solid #14323f;border-right:none;padding:8px 10px;color:#5eead4;font-size:12px;">&gt;</span>
+        <input id="ps-input" autocomplete="off" spellcheck="false" placeholder="try: help"
+               style="flex:1;background:#0b1b24;border:2px solid #14323f;border-left:none;padding:8px 10px;color:#cbd5e1;font-family:inherit;font-size:12px;outline:none;">
+        <button id="ps-send" style="margin-left:8px;padding:8px 18px;background:#14b8a6;color:#03120e;border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">SAY</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: the seam, visible -->
+    <div style="flex:1 1 300px;min-width:280px;max-width:420px;">
+      <div style="background:#0b1b24;border:2px solid #1e3a5f;padding:12px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-size:12px;font-weight:700;color:#7dd3fc;">THE SEAM</div>
+          <div id="ps-lock" style="font-size:9px;color:#f87171;">LOCKED</div>
+        </div>
+        <div style="font-size:10px;color:#7c9a93;margin-top:6px;line-height:1.6;">
+          <b style="color:#9fb4ba;">propose</b> translates words to a typed action -- data only, nothing touched.<br>
+          <b style="color:#9fb4ba;">confirm</b> is the only path that executes -- and it signs an attest onto the logbook.<br>
+          system intents lower to <b style="color:#9fb4ba;">bash / PowerShell</b>; you preview the exact native command; mutating runs attest <b style="color:#9fb4ba;">command_exec/v1</b> with the real exit code, and an inverse is offered where one exists.<br>
+          there is no verb for exec, sudo, sign, or append-event -- those messages cannot be said. egress stays behind the guard; the secret surface refuses.
+        </div>
+      </div>
+
+      <div style="background:#0b1b24;border:2px solid #1e3a5f;padding:12px;">
+        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px;">SIGNED HISTORY</div>
+        <div style="font-size:9px;color:#5f7d86;margin-bottom:8px;">every execution, on-chain, newest first</div>
+        <div id="ps-log" style="font-size:10px;"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  var screen = $("ps-screen"), input = $("ps-input");
+
+  function line(html, color) {
+    var d = document.createElement("div");
+    d.style.color = color || "#cbd5e1";
+    d.style.marginBottom = "4px";
+    d.innerHTML = html;
+    screen.appendChild(d);
+    screen.scrollTop = screen.scrollHeight;
+    return d;
+  }
+
+  async function post(url, body) {
+    try {
+      var r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      return await r.json();
+    } catch (e) { return { ok: false, error: "local request failed" }; }
+  }
+
+  function proposalCard(p) {
+    var d = document.createElement("div");
+    d.style.border = "1px solid #f59e0b";
+    d.style.background = "#0d1410";
+    d.style.padding = "8px 10px";
+    d.style.margin = "4px 0 8px";
+    var flags = "";
+    if (p.admin) flags += "<span style='color:#f472b6'>&#9888; ADMIN SCOPE -- separate confirmation required</span><br>";
+    if (p.irreversible) flags += "<span style='color:#ef4444'>&#9888; IRREVERSIBLE -- no inverse exists; this cannot be undone</span><br>";
+    if (p.egress) flags += "<span style='color:#fbbf24'>&#127760; EGRESS -- leaves through the guard (opt-in is on)</span><br>";
+    var okLabel = p.admin ? "CONFIRM ADMIN &middot; SIGN &amp; RUN" : (p.irreversible ? "CONFIRM IRREVERSIBLE &middot; SIGN &amp; RUN" : "CONFIRM &middot; SIGN &amp; RUN");
+    var okColor = p.admin ? "#f472b6" : (p.irreversible ? "#ef4444" : "#14b8a6");
+    d.innerHTML =
+      "<div style='font-size:9px;color:#f59e0b;letter-spacing:1px;margin-bottom:4px'>PROPOSAL &middot; " + esc(p.verb.toUpperCase()) + " &middot; nothing has run</div>" +
+      (flags ? "<div style='font-size:10px;margin-bottom:5px'>" + flags + "</div>" : "") +
+      "<div style='color:#e2e8f0;font-size:11px;white-space:pre-wrap'>" + esc(p.preview) + "</div>" +
+      "<div style='display:flex;gap:6px;margin-top:8px'>" +
+      "<button class='ps-ok' style='flex:1;padding:5px;background:" + okColor + ";color:#03120e;border:none;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer'>" + okLabel + "</button>" +
+      "<button class='ps-no' style='flex:1;padding:5px;background:#1e293b;color:#94a3b8;border:none;font-family:inherit;font-size:11px;cursor:pointer'>REJECT</button>" +
+      "</div>";
+    screen.appendChild(d);
+    screen.scrollTop = screen.scrollHeight;
+    var okb = d.getElementsByClassName("ps-ok")[0], nob = d.getElementsByClassName("ps-no")[0];
+    okb.addEventListener("click", async function () {
+      okb.disabled = true; nob.disabled = true;
+      var r = await post("/api/plainspeak/confirm", { pid: p.pid, admin_ack: !!p.admin });
+      d.remove();
+      if (r.ok) {
+        var exitTxt = (typeof r.r.exit === "number") ? " &middot; exit " + r.r.exit : "";
+        line("&#10003; " + esc(r.r.summary) + "  <span style='color:#5f7d86'>signed" + (r.r.eid ? " &middot; event #" + r.r.eid : "") + exitTxt + (r.r.reversible ? " &middot; reversible" : "") + "</span>", (r.r.exit ? "#fbbf24" : "#34d399"));
+        if (r.r.output) line(esc(r.r.output), "#cbd5e1");
+        if (r.r.attest_warning) line("warning: an attest did not persist -- check the office lock", "#f87171");
+        if (r.r.inverse_intent) {
+          var chip = line("<button class='ps-inv' style='padding:4px 10px;background:#1e3a5f;color:#7dd3fc;border:none;font-family:inherit;font-size:10px;cursor:pointer'>PROPOSE INVERSE &middot; " + esc(r.r.inverse_intent) + "</button>", "#5f7d86");
+          chip.getElementsByClassName("ps-inv")[0].addEventListener("click", function () {
+            input.value = r.r.inverse_intent; input.focus();
+          });
+        }
+      } else if (r.locked) {
+        line("office is locked -- unlock to sign executions. the action did NOT run.", "#f87171");
+      } else {
+        line("refused: " + esc(r.error || "unknown"), "#f87171");
+      }
+      loadLog();
+    });
+    nob.addEventListener("click", async function () {
+      await post("/api/plainspeak/reject", { pid: p.pid });
+      d.remove();
+      line("rejected -- nothing ran, nothing recorded.", "#5f7d86");
+    });
+  }
+
+  async function say() {
+    var t = input.value.trim();
+    if (!t) return;
+    input.value = "";
+    line("<span style='color:#5eead4'>&gt;</span> " + esc(t), "#9fb4ba");
+    var r = await post("/api/plainspeak/propose", { text: t });
+    if (!r.ok) { line(esc(r.error || "did not understand -- try: help"), "#f87171"); return; }
+    if (r.r.kind === "result") {
+      line(esc(r.r.output), "#cbd5e1");
+    } else {
+      proposalCard(r.r);
+    }
+  }
+
+  async function loadLog() {
+    try {
+      var r = await fetch("/api/plainspeak/log");
+      var d = await r.json();
+      var lock = $("ps-lock");
+      if (d.unlocked) { lock.textContent = "UNLOCKED -- executions sign"; lock.style.color = "#34d399"; }
+      else { lock.textContent = "LOCKED -- mutations refused"; lock.style.color = "#f87171"; }
+      var rows = d.log || [];
+      if (!rows.length) { $("ps-log").innerHTML = "<div style='color:#5f7d86'>no executions yet</div>"; return; }
+      var html = "";
+      for (var i = 0; i < rows.length; i++) {
+        var e = rows[i];
+        var tag = e.reverses ? "<span style='color:#f59e0b'>undo of #" + e.reverses + "</span>" : (e.reversible ? "<span style='color:#34d399'>reversible</span>" : "");
+        html += "<div style='border-bottom:1px solid #14222b;padding:4px 0'>" +
+          "<span style='color:#5f7d86'>#" + e.eid + "</span> " +
+          "<span style='color:#7dd3fc'>" + esc(e.verb) + "</span> " +
+          "<span style='color:#cbd5e1'>" + esc(e.summary) + "</span> " + tag + "</div>";
+      }
+      $("ps-log").innerHTML = html;
+    } catch (e) { /* local read blip */ }
+  }
+
+  $("ps-send").addEventListener("click", say);
+  input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { say(); ev.preventDefault(); } });
+
+  line("plainspeak terminal -- human-only, verb-limited, signed. try: <span style='color:#5eead4'>help</span>", "#5f7d86");
+  loadLog();
+  setInterval(loadLog, 5000);
+  input.focus();
+})();
+</script>
+{% endblock %}

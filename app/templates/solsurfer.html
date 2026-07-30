@@ -1,0 +1,106 @@
+{% extends "_base.html" %}
+{% block content %}
+<main class="grid">
+  <section class="tile span-12">
+    <div class="tile-head"><h2>SOLSURFER &middot; NEVER PAST FOUR HOURS</h2>
+      <span class="tile-sub" id="ss-sub">paper board -- partials on the swing, quick exits, learning by fingerprint</span></div>
+    <div style="padding:12px;">
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+        <span style="padding:6px 12px; border:1px solid var(--border-lit); font-size:11px;">BANKROLL <b id="ss-bank" style="color:var(--accent)">--</b></span>
+        <span style="padding:6px 12px; border:1px solid var(--border); font-size:11px;">DEPLOYED <b id="ss-exp">--</b></span>
+        <span style="padding:6px 12px; border:1px solid var(--border); font-size:11px;">WIN RATE <b id="ss-wr" style="color:var(--accent)">--</b></span>
+        <span style="padding:6px 12px; border:1px solid var(--border); font-size:11px;">NET P&amp;L <b id="ss-net">--</b></span>
+        <button onclick="ssCycle()" style="padding:8px 16px; font-family:inherit; font-weight:700; cursor:pointer; background:var(--accent); color:#04110d; border:none;">RUN CYCLE</button>
+        <label style="font-size:10px; color:var(--ink-dim);"><input type="checkbox" id="ss-auto"> auto every 60s while this page is open</label>
+        <span id="ss-msg" style="font-size:10px; color:var(--ink-dim);"></span>
+      </div>
+      <div id="ss-record" style="font-size:10px; color:var(--ink-dim); margin-bottom:12px;"></div>
+      <div style="background:var(--bg-tile); border:1px solid var(--border-lit); padding:10px; margin-bottom:12px;">
+        <div style="font-size:11px; font-weight:700; color:var(--accent); margin-bottom:6px;">ENGINE VIEW &middot; the whole board, fired or not</div>
+        <div id="ss-scan" style="font-size:10px;"></div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:12px;">
+        <div style="background:var(--bg-tile); border:1px solid var(--border); padding:10px;">
+          <div style="font-size:11px; font-weight:700; color:var(--accent); margin-bottom:6px;">ON THE BOARD (4h clock)</div>
+          <div id="ss-open" style="font-size:11px;"></div>
+        </div>
+        <div style="background:var(--bg-tile); border:1px solid var(--border); padding:10px;">
+          <div style="font-size:11px; font-weight:700; color:var(--accent); margin-bottom:6px;">RECENTLY CLOSED</div>
+          <div id="ss-closed" style="font-size:11px;"></div>
+        </div>
+        <div style="background:var(--bg-tile); border:1px solid var(--border); padding:10px;">
+          <div style="font-size:11px; font-weight:700; color:var(--accent); margin-bottom:6px;">WHAT THE LAB HAS LEARNED (per fingerprint class)</div>
+          <div id="ss-learn" style="font-size:10px;"></div>
+          <div id="ss-honest" style="font-size:9px; color:var(--ink-dim); margin-top:8px; font-style:italic;"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  function esc(t) { return String(t).replace(/</g, "&lt;"); }
+  async function load() {
+    var r = await fetch("/api/solsurfer/state"); var d = await r.json();
+    if (!d.ok) { document.getElementById("ss-msg").textContent = d.error || "state failed"; return; }
+    var s = d.state;
+    document.getElementById("ss-bank").textContent = "$" + s.bankroll.toFixed(2);
+    document.getElementById("ss-exp").textContent = "$" + s.exposure.toFixed(2);
+    var rec = s.record || {closed:0, winrate:0, net_pnl:0, wins:0, losses:0, return_pct:0, by_strategy:[]};
+    document.getElementById("ss-wr").textContent = rec.closed ? (rec.winrate.toFixed(1) + "% (" + rec.wins + "/" + rec.closed + ")") : "--";
+    var nc = rec.net_pnl >= 0 ? "#34d399" : "#ef4444";
+    var ne = document.getElementById("ss-net");
+    ne.textContent = "$" + rec.net_pnl.toFixed(2) + " (" + (rec.return_pct >= 0 ? "+" : "") + rec.return_pct + "%)";
+    ne.style.color = nc;
+    var now = Date.now() / 1000;
+    document.getElementById("ss-open").innerHTML = s.open.map(function (p) {
+      var age = now - p.opened_ts, frac = Math.min(1, age / s.max_hold_s);
+      var mins = Math.max(0, Math.round((s.max_hold_s - age) / 60));
+      return "<div style='margin-bottom:8px;'><b>" + esc(p.symbol) + "</b> <span style='color:var(--ink-dim)'>" + esc(p.strategy_name.replace("sol_", "")) + " &middot; $" + p.stake.toFixed(2) + " in &middot; realized $" + p.realized.toFixed(2) + (p.tp1_done ? " &middot; TP1&#10003;" : "") + (p.tp2_done ? " TP2&#10003;" : "") + "</span>" +
+        "<div style='height:4px; background:var(--bg-raised); margin-top:3px;'><div style='height:4px; width:" + (frac * 100).toFixed(0) + "%; background:" + (frac > 0.75 ? "#ef4444" : "var(--accent)") + ";'></div></div>" +
+        "<div style='color:var(--ink-dim); font-size:9px;'>" + mins + " min left on the clock &middot; " + esc(p.reasoning).slice(0, 90) + "</div></div>";
+    }).join("") || "<span style='color:var(--ink-dim)'>flat -- waiting on a setup</span>";
+    document.getElementById("ss-closed").innerHTML = s.closed.map(function (c) {
+      var col = c.realized >= 0 ? "#34d399" : "#ef4444";
+      return "<div style='margin-bottom:6px;'><b>" + esc(c.symbol) + "</b> <span style='color:" + col + "'>$" + c.realized.toFixed(2) + "</span> <span style='color:var(--ink-dim)'>" + esc(c.strategy_name.replace("sol_", "")) + " &middot; " + JSON.parse(c.exits_json).length + " exits</span></div>";
+    }).join("") || "<span style='color:var(--ink-dim)'>none yet</span>";
+    var L = s.learning, rows = [];
+    Object.keys(L).forEach(function (k) {
+      L[k].forEach(function (e) {
+        rows.push("<div><b>" + esc(k.replace("sol_", "")) + "</b> " + esc(e.cls) + " <span style='color:" + (e.roi >= 0 ? "#34d399" : "#ef4444") + "'>" + e.roi.toFixed(1) + "% ROI</span> <span style='color:var(--ink-dim)'>(" + e.resolved + " resolved)</span></div>");
+      });
+    });
+    document.getElementById("ss-learn").innerHTML = rows.join("") || "<span style='color:var(--ink-dim)'>no resolved classes yet -- the lab fills in hours, not weeks</span>";
+    document.getElementById("ss-record").innerHTML = rec.by_strategy.length ?
+      ("net of " + (s.fee_pct || 0) + "% fees/side &middot; " + rec.by_strategy.map(function (b) {
+        return "<b>" + esc(b.strategy) + "</b> " + b.winrate.toFixed(0) + "% (" + b.wins + "/" + b.n + ") <span style='color:" + (b.net >= 0 ? "#34d399" : "#ef4444") + "'>$" + b.net.toFixed(2) + "</span>";
+      }).join(" &nbsp;&middot;&nbsp; ")) : "";
+    document.getElementById("ss-honest").textContent = s.honesty.mode + " money - " + s.honesty.data + " - whale follow: " + s.honesty.whale_follow + " - " + (s.honesty.phantom || "");
+    var sc = s.scan || {};
+    var per = sc.per_strategy || {};
+    var lines = Object.keys(per).map(function (k) {
+      var e = per[k];
+      return "<div><b>" + esc(k.replace("sol_", "")) + "</b> " + (e.best ? ("fired " + e.fired + "x, best " + esc(e.best.symbol) + " @ " + e.best.score) : "<span style='color:var(--ink-dim)'>no setup this scan</span>") + "</div>";
+    });
+    var mv = (sc.movers || []).map(function (m) {
+      return "<span style='margin-right:12px;'>" + esc(m.symbol) + " <span style='color:" + (m.h1 >= 0 ? "#34d399" : "#ef4444") + "'>" + m.h1 + "% 1h</span> <span style='color:var(--ink-dim)'>" + m.m5 + "% 5m &middot; $" + Math.round(m.liq / 1000) + "k liq &middot; " + m.vr1h + "x pace</span></span>";
+    }).join("");
+    document.getElementById("ss-scan").innerHTML = (sc.quotes != null ?
+      ("<div style='color:var(--ink-dim); margin-bottom:4px;'>" + sc.quotes + " live pairs from discovery &middot; fetch " + (sc.fetch_ms || "?") + " ms (batched + 45s cache)</div>" + lines.join("") + "<div style='margin-top:6px;'>" + mv + "</div>") :
+      "<span style='color:var(--ink-dim)'>run a cycle to populate the board</span>");
+  }
+  window.ssCycle = async function () {
+    document.getElementById("ss-msg").textContent = "surfing...";
+    try {
+      var r = await fetch("/api/solsurfer/cycle", { method: "POST" });
+      var d = await r.json();
+      document.getElementById("ss-msg").textContent = d.ok ? (d.quotes + " quotes, " + d.opened.length + " opened, " + d.exits.length + " exit events") : (d.error || "cycle failed");
+    } catch (e) { document.getElementById("ss-msg").textContent = "cycle error"; }
+    load();
+  };
+  setInterval(function () { if (document.getElementById("ss-auto").checked) window.ssCycle(); }, 60000);
+  load(); setInterval(load, 15000);
+})();
+</script>
+{% endblock %}

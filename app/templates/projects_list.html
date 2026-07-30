@@ -1,0 +1,69 @@
+{% extends "_base.html" %}
+{% block title %}PROJECTS{% endblock %}
+{% block content %}
+<main class="grid">
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>PROJECTS</h2>
+            <span class="tile-sub">{{ enriched_projects|length }} projects</span>
+        </div>
+
+        <div class="project-grid">
+            {% for ep in enriched_projects %}
+            <a href="/project/{{ ep.project.id }}" class="project-card">
+                <div class="pc-head">
+                    <span class="pc-name">{{ ep.project.name }}</span>
+                    <span class="pc-id">{{ ep.project.id }}</span>
+                </div>
+                {% if ep.project.description %}
+                <div class="pc-desc">{{ ep.project.description }}</div>
+                {% endif %}
+
+                <div class="pc-stats">
+                    <div class="pc-stat">
+                        <span class="pc-stat-val">{{ ep.total_runs }}</span>
+                        <span class="pc-stat-lbl">runs</span>
+                    </div>
+                    <div class="pc-stat">
+                        <span class="pc-stat-val ok">{{ ep.done_runs }}</span>
+                        <span class="pc-stat-lbl">done</span>
+                    </div>
+                    <div class="pc-stat">
+                        <span class="pc-stat-val {{ 'bad' if ep.killed_runs > 0 else '' }}">{{ ep.killed_runs }}</span>
+                        <span class="pc-stat-lbl">killed</span>
+                    </div>
+                    <div class="pc-stat">
+                        <span class="pc-stat-val">{{ ep.action_done }}/{{ ep.action_total }}</span>
+                        <span class="pc-stat-lbl">tasks</span>
+                    </div>
+                </div>
+
+                {% if ep.action_total > 0 %}
+                <div class="bar" style="margin-top: 8px;">
+                    <div class="bar-fill" style="width: {{ (ep.action_done / ep.action_total * 100)|round(1) if ep.action_total else 0 }}%"></div>
+                </div>
+                {% endif %}
+
+                {% if ep.latest_run %}
+                <div class="pc-latest">
+                    latest: <span class="status-{{ ep.latest_run.status }}">{{ ep.latest_run.status }}</span>
+                    -- {{ ep.latest_run.name }}
+                </div>
+                {% endif %}
+            </a>
+            {% endfor %}
+        </div>
+
+        <details class="new-project" style="margin-top: 16px;">
+            <summary>+ new project</summary>
+            <form onsubmit="createProject(event)">
+                <input type="text" name="name" placeholder="project name" required>
+                <input type="text" name="description" placeholder="description">
+                <button type="submit">CREATE</button>
+            </form>
+        </details>
+    </section>
+
+</main>
+{% endblock %}

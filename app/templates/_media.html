@@ -1,0 +1,6 @@
+{# HOM3 v4k -- merged media surface mount (top of the media page; nothing below removed).
+   Guards on r.ok so a not-yet-live route never leaks its body as text. #}
+<div id="hom3-media-mount"></div>
+<script>
+(function(){fetch("/media/fragment").then(function(r){return r.ok?r.text():"";}).then(function(h){if(!h)return;var m=document.getElementById("hom3-media-mount");m.innerHTML=h;Array.prototype.forEach.call(m.querySelectorAll("script"),function(s){var n=document.createElement("script");if(s.src)n.src=s.src;else n.text=s.text;document.body.appendChild(n);});}).catch(function(){});})();
+</script>

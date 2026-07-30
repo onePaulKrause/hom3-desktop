@@ -1,0 +1,8 @@
+<!-- HOM3 capability overlay (v5a). Include once in the base template <head>:
+     {% include "partials/overlay.html" %}
+     boot.js must run blocking (pre-paint class painting); loader.js defers.
+     If the static mount is not /static, adjust these three URLs only -
+     loader derives all further paths from its own src. -->
+<script src="/static/overlay/boot.js"></script>
+<link rel="stylesheet" href="/static/overlay/base.css">
+<script defer src="/static/overlay/loader.js"></script>

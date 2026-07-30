@@ -1,0 +1,206 @@
+{% extends "_base.html" %}
+{% block title %}CREATE{% endblock %}
+{% block content %}
+<div data-reorderable>
+<main class="grid">
+
+    <section class="tile span-12" id="mkt-gate">
+        <div class="tile-head"><h2>SOCIAL GATE · the ceremony</h2>
+            <span class="tile-sub">prepare freely · publish through the gate</span></div>
+        <div style="padding:8px 12px;font:12px monospace;">
+            <div id="mkt-gate-status" style="margin-bottom:8px;">checking…</div>
+            <label style="display:block;margin:6px 0;"><input type="checkbox" id="mkt-gate-confirm">
+                I am the operator. I reviewed the Ayrshare hardening checklist (docs/AYRSHARE_HARDENING.md) and I am opening live posting deliberately. This emits a HIGH-STAKES chain event.</label>
+            <button class="lb-btn" style="padding:6px 14px;cursor:pointer;" onclick="mktGate(true)">open gate</button>
+            <button class="lb-btn" style="padding:6px 14px;cursor:pointer;" onclick="mktGate(false)">close gate</button>
+            <span class="note" data-level="info">Drafting, ideation, creation, and queueing all work with the gate CLOSED — nothing leaves. The gate governs only the final live-publish step, and closing it is instant (kill switch). Ceremony at the threshold, full speed everywhere else.</span>
+        </div>
+    </section>
+
+    <section class="tile span-12" id="mkt-clients">
+        <div class="tile-head"><h2>CLIENTS &amp; CAMPAIGNS</h2>
+            <span class="tile-sub">ideate → plan with your office model (Claude, OpenClaw, local — whatever you bound)</span></div>
+        <div style="padding:8px 12px;font:12px monospace;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                <input id="mkt-client-name" placeholder="client name" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:5px 8px;">
+                <input id="mkt-client-notes" placeholder="notes (brand, audience, voice)" style="flex:1;min-width:180px;background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:5px 8px;">
+                <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktAddClient()">add client</button>
+            </div>
+            <div id="mkt-client-list">loading…</div>
+        </div>
+    </section>
+
+    <section class="tile span-12" id="mkt-create">
+        <div class="tile-head"><h2>CREATE</h2>
+            <span class="tile-sub">official APIs only · outputs land in your Library, witnessed</span></div>
+        <div style="padding:8px 12px;font:12px monospace;">
+            <div id="mkt-providers" style="opacity:.7;margin-bottom:8px;">checking providers…</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <select id="mkt-gen-provider" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:5px;">
+                    <option value="openai_images">image · GPT Image</option>
+                    <option value="gemini_images">image · Nano Banana</option>
+                    <option value="runway">video · Runway</option>
+                </select>
+                <input id="mkt-gen-prompt" placeholder="describe the shot…" style="flex:1;min-width:220px;background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:5px 8px;">
+                <button class="lb-btn" id="mkt-gen-btn" style="padding:5px 14px;cursor:pointer;" onclick="mktGenerate()">generate</button>
+            </div>
+            <div id="mkt-gen-out" style="margin-top:8px;color:var(--ink-dim);"></div>
+        </div>
+    </section>
+
+    <section class="tile span-12" id="mkt-queue">
+        <div class="tile-head"><h2>QUEUE &amp; CADENCE</h2>
+            <span class="tile-sub">schedule organic posting · run due posts</span></div>
+        <div style="padding:8px 12px;font:12px monospace;">
+            <div style="display:flex;gap:6px;margin-bottom:8px;">
+                <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktAutoDraft()">auto-draft from recent work</button>
+                <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktRunDue()">run due posts</button>
+                <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktLoadQueue()">refresh</button>
+            </div>
+            <div id="mkt-queue-list">loading…</div>
+        </div>
+    </section>
+
+</main>
+</div>
+
+<script>
+async function mktGateStatus(){
+    try{
+        const r = await fetch('/api/social/status', {credentials:'same-origin'});
+        const d = await r.json();
+        const live = d.live_posting_enabled || d.live || false;
+        document.getElementById('mkt-gate-status').innerHTML = live
+          ? '<b style="color:#7dd87d;">GATE OPEN</b> — queued posts publish live'
+          : '<b style="color:#d4c879;">GATE CLOSED</b> — everything works except the final live publish';
+    }catch(e){ document.getElementById('mkt-gate-status').textContent = 'status error: '+e.message; }
+}
+async function mktGate(enable){
+    const c = document.getElementById('mkt-gate-confirm');
+    if(enable && !(c && c.checked)){ alert('check the operator confirmation first'); return; }
+    const r = await fetch('/api/social/gate', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({enabled: enable, confirmed: true})});
+    if(!r.ok){ const d = await r.json().catch(()=>({})); alert(d.detail||'gate change failed'); }
+    mktGateStatus();
+}
+async function mktAddClient(){
+    const name = document.getElementById('mkt-client-name').value.trim();
+    if(!name) return;
+    await fetch('/api/campaigns/client', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({name: name, notes: document.getElementById('mkt-client-notes').value})});
+    document.getElementById('mkt-client-name').value='';
+    mktLoadClients();
+}
+async function mktLoadClients(){
+    const r = await fetch('/api/campaigns', {credentials:'same-origin'});
+    const d = await r.json();
+    const el = document.getElementById('mkt-client-list');
+    if(!d.clients.length){ el.innerHTML = '<span style="opacity:.6;">no clients yet — add the first above</span>'; return; }
+    el.innerHTML = d.clients.map(function(c){
+        const camps = (c.campaigns||[]).map(function(k){
+            return '<div style="margin:4px 0 4px 14px;padding:6px 8px;border:1px solid var(--border);border-radius:4px;">'
+              + '<b>'+k.title+'</b> <span style="opacity:.6;">'+(k.goal||'')+'</span><br>'
+              + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer;font-size:10px;" onclick="mktDraft(\''+c.id+'\',\''+k.id+'\',\'ideas\',this)">ideate</button> '
+              + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer;font-size:10px;" onclick="mktDraft(\''+c.id+'\',\''+k.id+'\',\'plan\',this)">draft 4-week plan</button>'
+              + (k.ideas ? '<details style="margin-top:4px;"><summary>ideas</summary><pre style="white-space:pre-wrap;font-size:11px;">'+k.ideas+'</pre></details>' : '')
+              + (k.plan ? '<details style="margin-top:4px;"><summary>plan</summary><pre style="white-space:pre-wrap;font-size:11px;">'+k.plan+'</pre></details>' : '')
+              + '</div>';
+        }).join('');
+        return '<div style="margin:8px 0;padding:6px 8px;border:1px solid var(--border);border-radius:4px;">'
+          + '<b>'+c.name+'</b> <span style="opacity:.6;">'+(c.notes||'')+'</span>'
+          + '<div style="margin-top:4px;"><input id="mkt-camp-'+c.id+'" placeholder="campaign title" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;">'
+          + ' <input id="mkt-goal-'+c.id+'" placeholder="goal" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;">'
+          + ' <button class="lb-btn" style="padding:3px 8px;cursor:pointer;font-size:10px;" onclick="mktAddCampaign(\''+c.id+'\')">add campaign</button></div>'
+          + camps + '</div>';
+    }).join('');
+}
+async function mktAddCampaign(cid){
+    const t = document.getElementById('mkt-camp-'+cid).value.trim();
+    if(!t) return;
+    await fetch('/api/campaigns/campaign', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({client_id: cid, title: t,
+            goal: document.getElementById('mkt-goal-'+cid).value})});
+    mktLoadClients();
+}
+async function mktDraft(cid, kid, what, btn){
+    btn.textContent = 'thinking…';
+    try{
+        const r = await fetch('/api/campaigns/draft', {method:'POST', credentials:'same-origin',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({client_id: cid, campaign_id: kid, what: what})});
+        const d = await r.json();
+        if(!r.ok) alert(d.detail||'draft failed');
+    }catch(e){ alert('error: '+e.message); }
+    mktLoadClients();
+}
+async function mktProviders(){
+    const r = await fetch('/api/creative/providers', {credentials:'same-origin'});
+    const d = await r.json();
+    document.getElementById('mkt-providers').innerHTML = d.providers.map(function(p){
+        return p.name + ': ' + (p.configured
+            ? '<b style="color:#7dd87d;">ready</b>'
+            : '<span style="color:#d4c879;">set ' + p.key_env + ' in your environment + relaunch</span>');
+    }).join(' &nbsp;·&nbsp; ');
+}
+async function mktGenerate(){
+    const prov = document.getElementById('mkt-gen-provider').value;
+    const prompt = document.getElementById('mkt-gen-prompt').value.trim();
+    if(!prompt) return;
+    const out = document.getElementById('mkt-gen-out');
+    const btn = document.getElementById('mkt-gen-btn');
+    btn.textContent = 'working…';
+    try{
+        if(prov === 'runway'){
+            const r = await fetch('/api/creative/video', {method:'POST', credentials:'same-origin',
+                headers:{'Content-Type':'application/json'}, body:JSON.stringify({prompt: prompt})});
+            const d = await r.json();
+            if(!r.ok) throw new Error(d.detail||'start failed');
+            out.textContent = 'video task ' + d.task_id + ' — generating…';
+            const tid = d.task_id;
+            const poll = setInterval(async function(){
+                const pr = await fetch('/api/creative/video/'+tid, {credentials:'same-origin'});
+                const pd = await pr.json();
+                if(pd.status === 'SUCCEEDED'){ clearInterval(poll);
+                    out.innerHTML = 'saved to Library: <b>'+pd.file+'</b> (witnessed, sha '+ (pd.sha256||'').slice(0,12) +'…)'; }
+                else if(pd.status === 'FAILED'){ clearInterval(poll); out.textContent = 'failed: '+(pd.error||''); }
+                else out.textContent = 'video task '+tid+' — '+pd.status;
+            }, 5000);
+        } else {
+            const r = await fetch('/api/creative/image', {method:'POST', credentials:'same-origin',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({provider: prov, prompt: prompt})});
+            const d = await r.json();
+            if(!r.ok) throw new Error(d.detail||'generation failed');
+            out.innerHTML = 'saved to Library: <b>'+d.file+'</b> (witnessed, sha '+ (d.sha256||'').slice(0,12) +'…)';
+        }
+    }catch(e){ out.textContent = 'error: '+e.message; }
+    btn.textContent = 'generate';
+}
+async function mktAutoDraft(){
+    const r = await fetch('/api/social/auto_draft', {method:'POST', credentials:'same-origin'});
+    if(!r.ok){ const d = await r.json().catch(()=>({})); alert(d.detail||'auto-draft failed'); }
+    mktLoadQueue();
+}
+async function mktRunDue(){
+    const r = await fetch('/api/social/run_due', {method:'POST', credentials:'same-origin'});
+    if(!r.ok){ const d = await r.json().catch(()=>({})); alert(d.detail||'run failed'); }
+    mktLoadQueue();
+}
+async function mktLoadQueue(){
+    try{
+        const r = await fetch('/api/social/queue', {credentials:'same-origin'});
+        const d = await r.json();
+        const items = d.queue || d.items || [];
+        document.getElementById('mkt-queue-list').innerHTML = items.length
+          ? items.map(function(q){ return '<div style="padding:4px 0;border-bottom:1px solid var(--border);">'
+                + '<b>'+(q.status||'')+'</b> · '+(q.platforms||q.platform||'')+' · '
+                + ((q.text||q.post||'').slice(0,120)) + '</div>'; }).join('')
+          : '<span style="opacity:.6;">queue empty — auto-draft or queue from Library</span>';
+    }catch(e){ document.getElementById('mkt-queue-list').textContent = 'error: '+e.message; }
+}
+mktGateStatus(); mktLoadClients(); mktProviders(); mktLoadQueue();
+</script>
+{% endblock %}

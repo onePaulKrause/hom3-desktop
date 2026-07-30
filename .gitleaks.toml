@@ -1,0 +1,7 @@
+[allowlist]
+description = "Known false positives"
+# app/logbook.py:439 - Signer dataclass type annotation
+# (field name + class name Ed25519PrivateKey), not key material
+regexTarget = "match"
+regexes = ['''private_key: Ed25519PrivateKey''']
+paths = ['''app/logbook.py''']

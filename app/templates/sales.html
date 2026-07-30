@@ -1,0 +1,193 @@
+{% extends "_base.html" %}
+{% block title %}SALES{% endblock %}
+{% block content %}
+<main class="grid">
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>SALES PIPELINE</h2>
+            <span class="tile-sub">{{ summary.open_count }} open deals · ${{ "{:,.0f}".format(summary.open_value) }} in pipe · ${{ "{:,.0f}".format(summary.weighted_value) }} weighted</span>
+        </div>
+
+        <!-- PIPELINE SUMMARY ROW -->
+        <div class="project-metrics">
+            <div class="headline-stat">
+                <div class="headline-label">OPEN PIPELINE</div>
+                <div class="headline-value">${{ "{:,.0f}".format(summary.open_value) }}</div>
+                <div class="headline-sub">{{ summary.open_count }} deals · unweighted</div>
+            </div>
+            <div class="headline-stat">
+                <div class="headline-label">WEIGHTED</div>
+                <div class="headline-value revenue">${{ "{:,.0f}".format(summary.weighted_value) }}</div>
+                <div class="headline-sub">prob-adjusted forecast</div>
+            </div>
+            <div class="headline-stat">
+                <div class="headline-label">WON (ALL-TIME)</div>
+                <div class="headline-value ok">${{ "{:,.0f}".format(summary.won_value) }}</div>
+                <div class="headline-sub">{{ summary.won_count }} closed-won</div>
+            </div>
+            <div class="headline-stat">
+                <div class="headline-label">WIN RATE</div>
+                <div class="headline-value">
+                    {% set total_closed = summary.won_count + summary.by_stage.lost.count %}
+                    {% if total_closed > 0 %}{{ "%.0f"|format(summary.won_count / total_closed * 100) }}%{% else %}--{% endif %}
+                </div>
+                <div class="headline-sub">of closed deals</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- NEW DEAL -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>+ NEW DEAL</h2>
+            <span class="tile-sub">add to pipeline</span>
+        </div>
+        <form onsubmit="addDeal(event)" class="deal-form">
+            <div class="deal-form-grid">
+                <input type="text" name="name" placeholder="Deal name *" required>
+                <input type="text" name="company" placeholder="Company">
+                <input type="text" name="contact" placeholder="Contact (name / email)">
+                <input type="number" name="value_usd" step="0.01" placeholder="Value (USD)" required>
+                <select name="stage">
+                    {% for s in stages %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+                </select>
+                <input type="number" name="probability" min="0" max="100" value="10" placeholder="Probability %">
+            </div>
+            <div class="deal-form-grid">
+                <input type="text" name="next_step" placeholder="Next step">
+                <input type="date" name="close_date" title="Expected close date">
+                <input type="text" name="notes" placeholder="Notes">
+                <button type="submit" class="media-btn primary">▸ ADD DEAL</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- KANBAN -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>PIPELINE BOARD</h2>
+            <span class="tile-sub">click a deal to edit · use stage dropdown to move</span>
+        </div>
+        <div class="kanban">
+            {% for stage in stages %}
+            <div class="kanban-col stage-{{ stage }}">
+                <div class="kanban-head">
+                    <span class="kanban-title">{{ stage|upper }}</span>
+                    <span class="kanban-count">{{ summary.by_stage[stage].count }} · ${{ "{:,.0f}".format(summary.by_stage[stage].total) }}</span>
+                </div>
+                <div class="kanban-body">
+                    {% for d in deals if d.stage == stage %}
+                    <div class="deal-card" onclick="openDealModal({{ d.id }})">
+                        <div class="deal-name">{{ d.name }}</div>
+                        {% if d.company %}<div class="deal-company">{{ d.company }}</div>{% endif %}
+                        <div class="deal-value">${{ "{:,.0f}".format(d.value_usd) }}
+                            <span class="deal-prob">· {{ d.probability }}%</span>
+                        </div>
+                        {% if d.next_step %}<div class="deal-next">▸ {{ d.next_step }}</div>{% endif %}
+                        <div class="deal-actions">
+                            <select onchange="moveStage(event, {{ d.id }})" onclick="event.stopPropagation()">
+                                {% for s in stages %}
+                                <option value="{{ s }}" {{ 'selected' if s == d.stage else '' }}>→ {{ s }}</option>
+                                {% endfor %}
+                            </select>
+                            <button onclick="event.stopPropagation(); deleteDeal({{ d.id }})" title="delete">✕</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% if summary.by_stage[stage].count == 0 %}
+                    <div class="kanban-empty">no deals</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+</main>
+
+<!-- DEAL EDIT MODAL -->
+<div id="deal-modal" class="revenue-modal-overlay hidden" onclick="closeDealModal(event)">
+    <div class="revenue-modal" onclick="event.stopPropagation()" style="min-width: 420px;">
+        <h3>▸ EDIT DEAL</h3>
+        <form id="deal-edit-form" onsubmit="saveDeal(event)">
+            <input type="hidden" id="deal-edit-id">
+            <label>NAME</label>
+            <input type="text" id="deal-edit-name" required>
+            <label>COMPANY</label>
+            <input type="text" id="deal-edit-company">
+            <label>CONTACT</label>
+            <input type="text" id="deal-edit-contact">
+            <label>VALUE (USD)</label>
+            <input type="number" step="0.01" id="deal-edit-value">
+            <label>PROBABILITY (%)</label>
+            <input type="number" min="0" max="100" id="deal-edit-probability">
+            <label>NEXT STEP</label>
+            <input type="text" id="deal-edit-next">
+            <label>EXPECTED CLOSE</label>
+            <input type="date" id="deal-edit-close">
+            <label>NOTES</label>
+            <input type="text" id="deal-edit-notes">
+            <div class="revenue-modal-actions">
+                <button type="button" onclick="closeDealModal()">CANCEL</button>
+                <button type="submit" class="primary">▸ SAVE</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+async function addDeal(ev) {
+    ev.preventDefault();
+    const fd = new FormData(ev.target);
+    const r = await fetch('/api/deals', { method: 'POST', body: fd });
+    if (r.ok) location.reload(); else alert('could not add deal');
+}
+async function deleteDeal(id) {
+    if (!confirm('delete this deal?')) return;
+    await fetch('/api/deals/' + id + '/delete', { method: 'POST' });
+    location.reload();
+}
+async function moveStage(ev, id) {
+    const fd = new FormData();
+    fd.append('stage', ev.target.value);
+    await fetch('/api/deals/' + id + '/stage', { method: 'POST', body: fd });
+    location.reload();
+}
+async function openDealModal(id) {
+    const r = await fetch('/api/deals/' + id);
+    if (!r.ok) return alert('not found');
+    const d = await r.json();
+    document.getElementById('deal-edit-id').value = d.id;
+    document.getElementById('deal-edit-name').value = d.name || '';
+    document.getElementById('deal-edit-company').value = d.company || '';
+    document.getElementById('deal-edit-contact').value = d.contact || '';
+    document.getElementById('deal-edit-value').value = d.value_usd || 0;
+    document.getElementById('deal-edit-probability').value = d.probability || 0;
+    document.getElementById('deal-edit-next').value = d.next_step || '';
+    document.getElementById('deal-edit-close').value = d.close_date || '';
+    document.getElementById('deal-edit-notes').value = d.notes || '';
+    document.getElementById('deal-modal').classList.remove('hidden');
+}
+function closeDealModal(ev) {
+    if (ev && ev.target.id !== 'deal-modal' && ev.type === 'click') return;
+    document.getElementById('deal-modal').classList.add('hidden');
+}
+async function saveDeal(ev) {
+    ev.preventDefault();
+    const id = document.getElementById('deal-edit-id').value;
+    const fd = new FormData();
+    fd.append('name', document.getElementById('deal-edit-name').value);
+    fd.append('company', document.getElementById('deal-edit-company').value);
+    fd.append('contact', document.getElementById('deal-edit-contact').value);
+    fd.append('value_usd', document.getElementById('deal-edit-value').value);
+    fd.append('probability', document.getElementById('deal-edit-probability').value);
+    fd.append('next_step', document.getElementById('deal-edit-next').value);
+    fd.append('close_date', document.getElementById('deal-edit-close').value);
+    fd.append('notes', document.getElementById('deal-edit-notes').value);
+    await fetch('/api/deals/' + id, { method: 'POST', body: fd });
+    location.reload();
+}
+</script>
+
+{% endblock %}

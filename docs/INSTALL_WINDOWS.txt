@@ -1,0 +1,39 @@
+HOM3 -- WINDOWS INSTALL (step by step)
+======================================
+Works on Windows 10/11. ~10 minutes. Every optional step is skippable;
+nothing optional is required to run HOM3.
+
+THE SHORT VERSION
+1. Verify your zip (START_HERE, section 1), then unzip HOM3 anywhere
+   (e.g. Desktop) -- right-click -> Extract All. Open the HOM3 folder.
+2. Double-click START-HOM3-Windows.cmd.
+   (SmartScreen: "More info" -> "Run anyway". One time.)
+   First run builds the environment from the bundled vendored-wheels --
+   no network needed. A few minutes.
+3. Your browser opens HOM3 at a local address, on your machine only.
+   Set your PIN -- your front door.
+4. AI models (optional): HOM3 never picks a provider for you. In
+   Settings -> MODELS, point HOM3 at any local model server (for
+   example Ollama, LM Studio, or llama.cpp) or add API keys for any
+   provider you choose -- or run without models entirely.
+5. License file (optional): place your license file at
+   data\license.json inside the HOM3 folder. HOM3 is fully functional
+   without it; the update channel requires it.
+
+FALLBACKS
+- "Windows protected your PC": that is SmartScreen. "More info" ->
+  "Run anyway". Same goodbye, different doorman.
+- PowerShell execution-policy complaint: open PowerShell, run
+    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+  then run the launcher again.
+- Python missing: the launcher names exactly what to install and
+  where to get it. Install it, run the launcher again.
+
+UPDATING (your data is never touched)
+  Verify the new zip's SHA first (START_HERE, section 1). Then:
+    .\scripts\update.ps1 <new zip>
+    .\scripts\run.ps1
+  Keep the previous zip -- rolling back is applying it the same way.
+
+UNINSTALL
+  Delete the HOM3 folder. That's it -- nothing else was touched.

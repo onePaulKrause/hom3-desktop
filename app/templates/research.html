@@ -1,0 +1,822 @@
+{% extends "_base.html" %}
+{% block title %}RESEARCH{% endblock %}
+{% block content %}
+<main class="grid">
+
+    <!-- Top row: Stock + Crypto side-by-side -->
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>STOCK QUOTE</h2>
+            <span class="tile-sub">yahoo finance · 60s cache</span>
+        </div>
+        <div class="research-controls">
+            <input type="text" id="stock-symbol" placeholder="symbol (e.g. AAPL, NVDA, TSLA)" maxlength="12">
+            <select id="stock-range">
+                <option value="1d">1D</option>
+                <option value="5d">5D</option>
+                <option value="1mo" selected>1M</option>
+                <option value="3mo">3M</option>
+                <option value="6mo">6M</option>
+                <option value="1y">1Y</option>
+                <option value="5y">5Y</option>
+            </select>
+            <button onclick="loadStock()">▸ LOOKUP</button>
+        </div>
+        <div id="stock-result" class="research-result"></div>
+        <div id="stock-chart" class="research-chart"></div>
+        <div id="stock-fundamentals" class="research-fundamentals"></div>
+    </section>
+
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>CRYPTO QUOTE</h2>
+            <span class="tile-sub">coingecko free · 60s cache</span>
+        </div>
+        <div class="research-controls">
+            <input type="text" id="crypto-coin" placeholder="coin id (e.g. bitcoin, ethereum, solana)" maxlength="40">
+            <select id="crypto-days">
+                <option value="1">1D</option>
+                <option value="7">7D</option>
+                <option value="30" selected>30D</option>
+                <option value="90">90D</option>
+                <option value="365">1Y</option>
+            </select>
+            <button onclick="loadCrypto()">▸ LOOKUP</button>
+            <button onclick="loadCryptoTop()" style="margin-left: 6px;">▸ TOP 25</button>
+        </div>
+        <div id="crypto-result" class="research-result"></div>
+        <div id="crypto-chart" class="research-chart"></div>
+        <div id="crypto-top-list" class="research-top-list"></div>
+    </section>
+
+    <!-- FRED economic indicators -->
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>ECONOMIC INDICATORS</h2>
+            <span class="tile-sub">FRED · St Louis Fed · 1h cache · requires fred_api_key in vault</span>
+        </div>
+        <div class="research-controls">
+            <select id="fred-series">
+                <option value="">loading…</option>
+            </select>
+            <select id="fred-obs">
+                <option value="30">30 obs</option>
+                <option value="60">60</option>
+                <option value="120">120</option>
+                <option value="365">365</option>
+            </select>
+            <button onclick="loadFred()">▸ FETCH</button>
+        </div>
+        <div id="fred-result" class="research-result"></div>
+        <div id="fred-chart" class="research-chart"></div>
+    </section>
+
+    <!-- News -->
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>FINANCIAL NEWS</h2>
+            <span class="tile-sub">RSS aggregation · 10min cache</span>
+        </div>
+        <div class="research-controls">
+            <select id="news-feed">
+                <option value="">loading…</option>
+            </select>
+            <button onclick="loadNews()">▸ FETCH</button>
+        </div>
+        <div id="news-list" class="research-news-list"></div>
+    </section>
+
+    <!-- v17: DEX foundation panels ------------------------------------- -->
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>DEX POOLS -- LIVE ON-CHAIN STATE</h2>
+            <span class="tile-sub">UniV3 pools across Arbitrum / Base / Mainnet / Optimism · public RPC · refresh on demand</span>
+        </div>
+        <div class="research-controls">
+            <select id="dex-chain-filter">
+                <option value="">all chains</option>
+                <option value="arbitrum">Arbitrum</option>
+                <option value="base">Base</option>
+                <option value="mainnet">Mainnet</option>
+                <option value="optimism">Optimism</option>
+            </select>
+            <button onclick="loadDexPools()">▸ REFRESH</button>
+        </div>
+        <div id="dex-pools-list">click ▸ REFRESH to read live pool state</div>
+    </section>
+
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>GAS ORACLE</h2>
+            <span class="tile-sub">live gas costs · USD-equivalent for typical swap + 2-hop arb</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadGasOracle()">▸ REFRESH GAS</button>
+        </div>
+        <div id="gas-oracle-list">click ▸ REFRESH GAS to load</div>
+    </section>
+
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>CROSS-CHAIN SPREAD</h2>
+            <span class="tile-sub">same pair across chains · max spread in bps</span>
+        </div>
+        <div class="research-controls">
+            <select id="spread-pair">
+                <option value="WETH/USDC" selected>WETH/USDC</option>
+                <option value="WBTC/WETH">WBTC/WETH</option>
+            </select>
+            <button onclick="loadSpread()">▸ ANALYZE</button>
+        </div>
+        <div id="spread-result">click ▸ ANALYZE to compute</div>
+    </section>
+
+    <!-- v18: Polymarket trending -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>POLYMARKET TRENDING</h2>
+            <span class="tile-sub">top markets by 1h move + volume vs liquidity · scored against Paulie's heuristics · 2min cache</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadPolymarketTrending()">▸ REFRESH</button>
+        </div>
+        <div id="polymarket-trending">click ▸ REFRESH to load</div>
+    </section>
+
+    <!-- v18: Whale tracker -->
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>POLYMARKET WHALES</h2>
+            <span class="tile-sub">top 30d-PnL traders + multi-whale convergence · 5min cache</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadWhales()">▸ REFRESH</button>
+        </div>
+        <div id="whales-list">click ▸ REFRESH to load</div>
+    </section>
+
+    <!-- v18: DEX volume tracker -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>DEX VOLUME TRACKER</h2>
+            <span class="tile-sub">top DEXes by 24h volume · DefiLlama · 10min cache</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadDexVolume()">▸ REFRESH</button>
+        </div>
+        <div id="dex-volume-list">click ▸ REFRESH to load</div>
+    </section>
+
+</main>
+
+<script>
+// ============================================================================
+// STOCK
+// ============================================================================
+async function loadStock() {
+    const symbol = document.getElementById('stock-symbol').value.trim().toUpperCase();
+    if (!symbol) return;
+    const range = document.getElementById('stock-range').value;
+    const resultEl = document.getElementById('stock-result');
+    const chartEl = document.getElementById('stock-chart');
+    const fundEl  = document.getElementById('stock-fundamentals');
+    resultEl.innerHTML = '<span class="dim">loading…</span>';
+    chartEl.innerHTML = '';
+    fundEl.innerHTML = '';
+
+    try {
+        const [qr, cr, fr] = await Promise.all([
+            fetch('/api/research/stock/quote?symbol=' + encodeURIComponent(symbol)).then(r => r.json()),
+            fetch('/api/research/stock/chart?symbol=' + encodeURIComponent(symbol) + '&range=' + range).then(r => r.json()),
+            fetch('/api/research/stock/fundamentals?symbol=' + encodeURIComponent(symbol)).then(r => r.json()),
+        ]);
+
+        if (!qr.ok) {
+            resultEl.innerHTML = '<div class="empty">' + esc(qr.error || 'lookup failed') + '</div>';
+            return;
+        }
+        const change = qr.change ?? 0;
+        const changeClass = change >= 0 ? 'pos' : 'neg';
+        resultEl.innerHTML = `
+            <div class="quote-card">
+                <div class="quote-head">
+                    <span class="quote-symbol">${esc(qr.symbol)}</span>
+                    <span class="quote-name">${esc(qr.name)}</span>
+                    <span class="quote-exch">${esc(qr.exchange)}</span>
+                </div>
+                <div class="quote-price ${changeClass}">
+                    $${(qr.regular_price ?? 0).toFixed(2)}
+                    <span class="quote-change">${change >= 0 ? '+' : ''}${change.toFixed(2)} (${qr.change_pct >= 0 ? '+' : ''}${(qr.change_pct ?? 0).toFixed(2)}%)</span>
+                </div>
+                <div class="quote-meta">
+                    Day: $${(qr.day_low ?? 0).toFixed(2)} - $${(qr.day_high ?? 0).toFixed(2)} ·
+                    52W: $${(qr.fifty_two_week_low ?? 0).toFixed(2)} - $${(qr.fifty_two_week_high ?? 0).toFixed(2)} ·
+                    Vol: ${formatNumber(qr.volume)}
+                </div>
+                <div style="margin-top:8px;">
+                    <button class="strategy-toggle-btn" onclick="quickWatchStock('${esc(qr.symbol)}', ${qr.regular_price ?? 0})">▸ WATCH (price up 5%)</button>
+                    <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="quickWatchStockMove('${esc(qr.symbol)}')">▸ WATCH (any 5% move)</button>
+                </div>
+            </div>`;
+
+        if (cr.ok && cr.close && cr.close.length) {
+            renderLineChart(chartEl, cr.timestamps, cr.close, 'Close', '#6BE680');
+        }
+
+        if (fr.ok) {
+            fundEl.innerHTML = `
+                <div class="fundamentals-grid">
+                    <div><span class="fund-lbl">Market Cap</span><span class="fund-val">${formatMoney(fr.market_cap)}</span></div>
+                    <div><span class="fund-lbl">P/E (TTM)</span><span class="fund-val">${fr.pe_ratio ? fr.pe_ratio.toFixed(2) : '--'}</span></div>
+                    <div><span class="fund-lbl">Forward P/E</span><span class="fund-val">${fr.forward_pe ? fr.forward_pe.toFixed(2) : '--'}</span></div>
+                    <div><span class="fund-lbl">EPS</span><span class="fund-val">${fr.eps ? '$' + fr.eps.toFixed(2) : '--'}</span></div>
+                    <div><span class="fund-lbl">Revenue</span><span class="fund-val">${formatMoney(fr.revenue)}</span></div>
+                    <div><span class="fund-lbl">Profit Margin</span><span class="fund-val">${fr.profit_margin ? (fr.profit_margin * 100).toFixed(2) + '%' : '--'}</span></div>
+                    <div><span class="fund-lbl">Beta</span><span class="fund-val">${fr.beta ? fr.beta.toFixed(2) : '--'}</span></div>
+                    <div><span class="fund-lbl">Div Yield</span><span class="fund-val">${fr.dividend_yield ? (fr.dividend_yield * 100).toFixed(2) + '%' : '--'}</span></div>
+                </div>`;
+        }
+    } catch (err) {
+        resultEl.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+// ============================================================================
+// CRYPTO
+// ============================================================================
+async function loadCrypto() {
+    const coin = document.getElementById('crypto-coin').value.trim().toLowerCase();
+    if (!coin) return;
+    const days = document.getElementById('crypto-days').value;
+    const resultEl = document.getElementById('crypto-result');
+    const chartEl  = document.getElementById('crypto-chart');
+    const topEl    = document.getElementById('crypto-top-list');
+    resultEl.innerHTML = '<span class="dim">loading…</span>';
+    chartEl.innerHTML = '';
+    topEl.innerHTML = '';
+
+    try {
+        const [qr, cr] = await Promise.all([
+            fetch('/api/research/crypto/quote?coin_id=' + encodeURIComponent(coin)).then(r => r.json()),
+            fetch('/api/research/crypto/chart?coin_id=' + encodeURIComponent(coin) + '&days=' + days).then(r => r.json()),
+        ]);
+        if (!qr.ok) { resultEl.innerHTML = '<div class="empty">' + esc(qr.error || 'lookup failed') + '</div>'; return; }
+        const ch = qr.change_24h_pct ?? 0;
+        const chClass = ch >= 0 ? 'pos' : 'neg';
+        resultEl.innerHTML = `
+            <div class="quote-card">
+                <div class="quote-head">
+                    <span class="quote-symbol">${esc(qr.coin_id)}</span>
+                </div>
+                <div class="quote-price ${chClass}">
+                    $${formatNumber(qr.price_usd)}
+                    <span class="quote-change">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}% (24h)</span>
+                </div>
+                <div class="quote-meta">
+                    Mkt Cap: ${formatMoney(qr.market_cap_usd)} · Vol 24h: ${formatMoney(qr.volume_24h_usd)}
+                </div>
+                <div style="margin-top:8px;">
+                    <button class="strategy-toggle-btn" onclick="quickWatchCrypto('${esc(qr.coin_id)}', ${qr.price_usd ?? 0})">▸ WATCH (price up 10%)</button>
+                    <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="quickWatchCryptoMove('${esc(qr.coin_id)}')">▸ WATCH (any 10% 24h)</button>
+                </div>
+            </div>`;
+        if (cr.ok && cr.prices_usd && cr.prices_usd.length) {
+            renderLineChart(chartEl, cr.timestamps, cr.prices_usd, qr.coin_id, '#FCEE52');
+        }
+    } catch (err) {
+        resultEl.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function loadCryptoTop() {
+    const topEl = document.getElementById('crypto-top-list');
+    document.getElementById('crypto-result').innerHTML = '';
+    document.getElementById('crypto-chart').innerHTML = '';
+    topEl.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const r = await fetch('/api/research/crypto/top?limit=25');
+        const data = await r.json();
+        if (!data.ok) { topEl.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>'; return; }
+        topEl.innerHTML = `
+            <table class="research-table">
+                <thead><tr><th>#</th><th>Symbol</th><th>Name</th><th>Price</th><th>24h %</th><th>Mkt Cap</th></tr></thead>
+                <tbody>
+                ${data.coins.map(c => `
+                    <tr onclick="document.getElementById('crypto-coin').value='${esc(c.id)}'; loadCrypto();" style="cursor:pointer;">
+                        <td>${c.rank}</td>
+                        <td><strong>${esc(c.symbol)}</strong></td>
+                        <td>${esc(c.name)}</td>
+                        <td>$${formatNumber(c.price_usd)}</td>
+                        <td class="${c.change_24h_pct >= 0 ? 'pos' : 'neg'}">${(c.change_24h_pct ?? 0).toFixed(2)}%</td>
+                        <td>${formatMoney(c.market_cap)}</td>
+                    </tr>`).join('')}
+                </tbody>
+            </table>`;
+    } catch (err) {
+        topEl.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+// ============================================================================
+// FRED
+// ============================================================================
+async function loadFredCatalog() {
+    try {
+        const r = await fetch('/api/research/fred/catalog');
+        const data = await r.json();
+        const sel = document.getElementById('fred-series');
+        sel.innerHTML = data.series.map(s => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.units)})</option>`).join('');
+    } catch (err) {}
+}
+
+async function loadFred() {
+    const series_id = document.getElementById('fred-series').value;
+    const obs = document.getElementById('fred-obs').value;
+    if (!series_id) return;
+    const resultEl = document.getElementById('fred-result');
+    const chartEl = document.getElementById('fred-chart');
+    resultEl.innerHTML = '<span class="dim">loading…</span>';
+    chartEl.innerHTML = '';
+
+    try {
+        const r = await fetch('/api/research/fred/series?series_id=' + encodeURIComponent(series_id) + '&observations=' + obs);
+        const data = await r.json();
+        if (!data.ok) {
+            resultEl.innerHTML = '<div class="empty">' + esc(data.error || 'failed') +
+                                 ' · register at fred.stlouisfed.org and store key as fred_api_key in Settings → Vault</div>';
+            return;
+        }
+        const obs_data = data.observations.filter(o => o.value !== null);
+        if (!obs_data.length) {
+            resultEl.innerHTML = '<div class="empty">no observations</div>'; return;
+        }
+        const latest = obs_data[obs_data.length - 1];
+        const oldest = obs_data[0];
+        const change = latest.value - oldest.value;
+        const changePct = oldest.value !== 0 ? (change / oldest.value) * 100 : 0;
+        resultEl.innerHTML = `
+            <div class="quote-card">
+                <div class="quote-head">
+                    <span class="quote-symbol">${esc(data.series_id)}</span>
+                    <span class="quote-name">${esc(data.name)}</span>
+                </div>
+                <div class="quote-price ${change >= 0 ? 'pos' : 'neg'}">
+                    ${latest.value.toFixed(3)} <span class="quote-change">${esc(data.units)}</span>
+                </div>
+                <div class="quote-meta">
+                    ${esc(latest.date)} · over ${obs_data.length} obs:
+                    ${change >= 0 ? '+' : ''}${change.toFixed(3)} (${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%)
+                </div>
+            </div>`;
+        const timestamps = obs_data.map(o => Math.floor(new Date(o.date).getTime() / 1000));
+        const values = obs_data.map(o => o.value);
+        renderLineChart(chartEl, timestamps, values, data.name, '#5BA3F5');
+    } catch (err) {
+        resultEl.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+// ============================================================================
+// NEWS
+// ============================================================================
+async function loadNewsFeeds() {
+    try {
+        const r = await fetch('/api/research/news/feeds');
+        const data = await r.json();
+        const sel = document.getElementById('news-feed');
+        sel.innerHTML = data.feeds.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+    } catch (err) {}
+}
+
+async function loadNews() {
+    const feed_id = document.getElementById('news-feed').value;
+    const listEl = document.getElementById('news-list');
+    listEl.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const r = await fetch('/api/research/news/items?feed_id=' + encodeURIComponent(feed_id) + '&limit=20');
+        const data = await r.json();
+        if (!data.ok) { listEl.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>'; return; }
+        if (!data.items.length) { listEl.innerHTML = '<div class="empty">no items</div>'; return; }
+        listEl.innerHTML = data.items.map(it => `
+            <div class="news-item">
+                <a href="${esc(it.link)}" target="_blank" class="news-title">${esc(it.title)}</a>
+                <div class="news-date">${esc(it.date || '')}</div>
+                <div class="news-desc">${esc(it.desc || '')}</div>
+            </div>
+        `).join('');
+    } catch (err) {
+        listEl.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+
+// ============================================================================
+// CHART HELPER (lightweight inline SVG, no library)
+// ============================================================================
+function renderLineChart(container, timestamps, values, label, color) {
+    if (!timestamps || !values || !values.length) return;
+    // Filter out null/undefined
+    const pairs = timestamps.map((t, i) => [t, values[i]]).filter(p => p[1] !== null && p[1] !== undefined && !isNaN(p[1]));
+    if (!pairs.length) return;
+
+    const W = container.clientWidth || 600;
+    const H = 200;
+    const PAD = 32;
+    const xs = pairs.map(p => p[0]);
+    const ys = pairs.map(p => p[1]);
+    const xmin = Math.min(...xs), xmax = Math.max(...xs);
+    const ymin = Math.min(...ys), ymax = Math.max(...ys);
+    const xrng = xmax - xmin || 1;
+    const yrng = ymax - ymin || 1;
+
+    const points = pairs.map(p => {
+        const x = PAD + ((p[0] - xmin) / xrng) * (W - 2 * PAD);
+        const y = H - PAD - ((p[1] - ymin) / yrng) * (H - 2 * PAD);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+
+    const startDate = new Date(xmin * 1000).toISOString().substring(0, 10);
+    const endDate   = new Date(xmax * 1000).toISOString().substring(0, 10);
+
+    container.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:${H}px;">
+            <line x1="${PAD}" y1="${H - PAD}" x2="${W - PAD}" y2="${H - PAD}" stroke="#2A3744" stroke-width="0.5"/>
+            <line x1="${PAD}" y1="${PAD}" x2="${PAD}" y2="${H - PAD}" stroke="#2A3744" stroke-width="0.5"/>
+            <polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.5"/>
+            <text x="${PAD}" y="${PAD - 8}" fill="#9AA8B5" font-size="10" font-family="monospace">${esc(label)} · max ${ymax.toFixed(2)}</text>
+            <text x="${W - PAD}" y="${H - 8}" fill="#9AA8B5" font-size="9" font-family="monospace" text-anchor="end">${endDate}</text>
+            <text x="${PAD}" y="${H - 8}" fill="#9AA8B5" font-size="9" font-family="monospace">${startDate} · min ${ymin.toFixed(2)}</text>
+        </svg>`;
+}
+
+// ============================================================================
+// FORMATTERS -- moved to /static/app.js as v19
+// ============================================================================
+
+// ============================================================================
+// v17: DEX panels (pools, gas, spread)
+// ============================================================================
+
+async function loadDexPools() {
+    const chain = document.getElementById('dex-chain-filter').value;
+    const el = document.getElementById('dex-pools-list');
+    el.innerHTML = '<span class="dim">reading on-chain state…</span>';
+    try {
+        const url = '/api/dex/pools' + (chain ? '?chain=' + chain : '');
+        const r = await fetch(url);
+        const data = await r.json();
+        if (!data.pools || !data.pools.length) {
+            el.innerHTML = '<div class="empty">no pools returned</div>';
+            return;
+        }
+        el.innerHTML = `
+            <table class="research-table">
+              <thead><tr>
+                <th>Chain</th><th>Pool</th><th>Pair</th><th>Fee</th>
+                <th>Price</th><th>Liquidity</th><th>Tick</th><th>Status</th>
+              </tr></thead>
+              <tbody>
+              ${data.pools.map(p => {
+                const liqShort = p.liquidity && p.liquidity !== '0'
+                    ? formatLiquidityShort(p.liquidity)
+                    : '--';
+                const priceStr = p.price_human > 0
+                    ? formatPriceForDisplay(p.price_human, p.token0_symbol, p.token1_symbol)
+                    : '--';
+                const status = p.error
+                    ? '<span style="color:#FF5C7A">' + esc(p.error.substring(0,50)) + '</span>'
+                    : '<span style="color:#6BE680">OK</span>';
+                return `
+                  <tr>
+                    <td><strong>${esc(p.chain)}</strong></td>
+                    <td>${esc(p.name || '')}</td>
+                    <td>${esc(p.token0_symbol)}/${esc(p.token1_symbol)}</td>
+                    <td>${(p.fee_tier / 10000).toFixed(2)}%</td>
+                    <td>${priceStr}</td>
+                    <td>${liqShort}</td>
+                    <td>${p.tick !== undefined ? p.tick : '--'}</td>
+                    <td>${status}</td>
+                  </tr>
+                `;
+              }).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+function formatLiquidityShort(liqStr) {
+    // liquidity is huge bigint -- show as scientific
+    try {
+        const n = Number(liqStr);
+        if (n >= 1e18) return (n / 1e18).toFixed(2) + 'e18';
+        if (n >= 1e15) return (n / 1e15).toFixed(2) + 'e15';
+        if (n >= 1e12) return (n / 1e12).toFixed(2) + 'e12';
+        if (n >= 1e9)  return (n / 1e9).toFixed(2) + 'e9';
+        return n.toExponential(2);
+    } catch (e) {
+        return liqStr;
+    }
+}
+
+function formatPriceForDisplay(p, sym0, sym1) {
+    if (p <= 0) return '--';
+    // Heuristic: show with appropriate decimals
+    if (p > 1000) return p.toFixed(2);
+    if (p > 1)    return p.toFixed(4);
+    if (p > 0.001) return p.toFixed(6);
+    return p.toExponential(3);
+}
+
+async function loadGasOracle() {
+    const el = document.getElementById('gas-oracle-list');
+    el.innerHTML = '<span class="dim">fetching gas across chains…</span>';
+    try {
+        const r = await fetch('/api/dex/gas');
+        const data = await r.json();
+        const eth_usd = data.eth_price_usd || 0;
+        const rows = Object.entries(data.gas).map(([chain, g]) => {
+            if (g.error) {
+                return `<tr><td><strong>${esc(chain)}</strong></td>
+                        <td colspan="3" style="color:#FF5C7A">${esc(g.error)}</td></tr>`;
+            }
+            return `<tr>
+                <td><strong>${esc(chain)}</strong></td>
+                <td>${g.gwei.toFixed(3)} gwei</td>
+                <td>$${g.swap_cost_usd.toFixed(4)}</td>
+                <td>$${g.arb_cost_usd.toFixed(4)}</td>
+            </tr>`;
+        }).join('');
+        el.innerHTML = `
+            <div style="font-size: 11px; color: var(--ink-dim); margin-bottom: 8px;">
+              ETH price: <strong style="color:var(--ink)">$${eth_usd.toFixed(2)}</strong>
+              · swap = ${data.typical_swap_gas} gas · arb = ${data.typical_arb_gas} gas
+            </div>
+            <table class="research-table">
+              <thead><tr>
+                <th>Chain</th><th>Gas Price</th><th>Swap Cost</th><th>2-Hop Arb</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function loadSpread() {
+    const pair = document.getElementById('spread-pair').value;
+    const el = document.getElementById('spread-result');
+    el.innerHTML = '<span class="dim">analyzing…</span>';
+    try {
+        const r = await fetch('/api/dex/spread?pair=' + encodeURIComponent(pair));
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        const spreadColor = data.spread_bps > 50 ? '#6BE680'
+                            : data.spread_bps > 10 ? '#FCEE52' : '#9AA8B5';
+        el.innerHTML = `
+            <div class="quote-card">
+              <div class="quote-head">
+                <span class="quote-symbol">${esc(data.pair)}</span>
+              </div>
+              <div class="quote-price" style="color:${spreadColor}">
+                ${data.spread_bps.toFixed(2)} bps
+                <span class="quote-change" style="font-size:11px; color:var(--ink-dim)">
+                  spread (max - min) / mid
+                </span>
+              </div>
+              <div class="quote-meta">
+                max: ${data.max_price.toFixed(4)} · min: ${data.min_price.toFixed(4)}
+                · across ${data.pools.length} pools
+              </div>
+            </div>
+            <table class="research-table" style="margin-top:10px;">
+              <thead><tr><th>Chain</th><th>Pool</th><th>Price (${esc(data.pair)})</th></tr></thead>
+              <tbody>
+                ${data.pools.map(p => `
+                  <tr>
+                    <td><strong>${esc(p.chain)}</strong></td>
+                    <td>${esc(p.name || '')}</td>
+                    <td>${(p.normalized_price || 0).toFixed(4)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+// ============================================================================
+// v18: POLYMARKET TRENDING
+// ============================================================================
+
+async function loadPolymarketTrending() {
+    const el = document.getElementById('polymarket-trending');
+    el.innerHTML = '<span class="dim">scoring markets…</span>';
+    try {
+        const r = await fetch('/api/research/polymarket_trending?top_n=15');
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        const cacheNote = data.cached ? ' <span class="dim">(cached)</span>' : '';
+        el.innerHTML = `
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
+              ${data.trending.length} markets shown · ${data.total_markets_evaluated || ''} evaluated${cacheNote}
+            </div>
+            <table class="research-table">
+              <thead><tr>
+                <th>Trend</th><th>Question</th><th>YES</th><th>NO</th>
+                <th>1h Δ</th><th>Vol/Liq</th><th>Vol 24h</th><th>Paulie</th>
+              </tr></thead>
+              <tbody>
+              ${data.trending.map(m => {
+                const moveClass = m.move_pct_1h > 0 ? 'pos' : m.move_pct_1h < 0 ? 'neg' : '';
+                const paulieColor = m.paulie_score >= 50 ? '#6BE680'
+                                  : m.paulie_score >= 20 ? '#FCEE52' : '#9AA8B5';
+                return `
+                  <tr>
+                    <td><strong>${m.trending_score.toFixed(0)}</strong></td>
+                    <td><a href="${esc(m.url)}" target="_blank" style="color:var(--ink); text-decoration:none;">${esc(m.question.substring(0,80))}</a></td>
+                    <td>${(m.yes_price * 100).toFixed(1)}¢</td>
+                    <td>${(m.no_price * 100).toFixed(1)}¢</td>
+                    <td class="${moveClass}">${m.move_pct_1h >= 0 ? '+' : ''}${m.move_pct_1h.toFixed(1)}%</td>
+                    <td>${m.vol_liq_ratio.toFixed(1)}x</td>
+                    <td>${formatMoney(m.volume_24h)}</td>
+                    <td><span style="color:${paulieColor}; font-weight:600;">${m.paulie_score.toFixed(0)}</span></td>
+                  </tr>
+                `;
+              }).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+// ============================================================================
+// v18: WHALE TRACKER
+// ============================================================================
+
+async function loadWhales() {
+    const el = document.getElementById('whales-list');
+    el.innerHTML = '<span class="dim">loading top traders…</span>';
+    try {
+        const r = await fetch('/api/research/whales?top_n=15');
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        const cacheNote = data.cached ? ' <span class="dim">(cached)</span>' : '';
+        const collabHtml = data.collab_signals && data.collab_signals.length
+            ? `<div style="margin-bottom:14px;">
+                 <div style="font-size:11px; color:var(--accent); font-weight:600; margin-bottom:6px;">⚡ MULTI-WHALE CONVERGENCE</div>
+                 ${data.collab_signals.map(c => `
+                   <div style="padding:6px 8px; background:rgba(252,238,82,0.06); border-left:2px solid var(--accent); margin-bottom:4px; font-size:11px;">
+                     <strong>${c.trader_count} traders</strong> on ${esc(c.side)}: ${esc(c.question.substring(0,80))}
+                   </div>
+                 `).join('')}
+               </div>`
+            : '';
+        el.innerHTML = `
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
+              top ${data.top_traders.length} of ${data.trader_count} tracked${cacheNote}
+            </div>
+            ${collabHtml}
+            <table class="research-table">
+              <thead><tr><th>#</th><th>Trader</th><th>30d PnL</th><th>30d Vol</th></tr></thead>
+              <tbody>
+              ${data.top_traders.map((t, i) => {
+                const pnlClass = t.pnl_30d > 0 ? 'pos' : t.pnl_30d < 0 ? 'neg' : '';
+                return `
+                  <tr>
+                    <td>${i + 1}</td>
+                    <td><a href="${esc(t.explorer_url)}" target="_blank" style="color:var(--ink); font-family:monospace; font-size:10px;">${esc(t.name)}</a></td>
+                    <td class="${pnlClass}"><strong>${formatMoney(t.pnl_30d)}</strong></td>
+                    <td>${formatMoney(t.volume_30d)}</td>
+                  </tr>
+                `;
+              }).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+// ============================================================================
+// v18: DEX VOLUME TRACKER
+// ============================================================================
+
+async function loadDexVolume() {
+    const el = document.getElementById('dex-volume-list');
+    el.innerHTML = '<span class="dim">loading from DefiLlama…</span>';
+    try {
+        const r = await fetch('/api/research/dex_volume?top_n=25');
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        const cacheNote = data.cached ? ' <span class="dim">(cached)</span>' : '';
+        const total = data.summary && data.summary.total_24h_volume_usd || 0;
+        el.innerHTML = `
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
+              total DEX 24h vol: <strong style="color:var(--ink)">${formatMoney(total)}</strong> · top ${data.top_dexes.length} shown${cacheNote}
+            </div>
+            <table class="research-table">
+              <thead><tr>
+                <th>#</th><th>DEX</th><th>Chains</th><th>Vol 24h</th><th>24h Δ</th><th>7d Δ</th><th>30d Δ</th>
+              </tr></thead>
+              <tbody>
+              ${data.top_dexes.map((d, i) => {
+                const c24 = (d.vol_change_24h_pct || 0);
+                const c7  = (d.vol_change_7d_pct  || 0);
+                const c30 = (d.vol_change_30d_pct || 0);
+                const cl = (v) => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+                return `
+                  <tr>
+                    <td>${i + 1}</td>
+                    <td><strong>${esc(d.name)}</strong></td>
+                    <td><span style="font-size:10px; color:var(--ink-faint);">${(d.chains || []).slice(0,3).map(esc).join(', ')}</span></td>
+                    <td>${formatMoney(d.vol_24h)}</td>
+                    <td class="${cl(c24)}">${c24 >= 0 ? '+' : ''}${c24.toFixed(1)}%</td>
+                    <td class="${cl(c7)}">${c7 >= 0 ? '+' : ''}${c7.toFixed(1)}%</td>
+                    <td class="${cl(c30)}">${c30 >= 0 ? '+' : ''}${c30.toFixed(1)}%</td>
+                  </tr>
+                `;
+              }).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadFredCatalog();
+    loadNewsFeeds();
+
+    // Enter key on inputs triggers their respective loaders
+    document.getElementById('stock-symbol').addEventListener('keydown', e => { if (e.key === 'Enter') loadStock(); });
+    document.getElementById('crypto-coin').addEventListener('keydown', e => { if (e.key === 'Enter') loadCrypto(); });
+});
+
+// v20b: quick-watch helpers
+async function _quickWatchPost(kind, label, target, op, value, params) {
+    const fd = new FormData();
+    fd.append('kind', kind);
+    fd.append('label', label);
+    fd.append('target', target);
+    fd.append('threshold_op', op);
+    fd.append('threshold_value', String(value));
+    fd.append('params_json', JSON.stringify(params || {}));
+    try {
+        const r = await fetch('/api/watchlist/quick_add', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) {
+            alert(`Added to watchlist: ${label}`);
+        } else {
+            alert('add failed: ' + (data.error || 'unknown'));
+        }
+    } catch (e) { alert('error: ' + e); }
+}
+function quickWatchStock(symbol, currentPrice) {
+    const target = (currentPrice * 1.05).toFixed(2);
+    _quickWatchPost('stock', `${symbol} > ${target}`, symbol, 'cross_above', target);
+}
+function quickWatchStockMove(symbol) {
+    _quickWatchPost('stock', `${symbol} ±5%`, symbol, 'abs_change_gt', 5);
+}
+function quickWatchCrypto(coinId, currentPrice) {
+    const target = (currentPrice * 1.10).toFixed(currentPrice < 1 ? 6 : 2);
+    _quickWatchPost('crypto', `${coinId} > ${target}`, coinId, 'cross_above', target);
+}
+function quickWatchCryptoMove(coinId) {
+    _quickWatchPost('crypto', `${coinId} ±10% 24h`, coinId, 'abs_change_gt', 10);
+}
+function quickWatchPolymarket(slug, question, currentPrice) {
+    const label = question.length > 30 ? question.substring(0, 30) + '…' : question;
+    const target = Math.max(0.01, currentPrice + 0.10).toFixed(2);
+    _quickWatchPost('polymarket', `${label} >${target}`, slug, 'cross_above', target);
+}
+function quickWatchSector(sectorName, currentVelocity) {
+    const target = Math.max(1.5, currentVelocity * 1.2).toFixed(2);
+    _quickWatchPost('vc_sector', `${sectorName} velocity >${target}x`, sectorName, 'cross_above', target);
+}
+</script>
+{% endblock %}

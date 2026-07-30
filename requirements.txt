@@ -1,0 +1,40 @@
+fastapi>=0.110
+uvicorn[standard]>=0.27
+httpx>=0.27
+jinja2>=3.1
+python-multipart>=0.0.9
+psutil>=5.9
+cryptography>=42.0
+
+# home-v0.1 sovereignty stack
+# (Overwatch patch 2026-05-21: removed keyring + pywin32 — no OS vendor
+# dependency on key material. AES-GCM + Argon2id via cryptography +
+# argon2-cffi handles encryption-at-rest cross-platform.)
+bip-utils>=2.9.0
+argon2-cffi>=23.1.0
+shamir-mnemonic>=0.3.0
+opentimestamps-client>=0.7.1
+
+# home2a (Build 1): celestial clock — offline sky compute. Skyfield is
+# pure-Python MIT; the DE440s ephemeris (~32MB, JPL) is fetched ONCE by
+# scripts/fetch_ephemeris.ps1 into app/ephemeris/ and sha256-checksummed
+# at load. Offline thereafter — no network for the sky.
+skyfield>=1.49
+
+# home2v (N3 Bitcoin send): vetted BIP174/PSBT library per Overwatch's
+# ruling -- a battle-tested PSBT builder is safer than hand-rolled tx
+# construction for fund-moving code. embit is pure-Python, MIT, used by
+# Specter; four-question audit: mature (Specter-backed), maintained,
+# offline/local (no network), scoped (PSBT/bitcoin primitives only).
+# Pinned. HOME constructs unsigned PSBTs only -- never holds a key.
+embit>=0.7.0
+eval_type_backport>=0.2
+
+# hom3meshlive1 (v6e/v6f): LoRa mesh over Meshtastic-firmware radios.
+# LEAN stack per the Overwatch dependency ruling -- pyserial + the VENDORED
+# protobufs under app/mesh_vendor/ only. The `meshtastic` package, bleak,
+# pypubsub and any MQTT client stay OUT. Versions are the bench-verified
+# pair: protoc 35.1 generated the vendored _pb2 files, and protobuf 7.35.x
+# is the matching runtime (a 5.x runtime CANNOT load 35.x-generated code).
+pyserial>=3.5
+protobuf>=7.35.1

@@ -1,0 +1,6 @@
+{# HOM3 v4k -- Master-at-Arms security suite mount (top of the security page; nothing below removed).
+   Guards on r.ok so a not-yet-live route never leaks its body as text. #}
+<div id="hom3-maa-mount"></div>
+<script>
+(function(){fetch("/maa/fragment").then(function(r){return r.ok?r.text():"";}).then(function(h){if(!h)return;var m=document.getElementById("hom3-maa-mount");m.innerHTML=h;Array.prototype.forEach.call(m.querySelectorAll("script"),function(s){var n=document.createElement("script");if(s.src)n.src=s.src;else n.text=s.text;document.body.appendChild(n);});}).catch(function(){});})();
+</script>

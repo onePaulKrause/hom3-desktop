@@ -1,0 +1,485 @@
+{% extends "_base.html" %}
+{% block title %}MESSAGES{% endblock %}
+{% block content %}
+<main class="grid">
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>MORNING BRIEF</h2>
+            <span class="tile-sub">unified signal across the system · cards sorted by priority</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadBrief()">▸ REFRESH</button>
+            <button onclick="markAllRead()" style="border-color: var(--ok); color: var(--ok); margin-left: 8px;">▸ MARK ALL ALERTS READ</button>
+            <span id="brief-ts" style="margin-left:auto; font-size:10px; color:var(--ink-faint);"></span>
+        </div>
+        <div id="brief-cards">loading…</div>
+    </section>
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>WATCHLIST</h2>
+            <span class="tile-sub">threshold-based monitoring · evaluated every 5 min · alerts surface above</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadWatchlist()">▸ REFRESH</button>
+            <button onclick="toggleAddForm()" style="border-color: var(--ok); color: var(--ok); margin-left: 8px;">▸ ADD ITEM</button>
+            <button onclick="evaluateNow()" style="margin-left: 8px;">▸ EVALUATE NOW</button>
+        </div>
+        <div id="watchlist-add-form" class="hidden" style="margin-bottom:14px; padding:12px; background:var(--bg-raised); border-left:3px solid var(--accent);">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
+                <select id="wl-kind" onchange="updateAddFormHints()">
+                    <option value="stock">Stock</option>
+                    <option value="crypto">Crypto</option>
+                    <option value="polymarket">Polymarket</option>
+                    <option value="vc_sector">VC Sector</option>
+                    <option value="dex_pool">DEX Pool</option>
+                    <option value="fred">FRED Series</option>
+                </select>
+                <input type="text" id="wl-label" placeholder="label (e.g. BTC alert)" maxlength="40">
+                <input type="text" id="wl-target" placeholder="target (symbol/id/slug)" maxlength="100">
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="wl-op">
+                    <option value="gt">greater than</option>
+                    <option value="lt">less than</option>
+                    <option value="abs_change_gt">|change %| greater than</option>
+                    <option value="cross_above">crosses above</option>
+                    <option value="cross_below">crosses below</option>
+                </select>
+                <input type="number" step="any" id="wl-value" placeholder="threshold value" style="width:140px;">
+                <input type="text" id="wl-params" placeholder='{} extra params (dex_pool needs {"chain":"arbitrum","decimals0":18,"decimals1":6})' style="flex:1; min-width:200px;">
+                <button onclick="addWatchlistItem()" style="border-color: var(--ok); color: var(--ok);">▸ ADD</button>
+            </div>
+            <div id="wl-form-hint" style="margin-top:6px; font-size:10px; color:var(--ink-faint);"></div>
+        </div>
+        <div id="watchlist-list">loading…</div>
+    </section>
+
+    <!-- v20b: EOD report history -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>PAST EOD REPORTS</h2>
+            <span class="tile-sub">historical scorecards · click date to load that day's report</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadEodHistory()">▸ REFRESH</button>
+            <button onclick="generateEodNow()" style="margin-left:8px; border-color:var(--ok); color:var(--ok);">▸ GENERATE NOW</button>
+        </div>
+        <div id="eod-history-list">click ▸ REFRESH to load</div>
+        <div id="eod-history-detail" style="margin-top:14px;"></div>
+    </section>
+
+</main>
+
+<script>
+async function loadBrief() {
+    const el = document.getElementById('brief-cards');
+    el.innerHTML = '<span class="dim">assembling…</span>';
+    try {
+        const r = await fetch('/api/messages/brief');
+        const data = await r.json();
+        if (!data.ok) { el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>'; return; }
+        document.getElementById('brief-ts').textContent = 'last refresh: ' + (data.ts || '').replace('T', ' ').substring(0, 19);
+        el.innerHTML = data.cards.map(card => {
+            if (card.error) return `<div class="brief-card"><div class="brief-card-head"><h3>${esc(card.title)}</h3></div><div class="empty">error: ${esc(card.error)}</div></div>`;
+            const isEmpty = card.count === 0;
+            const link = card.link ? `<a href="${esc(card.link)}" class="brief-card-link">→</a>` : '';
+            const body = isEmpty
+                ? `<div class="brief-empty">${esc(card.empty_msg || 'nothing right now')}</div>`
+                : renderCardBody(card);
+            return `
+                <div class="brief-card priority-${card.priority || 9}">
+                  <div class="brief-card-head">
+                    <h3>${esc(card.title)}</h3>
+                    ${card.count > 0 ? `<span class="brief-count">${card.count}</span>` : ''}
+                    ${link}
+                  </div>
+                  ${body}
+                </div>
+            `;
+        }).join('');
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+function renderCardBody(card) {
+    if (!card.items || !card.items.length) {
+        return `<div class="brief-empty">${esc(card.empty_msg || '')}</div>`;
+    }
+    switch (card.id) {
+        case 'eod_report':
+            const r = card.items[0];
+            const fmtPnl = (v) => v >= 0 ? '<span style="color:#6BE680">+$' + v.toFixed(2) + '</span>'
+                                          : '<span style="color:#FF5C7A">-$' + Math.abs(v).toFixed(2) + '</span>';
+            const stratRows = (r.per_strategy || []).map(s => `
+                <tr>
+                  <td><strong>${esc(s.strategy_name)}</strong></td>
+                  <td>${s.daily_picks}</td>
+                  <td>${s.daily_pnl >= 0 ? '+' : ''}$${s.daily_pnl.toFixed(2)}</td>
+                  <td>${s.monthly_picks}</td>
+                  <td>${s.monthly_pnl >= 0 ? '+' : ''}$${s.monthly_pnl.toFixed(2)}</td>
+                  <td>${s.resolved_total}</td>
+                  <td>${(s.hit_rate * 100).toFixed(1)}%</td>
+                  <td>${s.alltime_roi_pct.toFixed(1)}%</td>
+                </tr>
+            `).join('');
+            const arbie = r.arbie_opps || {};
+            return `
+                <div class="brief-extra">
+                  <strong>Date:</strong> ${esc(r.report_date)}
+                </div>
+                <table class="research-table" style="margin-bottom:10px;">
+                  <thead><tr><th>Account</th><th>Value</th><th>Today</th><th>Month</th><th>All-Time</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>Trader</strong></td><td>$${(r.paul_value||0).toFixed(2)}</td>
+                        <td>${fmtPnl(r.paul_daily_pnl||0)}</td>
+                        <td>${fmtPnl(r.paul_monthly_pnl||0)}</td>
+                        <td>${fmtPnl(r.paul_alltime_pnl||0)}</td></tr>
+                    <tr><td><strong>Paulie</strong></td><td>$${(r.paulie_value||0).toFixed(2)}</td>
+                        <td>${fmtPnl(r.paulie_daily_pnl||0)}</td>
+                        <td>${fmtPnl(r.paulie_monthly_pnl||0)}</td>
+                        <td>${fmtPnl(r.paulie_alltime_pnl||0)}</td></tr>
+                  </tbody>
+                </table>
+                ${stratRows ? `
+                <div style="font-size:10px; color:var(--ink-faint); margin:8px 0 4px;">PER-STRATEGY (Paulie)</div>
+                <table class="research-table" style="margin-bottom:10px;">
+                  <thead><tr><th>Strategy</th><th>Day Picks</th><th>Day P&amp;L</th><th>Month Picks</th><th>Month P&amp;L</th><th>Resolved</th><th>Hit Rate</th><th>ROI</th></tr></thead>
+                  <tbody>${stratRows}</tbody>
+                </table>` : '<div class="brief-empty">no strategy picks resolved yet</div>'}
+                <div style="font-size:10px; color:var(--ink-faint); margin:8px 0 4px;">ARBIE -- DEX OPPORTUNITIES</div>
+                <table class="research-table" style="margin-bottom:10px;">
+                  <thead><tr><th>Window</th><th>Spotted</th><th>Profitable</th><th>Projected $</th></tr></thead>
+                  <tbody>
+                    <tr><td>Today</td><td>${(arbie.daily||{}).spotted||0}</td><td>${(arbie.daily||{}).profitable||0}</td><td>$${((arbie.daily||{}).profit_usd||0).toFixed(2)}</td></tr>
+                    <tr><td>Month</td><td>${(arbie.monthly||{}).spotted||0}</td><td>${(arbie.monthly||{}).profitable||0}</td><td>$${((arbie.monthly||{}).profit_usd||0).toFixed(2)}</td></tr>
+                    <tr><td>All-Time</td><td>${(arbie.alltime||{}).spotted||0}</td><td>${(arbie.alltime||{}).profitable||0}</td><td>$${((arbie.alltime||{}).profit_usd||0).toFixed(2)}</td></tr>
+                  </tbody>
+                </table>
+                ${r.digest_text ? `
+                <div style="font-size:10px; color:var(--accent); margin:10px 0 4px; letter-spacing:1.5px; font-weight:700;">DAILY DIGEST</div>
+                <div style="font-size:11px; color:var(--ink); padding:8px; background:var(--bg); border-left:2px solid var(--accent); white-space:pre-wrap; line-height:1.5;">${esc(r.digest_text)}</div>
+                ` : '<div class="brief-empty">digest not generated</div>'}
+            `;
+        case 'watchlist_alerts':
+            return `<ul class="brief-list">${card.items.map(i => `
+                <li><strong>${esc(i.label)}</strong> · ${esc(i.msg)}
+                <span class="brief-meta">${esc((i.ts || '').replace('T', ' ').substring(0, 19))}</span></li>
+            `).join('')}</ul>`;
+        case 'vc_sectors':
+            const cool = (card.extra && card.extra.cooling) || [];
+            return `
+                <ul class="brief-list">${card.items.map(s => `
+                    <li>🔥 <strong>${esc(s.sector)}</strong> · ${s.velocity}x velocity
+                    <span class="brief-meta">${s.rounds_7d} rounds 7d / ${s.rounds_30d} 30d · ${s.new_companies_7d} new companies</span></li>
+                `).join('')}</ul>
+                ${cool.length ? `<div class="brief-extra">cooling: ${cool.map(esc).join(', ')}</div>` : ''}
+            `;
+        case 'whale_convergence':
+            return `<ul class="brief-list">${card.items.map(s => `
+                <li>⚡ <strong>${s.trader_count} traders</strong> on ${esc(s.side)}: ${esc(s.question.substring(0, 90))}</li>
+            `).join('')}</ul>`;
+        case 'polymarket_paulie':
+            return `<ul class="brief-list">${card.items.map(m => `
+                <li><a href="${esc(m.url)}" target="_blank" style="color:var(--ink); text-decoration:none;">${esc(m.question.substring(0, 90))}</a>
+                <span class="brief-meta">YES ${(m.yes_price*100).toFixed(0)}¢ · 1h ${m.move_pct_1h >= 0 ? '+' : ''}${m.move_pct_1h.toFixed(1)}% · vol ${m.vol_liq_ratio.toFixed(1)}x liq · paulie ${m.paulie_score}</span></li>
+            `).join('')}</ul>`;
+        case 'dex_movers':
+            return `<ul class="brief-list">${card.items.map(d => `
+                <li><strong>${esc(d.name)}</strong>
+                <span class="brief-meta">${formatMoney(d.vol_24h)} vol · 24h ${d.vol_change_24h_pct >= 0 ? '+' : ''}${d.vol_change_24h_pct.toFixed(1)}% · ${(d.chains || []).map(esc).join(', ')}</span></li>
+            `).join('')}</ul>`;
+        case 'arb_opportunities':
+            const ex = card.extra || {};
+            const cyc = ex.cycle_minutes || 15;
+            return `
+                <div class="brief-extra"><strong>$${(ex.total_net_profit_usd || 0).toFixed(2)}</strong> projected profit (7d) · avg spread ${(ex.avg_spread_bps || 0).toFixed(1)}bps · ${ex.total_spotted || 0} total spotted · cycle ${cyc}min</div>
+                <ul class="brief-list">${card.items.map(o => {
+                    // v22b: time-valued display. Annualized % is the right way
+                    // to read a bp number; spread alone is meaningless.
+                    const ann = o.annualized_pct;
+                    const daily = o.daily_estimate_usd;
+                    const pq = o.persistence_quality || 'unknown';
+                    const pqColor = {persistent: '#6BE680', transient: '#FCEE52',
+                                     stale: '#FF6B6B', unknown: '#9AA8B5'}[pq] || '#9AA8B5';
+                    const annStr = (ann !== null && ann !== undefined)
+                        ? `<strong style="color:#FCEE52">${ann.toFixed(0)}% APY*</strong>`
+                        : '';
+                    const dailyStr = (daily !== null && daily !== undefined)
+                        ? ` · $${daily.toFixed(0)}/day*`
+                        : '';
+                    return `
+                    <li><strong>${esc(o.pair)}</strong> · ${esc(o.chain_buy)} → ${esc(o.chain_sell)}
+                    <span class="brief-meta">${o.spread_bps.toFixed(1)}bp · ${annStr}${dailyStr} · <span style="color:${pqColor}">${pq}</span> · $${o.net_profit_usd.toFixed(2)}/cycle · ${esc((o.spotted_ts || '').replace('T', ' ').substring(0, 16))}</span></li>
+                    `;
+                }).join('')}</ul>
+                <div class="brief-extra" style="font-size:10px; color:var(--ink-faint); margin-top:4px;">* annualized assuming one ${cyc}min cycle fires perfectly per period; real take is capped by persistence + capital</div>
+            `;
+        case 'paulie_paused':
+            return `<ul class="brief-list">${card.items.map(s => `
+                <li>⏸ <strong>${esc(s.strategy_name)}</strong> · ROI ${s.roi_pct.toFixed(1)}% over ${s.n_picks} picks
+                <span class="brief-meta">${esc(s.reason || '')}</span></li>
+            `).join('')}</ul>`;
+        case 'system_warnings':
+            return `<ul class="brief-list">${card.items.map(w => `
+                <li class="brief-warn-${esc(w.severity)}"><strong>${esc(w.severity)}</strong> · ${esc(w.msg)}
+                <span class="brief-meta">${esc((w.ts || '').replace('T', ' ').substring(0, 19))}</span></li>
+            `).join('')}</ul>`;
+    }
+    return '';
+}
+
+async function markAllRead() {
+    if (!confirm('Mark all unread alerts as read?')) return;
+    const fd = new FormData();
+    fd.append('alert_id', '');
+    try {
+        await fetch('/api/watchlist/alerts/mark_read', { method: 'POST', body: fd });
+        loadBrief();
+        if (typeof refreshMessagesBadge === 'function') refreshMessagesBadge();
+    } catch (e) { alert('error: ' + e); }
+}
+
+// ----- Watchlist UI ---------------------------------------------------------
+function toggleAddForm() {
+    document.getElementById('watchlist-add-form').classList.toggle('hidden');
+}
+
+function updateAddFormHints() {
+    const kind = document.getElementById('wl-kind').value;
+    const hints = {
+        stock: "target = ticker (e.g. AAPL). value = price for gt/lt, % for abs_change_gt",
+        crypto: "target = coingecko id (e.g. bitcoin). value = price USD for gt/lt, % for abs_change_gt",
+        polymarket: "target = market slug. value = YES price 0-1 for gt/lt, % for abs_change_gt",
+        vc_sector: "target = sector name (e.g. ai). value = velocity ratio (e.g. 1.5)",
+        dex_pool: 'target = pool address. params = {"chain":"arbitrum","decimals0":18,"decimals1":6}',
+        fred: "target = FRED series id (e.g. DFF, CPIAUCSL). value = level threshold",
+    };
+    document.getElementById('wl-form-hint').textContent = hints[kind] || '';
+}
+
+async function addWatchlistItem() {
+    const fd = new FormData();
+    fd.append('kind', document.getElementById('wl-kind').value);
+    fd.append('label', document.getElementById('wl-label').value);
+    fd.append('target', document.getElementById('wl-target').value);
+    fd.append('threshold_op', document.getElementById('wl-op').value);
+    fd.append('threshold_value', document.getElementById('wl-value').value);
+    fd.append('params_json', document.getElementById('wl-params').value || '{}');
+    try {
+        const r = await fetch('/api/watchlist/add', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) {
+            ['wl-label','wl-target','wl-value','wl-params'].forEach(id => document.getElementById(id).value = '');
+            toggleAddForm();
+            loadWatchlist();
+        } else {
+            alert('add failed: ' + (data.error || 'unknown'));
+        }
+    } catch (e) { alert('error: ' + e); }
+}
+
+async function loadWatchlist() {
+    const el = document.getElementById('watchlist-list');
+    try {
+        const r = await fetch('/api/watchlist/items');
+        const data = await r.json();
+        if (!data.items.length) {
+            el.innerHTML = '<div class="empty">no watchlist items · click ▸ ADD ITEM</div>';
+            return;
+        }
+        el.innerHTML = `
+            <table class="research-table">
+              <thead><tr>
+                <th>Kind</th><th>Label</th><th>Target</th>
+                <th>Condition</th><th>Last Value</th><th>Last Eval</th>
+                <th>Status</th><th>Action</th>
+              </tr></thead>
+              <tbody>
+              ${data.items.map(i => {
+                const enabled = !!i.enabled;
+                const lastVal = i.last_value !== null ? Number(i.last_value).toFixed(4) : '--';
+                const lastEval = i.last_eval_ts ? i.last_eval_ts.replace('T',' ').substring(0,16) : '--';
+                return `
+                  <tr>
+                    <td>${esc(i.kind)}</td>
+                    <td><strong>${esc(i.label)}</strong></td>
+                    <td><span style="font-family:monospace; font-size:10px;">${esc(i.target)}</span></td>
+                    <td>${esc(i.threshold_op)} ${Number(i.threshold_value).toFixed(4)}</td>
+                    <td>${lastVal}</td>
+                    <td><span style="font-size:10px;">${esc(lastEval)}</span></td>
+                    <td>${enabled ? '<span style="color:#6BE680">ON</span>' : '<span style="color:#9AA8B5">OFF</span>'}</td>
+                    <td>
+                      <button class="strategy-toggle-btn" onclick="toggleWatchItem('${esc(i.id)}', ${enabled ? 'false' : 'true'})">${enabled ? 'PAUSE' : 'RESUME'}</button>
+                      <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="deleteWatchItem('${esc(i.id)}', '${esc(i.label)}')">DEL</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (e) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(e)) + '</div>';
+    }
+}
+
+async function toggleWatchItem(id, enable) {
+    const fd = new FormData();
+    fd.append('enabled', enable ? 'true' : 'false');
+    try {
+        await fetch('/api/watchlist/' + encodeURIComponent(id) + '/toggle', { method: 'POST', body: fd });
+        loadWatchlist();
+    } catch (e) { alert('error: ' + e); }
+}
+
+async function deleteWatchItem(id, label) {
+    if (!confirm('Delete watchlist item: ' + label + '?')) return;
+    try {
+        await fetch('/api/watchlist/' + encodeURIComponent(id) + '/delete', { method: 'POST' });
+        loadWatchlist();
+    } catch (e) { alert('error: ' + e); }
+}
+
+async function evaluateNow() {
+    try {
+        const r = await fetch('/api/watchlist/evaluate', { method: 'POST' });
+        const data = await r.json();
+        alert(`Evaluated ${data.evaluated} item(s).\nFired: ${data.fired}\nSkipped: ${data.skipped}\nErrors: ${data.errors}`);
+        loadWatchlist();
+        loadBrief();
+        if (typeof refreshMessagesBadge === 'function') refreshMessagesBadge();
+    } catch (e) { alert('error: ' + e); }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadBrief();
+    loadWatchlist();
+    updateAddFormHints();
+    loadEodHistory();
+    setInterval(loadBrief, 60000);
+});
+
+// v20b: EOD history
+async function loadEodHistory() {
+    const el = document.getElementById('eod-history-list');
+    el.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const r = await fetch('/api/eod/list?limit=30');
+        const data = await r.json();
+        if (!data.reports || !data.reports.length) {
+            el.innerHTML = '<div class="empty">no historical reports yet · they generate automatically at 4pm PT or via ▸ GENERATE NOW</div>';
+            return;
+        }
+        el.innerHTML = `
+            <table class="research-table">
+              <thead><tr><th>Date</th><th>Paul Value</th><th>Paulie Value</th><th>Generated</th><th></th></tr></thead>
+              <tbody>
+              ${data.reports.map(r => `
+                <tr>
+                  <td><strong>${esc(r.report_date)}</strong></td>
+                  <td>${r.paul_value !== null ? '$' + Number(r.paul_value).toFixed(2) : '--'}</td>
+                  <td>${r.paulie_value !== null ? '$' + Number(r.paulie_value).toFixed(2) : '--'}</td>
+                  <td><span style="font-size:10px;">${esc((r.generated_ts || '').replace('T',' ').substring(0,19))}</span></td>
+                  <td><button class="strategy-toggle-btn" onclick="loadEodDetail('${esc(r.report_date)}')">▸ VIEW</button></td>
+                </tr>
+              `).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function loadEodDetail(dateIso) {
+    const el = document.getElementById('eod-history-detail');
+    el.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const r = await fetch('/api/eod/by_date?date_iso=' + encodeURIComponent(dateIso));
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        const rep = data.report;
+        const fmtPnl = (v) => v >= 0 ? '<span style="color:#6BE680">+$' + v.toFixed(2) + '</span>'
+                                      : '<span style="color:#FF5C7A">-$' + Math.abs(v).toFixed(2) + '</span>';
+        const stratRows = (rep.per_strategy || []).map(s => `
+            <tr>
+              <td><strong>${esc(s.strategy_name)}</strong></td>
+              <td>${s.daily_picks}</td>
+              <td>${s.daily_pnl >= 0 ? '+' : ''}$${s.daily_pnl.toFixed(2)}</td>
+              <td>${s.monthly_picks}</td>
+              <td>${s.monthly_pnl >= 0 ? '+' : ''}$${s.monthly_pnl.toFixed(2)}</td>
+              <td>${s.resolved_total}</td>
+              <td>${(s.hit_rate * 100).toFixed(1)}%</td>
+              <td>${s.alltime_roi_pct.toFixed(1)}%</td>
+            </tr>
+        `).join('');
+        const arbie = rep.arbie_opps || {};
+        el.innerHTML = `
+            <div class="brief-card priority-1">
+              <div class="brief-card-head">
+                <h3>EOD REPORT -- ${esc(rep.report_date)}</h3>
+              </div>
+              <table class="research-table" style="margin-bottom:10px;">
+                <thead><tr><th>Account</th><th>Value</th><th>Today</th><th>Month</th><th>All-Time</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Trader</strong></td><td>$${(rep.paul_value||0).toFixed(2)}</td>
+                      <td>${fmtPnl(rep.paul_daily_pnl||0)}</td>
+                      <td>${fmtPnl(rep.paul_monthly_pnl||0)}</td>
+                      <td>${fmtPnl(rep.paul_alltime_pnl||0)}</td></tr>
+                  <tr><td><strong>Paulie</strong></td><td>$${(rep.paulie_value||0).toFixed(2)}</td>
+                      <td>${fmtPnl(rep.paulie_daily_pnl||0)}</td>
+                      <td>${fmtPnl(rep.paulie_monthly_pnl||0)}</td>
+                      <td>${fmtPnl(rep.paulie_alltime_pnl||0)}</td></tr>
+                </tbody>
+              </table>
+              ${stratRows ? `
+              <div style="font-size:10px; color:var(--ink-faint); margin:8px 0 4px;">PER-STRATEGY (Paulie)</div>
+              <table class="research-table" style="margin-bottom:10px;">
+                <thead><tr><th>Strategy</th><th>Day Picks</th><th>Day P&amp;L</th><th>Month Picks</th><th>Month P&amp;L</th><th>Resolved</th><th>Hit Rate</th><th>ROI</th></tr></thead>
+                <tbody>${stratRows}</tbody>
+              </table>` : ''}
+              <div style="font-size:10px; color:var(--ink-faint); margin:8px 0 4px;">ARBIE -- DEX OPPORTUNITIES</div>
+              <table class="research-table" style="margin-bottom:10px;">
+                <thead><tr><th>Window</th><th>Spotted</th><th>Profitable</th><th>Projected $</th></tr></thead>
+                <tbody>
+                  <tr><td>Today</td><td>${(arbie.daily||{}).spotted||0}</td><td>${(arbie.daily||{}).profitable||0}</td><td>$${((arbie.daily||{}).profit_usd||0).toFixed(2)}</td></tr>
+                  <tr><td>Month</td><td>${(arbie.monthly||{}).spotted||0}</td><td>${(arbie.monthly||{}).profitable||0}</td><td>$${((arbie.monthly||{}).profit_usd||0).toFixed(2)}</td></tr>
+                  <tr><td>All-Time</td><td>${(arbie.alltime||{}).spotted||0}</td><td>${(arbie.alltime||{}).profitable||0}</td><td>$${((arbie.alltime||{}).profit_usd||0).toFixed(2)}</td></tr>
+                </tbody>
+              </table>
+              ${rep.digest_text ? `
+              <div style="font-size:10px; color:var(--accent); margin:10px 0 4px; letter-spacing:1.5px; font-weight:700;">DAILY DIGEST</div>
+              <div style="font-size:11px; padding:8px; background:var(--bg); border-left:2px solid var(--accent); white-space:pre-wrap; line-height:1.5;">${esc(rep.digest_text)}</div>
+              ` : ''}
+            </div>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function generateEodNow() {
+    if (!confirm('Generate EOD report now? This computes fresh and may use a cloud-model call for the digest.')) return;
+    try {
+        const fd = new FormData();
+        fd.append('force', 'true');
+        fd.append('include_digest', 'true');
+        const r = await fetch('/api/eod/generate', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) {
+            alert('EOD report generated for ' + (data.report_date || 'today'));
+            loadEodHistory();
+            loadBrief();
+        } else {
+            alert('failed: ' + (data.error || 'unknown'));
+        }
+    } catch (e) { alert('error: ' + e); }
+}
+</script>
+{% endblock %}

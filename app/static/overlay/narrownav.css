@@ -1,0 +1,84 @@
+/* HOM3 narrow navigation (v5a)
+ * Bottom bar for narrow profiles. The item strip scrolls horizontally -
+ * swipe left/right to reach more surfaces (operator directive) - with
+ * scroll-snap and edge fades signalling overflow. Drawer holds everything.
+ */
+.h3-navbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147482700;
+  height: calc(var(--h3-nav-h, 56px) + var(--h3-sab));
+  padding-bottom: var(--h3-sab);
+  background: var(--h3-ov-bg);
+  border-top: 1px solid var(--h3-ov-line);
+  display: flex; align-items: stretch;
+  transform: translateY(0);
+  transition: transform 180ms ease;
+}
+html.h3-kbd-open .h3-navbar,
+.h3-navbar.h3-nav-hidden { transform: translateY(110%); }
+
+.h3-nav-menu {
+  appearance: none; background: none; border: 0;
+  border-right: 1px solid var(--h3-ov-line);
+  color: var(--h3-ov-mut);
+  width: 54px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+.h3-nav-menu:active { color: var(--h3-ov-fg); }
+
+.h3-nav-scrollwrap { position: relative; flex: 1; min-width: 0; }
+.h3-nav-scroll {
+  display: flex; height: 100%;
+  overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.h3-nav-scroll::-webkit-scrollbar { display: none; }
+
+.h3-nav-item {
+  position: relative;
+  flex: 0 0 auto;
+  scroll-snap-align: center;
+  min-width: 66px; padding: 0 10px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+  color: var(--h3-ov-mut); text-decoration: none;
+  font-size: 10.5px; letter-spacing: 0.02em;
+}
+.h3-nav-item svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.h3-nav-item.h3-on { color: var(--h3-ov-accent); }
+.h3-nav-item:active { color: var(--h3-ov-fg); }
+
+/* Edge fades: only shown when there is more to swipe to */
+.h3-nav-fade {
+  position: absolute; top: 0; bottom: 0; width: 22px; pointer-events: none;
+  opacity: 0; transition: opacity 120ms ease;
+}
+.h3-nav-fade.h3-l { left: 0; background: linear-gradient(to right, var(--h3-ov-bg), transparent); }
+.h3-nav-fade.h3-r { right: 0; background: linear-gradient(to left, var(--h3-ov-bg), transparent); }
+.h3-nav-scrollwrap.h3-more-l .h3-nav-fade.h3-l { opacity: 1; }
+.h3-nav-scrollwrap.h3-more-r .h3-nav-fade.h3-r { opacity: 1; }
+
+/* Drawer (reuses sheet scaffold) */
+.h3-drawer a {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 48px; padding: 4px 2px;
+  color: var(--h3-ov-fg); text-decoration: none;
+  border-top: 1px solid var(--h3-ov-line);
+  font-size: 15px;
+}
+.h3-drawer a:first-of-type { border-top: 0; }
+.h3-drawer a svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.h3-drawer a.h3-on { color: var(--h3-ov-accent); }
+.h3-drawer .h3-drawer-foot { color: var(--h3-ov-mut); font-size: 11px; padding-top: 10px; text-align: center; }
+
+/* Badges (H3.nav.setBadge) */
+.h3-nav-badge {
+  position: absolute; top: 4px; right: 8px;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px;
+  background: var(--h3-ov-accent); color: #071018;
+  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.h3-nav-badge.h3-dot { min-width: 8px; width: 8px; height: 8px; padding: 0; top: 7px; right: 12px; }

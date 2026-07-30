@@ -1,0 +1,94 @@
+/* HOM3 overlay base tokens (v5a)
+ * Loaded on every profile. Inherits the app theme when it defines the
+ * common vars (--accent, --bg, --fg, --surface); dark neutral fallbacks
+ * sit under the nautical/cyber themes without clashing with corporate.
+ * Override point for themes: redefine the --h3-ov-* tokens per theme root.
+ */
+:root {
+  --h3-ov-accent: var(--accent, #3fb6ff);
+  --h3-ov-bg: var(--surface, var(--bg, #0e141b));
+  --h3-ov-fg: var(--fg, #e7eef5);
+  --h3-ov-mut: rgba(231, 238, 245, 0.55);
+  --h3-ov-line: rgba(231, 238, 245, 0.12);
+  --h3-ov-key: rgba(255, 255, 255, 0.07);
+  --h3-ov-key-act: rgba(255, 255, 255, 0.16);
+  --h3-ov-danger: #ff5d5d;
+  --h3-ov-radius: 10px;
+  --h3-ov-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
+  --h3-kbd-h: 0px;
+  --h3-nav-h: 0px;
+  --h3-sab: env(safe-area-inset-bottom, 0px);
+}
+
+/* Reserve document space when overlay chrome is up so nothing is buried. */
+html.h3-kbd-open body { padding-bottom: var(--h3-kbd-h) !important; }
+html.h3-nav-on:not(.h3-kbd-open) body { padding-bottom: calc(var(--h3-nav-h) + var(--h3-sab)) !important; }
+
+/* Visual-viewport-true full height (dvh stand-in), for app CSS to adopt:
+ * height: calc(var(--h3-vh, 1vh) * 100). Utility class provided. */
+.h3-fullheight { height: calc(var(--h3-vh, 1vh) * 100); }
+.h3-minfull { min-height: calc(var(--h3-vh, 1vh) * 100); }
+
+/* Reduced motion: overlay components go instant; app hook = html.h3-rm */
+html.h3-rm .h3k-root,
+html.h3-rm .h3-navbar,
+html.h3-rm .h3-sheet,
+html.h3-rm .h3-drawer { transition: none !important; animation: none !important; }
+
+/* Toast (used by copy helper and settings feedback) */
+.h3-toast {
+  position: fixed; left: 50%; bottom: calc(var(--h3-kbd-h) + var(--h3-nav-h) + var(--h3-sab) + 16px);
+  transform: translateX(-50%);
+  background: var(--h3-ov-bg); color: var(--h3-ov-fg);
+  border: 1px solid var(--h3-ov-line); border-radius: var(--h3-ov-radius);
+  padding: 8px 14px; font-size: 13px; z-index: 2147483000;
+  box-shadow: var(--h3-ov-shadow); opacity: 0; transition: opacity 160ms ease;
+  pointer-events: none; max-width: 86vw; text-align: center;
+}
+.h3-toast.h3-show { opacity: 1; }
+
+/* Generic bottom sheet scaffold (settings, drawer reuse) */
+.h3-sheet-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5);
+  z-index: 2147482900; opacity: 0; transition: opacity 140ms ease;
+}
+.h3-sheet-backdrop.h3-show { opacity: 1; }
+.h3-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147482950;
+  background: var(--h3-ov-bg); color: var(--h3-ov-fg);
+  border-top: 1px solid var(--h3-ov-line);
+  border-radius: 14px 14px 0 0; box-shadow: var(--h3-ov-shadow);
+  transform: translateY(102%); transition: transform 180ms ease;
+  padding: 12px 14px calc(12px + var(--h3-sab));
+  max-height: calc(var(--h3-vh, 1vh) * 82); overflow-y: auto;
+  font-size: 14px; line-height: 1.45;
+}
+.h3-sheet.h3-show { transform: translateY(0); }
+.h3-sheet h2 { font-size: 15px; margin: 2px 0 10px; font-weight: 600; letter-spacing: 0.02em; }
+.h3-sheet .h3-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 10px 2px; border-top: 1px solid var(--h3-ov-line);
+  min-height: 44px;
+}
+.h3-sheet .h3-row:first-of-type { border-top: 0; }
+.h3-sheet label { color: var(--h3-ov-fg); }
+.h3-sheet .h3-hint { color: var(--h3-ov-mut); font-size: 12px; margin-top: 2px; }
+.h3-seg { display: inline-flex; border: 1px solid var(--h3-ov-line); border-radius: 999px; overflow: hidden; }
+.h3-seg button {
+  appearance: none; background: transparent; color: var(--h3-ov-mut);
+  border: 0; padding: 8px 12px; font: inherit; min-height: 40px; cursor: pointer;
+}
+.h3-seg button.h3-on { background: var(--h3-ov-accent); color: #071018; font-weight: 600; }
+.h3-switch { position: relative; width: 46px; height: 26px; border-radius: 999px; background: var(--h3-ov-key); border: 1px solid var(--h3-ov-line); cursor: pointer; flex: none; }
+.h3-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--h3-ov-mut); transition: transform 120ms ease, background 120ms ease; }
+.h3-switch.h3-on { background: rgba(63, 182, 255, 0.25); }
+.h3-switch.h3-on::after { transform: translateX(20px); background: var(--h3-ov-accent); }
+.h3-range { width: 140px; }
+
+/* Copy affordance injected next to data-h3-copy targets */
+.h3-copybtn {
+  appearance: none; border: 1px solid var(--h3-ov-line); background: var(--h3-ov-key);
+  color: var(--h3-ov-fg); border-radius: 8px; font: inherit; font-size: 12px;
+  padding: 6px 10px; margin-left: 8px; min-height: 32px; cursor: pointer; vertical-align: middle;
+}
+.h3-copybtn:active { background: var(--h3-ov-key-act); }

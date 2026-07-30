@@ -1,0 +1,31 @@
+{% if recent_events %}
+<div class="log-stream">
+    {% for e in recent_events %}
+    <div class="log-row sev-{{ e.severity }}">
+        <span class="log-ts">{{ e.ts.split('T')[1][:8] }}</span>
+        <span class="log-kind">{{ e.kind }}</span>
+        <span class="log-msg">{{ e.message }}</span>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty">no events yet</div>
+{% endif %}
+
+<div class="history-head">RECENT REQUESTS</div>
+{% if recent_requests %}
+<div class="req-stream">
+    {% for r in recent_requests %}
+    <div class="req-row {{ 'bad' if not r.ok else '' }}">
+        <span class="req-ts">{{ r.ts.split('T')[1][:8] }}</span>
+        <span class="req-role">{{ r.role }}</span>
+        <span class="req-model">{{ r.model.split(':')[0] }}</span>
+        <span class="req-tok">{{ (r.prompt_tokens or 0) + (r.completion_tokens or 0) }}t</span>
+        <span class="req-lat">{{ r.latency_ms }}ms</span>
+        <span class="req-cost">${{ "%.4f"|format(r.cost_usd or 0) }}</span>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty">no requests yet</div>
+{% endif %}

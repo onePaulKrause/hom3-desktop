@@ -1,0 +1,156 @@
+{% extends "_base.html" %}
+
+{% block content %}
+{% include "_portal_sec.html" %}
+<div style="max-width:1200px;margin:0 auto;">
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">
+
+    <!-- LEFT: the portal itself -->
+    <div style="flex:1 1 520px;min-width:340px;">
+      <div style="background:#1a1206;border:2px solid #b45309;padding:10px 12px;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-size:13px;color:#fbbf24;font-weight:700;letter-spacing:0.5px;">BROWSE PORTAL &middot; FOREIGN TERRITORY</div>
+          <div id="pt-badge" style="font-size:9px;color:#f59e0b;">containment: best-effort</div>
+        </div>
+        <div style="font-size:10px;color:#a8865c;margin-top:3px;">
+          the outermost, lowest-trust room. reader mode strips pages to safe text -- nothing executes.
+          web mode opens the engine in its own quarantined, ephemeral window -- burned on close, session signed.
+        </div>
+      </div>
+
+      <div style="display:flex;gap:0;margin-bottom:8px;">
+        <input id="pt-url" autocomplete="off" spellcheck="false" placeholder="https://example.com/article"
+               style="flex:1;background:#0b1b24;border:2px solid #14323f;padding:8px 10px;color:#cbd5e1;font-family:inherit;font-size:12px;outline:none;">
+        <button id="pt-read" style="margin-left:8px;padding:8px 14px;background:#14b8a6;color:#03120e;border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">READ</button>
+        <button id="pt-web" style="margin-left:6px;padding:8px 14px;background:#b45309;color:#1a1205;border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">OPEN WINDOW</button>
+      </div>
+      <div id="pt-msg" style="font-size:11px;color:#f87171;min-height:14px;margin-bottom:6px;"></div>
+
+      <div id="pt-reader-wrap" style="display:none;background:#060d12;border:2px solid #14323f;">
+        <div style="display:flex;justify-content:space-between;align-items:center;background:#0b1b24;padding:6px 10px;border-bottom:1px solid #14323f;">
+          <div id="pt-title" style="font-size:12px;color:#7dd3fc;font-weight:700;"></div>
+          <div style="font-size:9px;color:#5f7d86;">reader mode &middot; sanitized &middot; no script ran</div>
+        </div>
+        <div id="pt-reader" style="padding:14px 16px;font-size:13px;line-height:1.65;color:#cbd5e1;max-height:520px;overflow-y:auto;word-break:break-word;"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: allowlist + sessions -->
+    <div style="flex:1 1 300px;min-width:280px;max-width:420px;">
+      <div style="background:#0b1b24;border:2px solid #1e3a5f;padding:12px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:4px;">ALLOWLIST</div>
+        <div style="font-size:9px;color:#5f7d86;margin-bottom:8px;">consent precedes egress: adding a host is a signed act (home_web_allow/v1)</div>
+        <div style="display:flex;gap:0;margin-bottom:8px;">
+          <input id="pt-host" autocomplete="off" spellcheck="false" placeholder="example.com"
+                 style="flex:1;background:#06121a;border:1px solid #1e3a5f;padding:6px 8px;color:#cbd5e1;font-family:inherit;font-size:11px;outline:none;">
+          <button id="pt-allow" style="margin-left:6px;padding:6px 12px;background:#1e3a5f;color:#7dd3fc;border:none;font-family:inherit;font-size:11px;cursor:pointer;">ALLOW &middot; SIGN</button>
+        </div>
+        <div id="pt-hosts" style="font-size:10px;color:#7c9a93;"></div>
+      </div>
+
+      <div style="background:#0b1b24;border:2px solid #1e3a5f;padding:12px;">
+        <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:4px;">WEB-MODE SESSIONS</div>
+        <div style="font-size:9px;color:#5f7d86;margin-bottom:8px;">each window: ephemeral profile, downloads scoped to portal/downloads, burned on close. open/close signed as portal_session/v1 -- the door, never the contents.</div>
+        <div id="pt-sessions" style="font-size:10px;"></div>
+        <div id="pt-engine" style="font-size:9px;color:#5f7d86;margin-top:8px;"></div>
+        <div style="margin-top:12px;border-top:1px solid #14323f;padding-top:8px;">
+          <div style="font-size:10px;font-weight:700;color:#7dd3fc;margin-bottom:4px;">CONTAINMENT &middot; the web is a foreign country you visit and burn down on exit</div>
+          <div id="pt-harness" style="font-size:9px;line-height:1.6;"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  async function post(url, body) {
+    try {
+      var r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      return await r.json();
+    } catch (e) { return { ok: false, error: "local request failed" }; }
+  }
+  function msg(t, good) { var m = $("pt-msg"); m.textContent = t || ""; m.style.color = good ? "#34d399" : "#f87171"; }
+
+  var unlocked = false;
+
+  async function loadState() {
+    try {
+      var r = await fetch("/api/portal/state");
+      var d = await r.json();
+      if (!d.ok) return;
+      var st = d.state;
+      unlocked = !!st.unlocked;
+      $("pt-badge").textContent = "containment: " + st.containment + (unlocked ? " \u00b7 office unlocked" : " \u00b7 office LOCKED");
+      $("pt-engine").textContent = st.engine_found ? ("engine: " + st.engine) : "no engine found -- set HOM3_PORTAL_BROWSER";
+      var H = st.harness || {gates: [], summary: ""};
+      var col = {enforced: "#34d399", "best-effort": "#f59e0b", "os-layer": "#7dd3fc", failed: "#ef4444"};
+      $("pt-harness").innerHTML = H.gates.map(function (g) {
+        return "<div><span style='color:" + (col[g.status] || "#7c9a93") + ";font-weight:700;'>" + g.gate + " " + g.status.toUpperCase() + "</span> <span style='color:#9fb4ad;'>" + g.name + "</span><div style='color:#5f7d86;margin:1px 0 3px 0;'>" + g.detail + "</div></div>";
+      }).join("") + "<div style='color:#7c9a93;font-style:italic;margin-top:4px;'>" + (H.summary || "") + "</div>";
+      var hosts = st.allowlist || [];
+      $("pt-hosts").innerHTML = hosts.length
+        ? hosts.map(function (h) { return "<div style='border-bottom:1px solid #14222b;padding:3px 0'>" + esc(h.host) + "</div>"; }).join("")
+        : "<div style='color:#5f7d86'>no hosts allowed yet</div>";
+      var ss = st.sessions || [];
+      $("pt-sessions").innerHTML = ss.length
+        ? ss.map(function (s) {
+            return "<div style='display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #14222b;padding:4px 0'>" +
+              "<span><span style='color:#fbbf24'>" + esc(s.origin) + "</span> <span style='color:#5f7d86'>pid " + s.pid + "</span></span>" +
+              "<button class='pt-close' data-t='" + esc(s.token) + "' style='padding:2px 8px;background:#3a1a1a;color:#f87171;border:1px solid #7f1d1d;font-family:inherit;font-size:9px;cursor:pointer'>CLOSE &middot; BURN</button></div>";
+          }).join("")
+        : "<div style='color:#5f7d86'>no open windows</div>";
+      var btns = document.getElementsByClassName("pt-close");
+      for (var i = 0; i < btns.length; i++) btns[i].addEventListener("click", function () {
+        post("/api/portal/close", { token: this.getAttribute("data-t") }).then(loadState);
+      });
+    } catch (e) { /* local blip */ }
+  }
+
+  $("pt-read").addEventListener("click", async function () {
+    var u = $("pt-url").value.trim();
+    if (!u) return;
+    msg("fetching through the guard...", true);
+    var d = await post("/api/portal/reader", { url: u });
+    if (!d.ok) { msg(d.error || "refused"); return; }
+    msg("");
+    $("pt-reader-wrap").style.display = "";
+    $("pt-title").textContent = d.title || d.origin;
+    $("pt-reader").innerHTML = d.html || "<p>(empty page)</p>";
+  });
+
+  $("pt-web").addEventListener("click", async function () {
+    var u = $("pt-url").value.trim();
+    if (!u) return;
+    if (!unlocked) { msg("office is locked -- web-mode sessions must be signed"); return; }
+    if (!window.confirm("Open a quarantined engine window to:\n\n" + u + "\n\nEphemeral profile, burned on close. Session open/close will be SIGNED onto the logbook (origin + timestamps only).")) return;
+    var d = await post("/api/portal/web", { url: u });
+    if (!d.ok) { msg(d.error || "refused"); return; }
+    msg("window open (" + d.engine + ") -- session #" + d.eid + " signed", true);
+    loadState();
+  });
+
+  $("pt-allow").addEventListener("click", async function () {
+    var h = $("pt-host").value.trim();
+    if (!h) return;
+    var d = await post("/api/portal/allow", { host: h });
+    if (!d.ok) { msg(d.error || "refused"); return; }
+    $("pt-host").value = "";
+    msg("allowed " + h + " -- signed", true);
+    loadState();
+  });
+
+  $("pt-url").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { $("pt-read").click(); ev.preventDefault(); } });
+  $("pt-host").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { $("pt-allow").click(); ev.preventDefault(); } });
+
+  loadState();
+  setInterval(loadState, 5000);
+})();
+</script>
+{% endblock %}

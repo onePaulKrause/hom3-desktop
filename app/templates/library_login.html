@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LIBRARY — login</title>
+    <style>
+        body {
+            background: #0a0a14;
+            color: #e0e0e0;
+            font-family: 'JetBrains Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .login-box {
+            background: #181826;
+            border: 1px solid #2a2a3a;
+            border-radius: 6px;
+            padding: 30px 32px;
+            min-width: 380px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+            position: relative;
+        }
+        .login-box::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #d4c79a, transparent);
+            border-radius: 6px 6px 0 0;
+        }
+        .blessing {
+            color: #6a6a7a;
+            font-size: 11px;
+            text-align: center;
+            margin-bottom: 22px;
+            font-style: italic;
+        }
+        h1 {
+            margin: 0 0 4px 0;
+            font-size: 20px;
+            color: #d4c79a;
+            letter-spacing: 3px;
+        }
+        .subtitle {
+            color: #8a8a9a;
+            font-size: 12px;
+            margin-bottom: 22px;
+        }
+        label {
+            display: block;
+            font-size: 11px;
+            color: #8a8a9a;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 8px;
+        }
+        input[type="password"] {
+            width: 100%;
+            background: #0e0e16;
+            border: 1px solid #2a2a3a;
+            border-radius: 3px;
+            color: #e0e0e0;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 14px;
+            letter-spacing: 4px;
+            box-sizing: border-box;
+        }
+        input[type="password"]:focus {
+            outline: none;
+            border-color: #d4c79a;
+        }
+        button {
+            margin-top: 16px;
+            width: 100%;
+            background: #4a6a3f;
+            color: white;
+            border: 1px solid #6a8a5f;
+            border-radius: 3px;
+            padding: 11px;
+            font-family: inherit;
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+        button:hover { background: #5a7a4f; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .error {
+            color: #e07979;
+            font-size: 11px;
+            margin-top: 10px;
+            min-height: 14px;
+        }
+        .back-link {
+            display: block;
+            text-align: center;
+            margin-top: 16px;
+            font-size: 11px;
+            color: #6a6a7a;
+            text-decoration: none;
+        }
+        .back-link:hover { color: #d4c79a; }
+    </style>
+</head>
+<body>
+    <div class="login-box">
+        <h1>LIBRARY</h1>
+        <div class="subtitle">enter room PIN to unlock</div>
+        <form id="login-form" onsubmit="doLogin(event)">
+            <label for="pin">Library PIN</label>
+            <input id="pin" name="pin" type="password" autofocus required>
+            <button type="submit" id="submit-btn">Unlock</button>
+            <div class="error" id="err"></div>
+        </form>
+        <a href="/" class="back-link">← back to dashboard</a>
+        <div class="blessing">safely and efficiently store, view, write and enjoy your data</div>
+    </div>
+    <script>
+        async function doLogin(event) {
+            event.preventDefault();
+            const btn = document.getElementById('submit-btn');
+            const errEl = document.getElementById('err');
+            const pin = document.getElementById('pin').value;
+            errEl.textContent = '';
+            btn.disabled = true;
+            try {
+                const r = await fetch('/api/library/unlock', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({pin: pin}),
+                    credentials: 'same-origin',
+                });
+                if (r.ok) {
+                    window.location.href = '/library';
+                } else {
+                    let detail = 'unlock failed';
+                    try {
+                        const body = await r.json();
+                        detail = body.detail || detail;
+                    } catch (e) {}
+                    errEl.textContent = detail;
+                    btn.disabled = false;
+                    document.getElementById('pin').value = '';
+                    document.getElementById('pin').focus();
+                }
+            } catch (e) {
+                errEl.textContent = 'error: ' + e.message;
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

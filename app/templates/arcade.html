@@ -1,0 +1,105 @@
+{% extends "_base.html" %}
+{% block content %}
+<div data-reorderable>
+<section id="arc-sec-1" class="span-12" style="border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <h2 style="margin:0;font-size:15px;letter-spacing:.08em;">ARCADE — play, own, preserve</h2>
+    <button class="lb-btn" onclick="toggleLitePanel()" style="padding:4px 12px;cursor:pointer;">Lite</button>
+  </div>
+  <div style="font:11px monospace;opacity:.65;margin-top:4px;">The built-in games above are original, made for HOM3 — play them anytime. Your shelf below holds games YOU own. HOM3 never includes anyone else’s games; it just keeps yours safe and provably yours.</div>
+
+  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;font:12px monospace;">
+    <button class="lb-btn arc-pick" style="padding:4px 14px;cursor:pointer;" onclick="arcPlay('wormie')">WORMIE</button>
+    <button class="lb-btn arc-pick" style="padding:4px 14px;cursor:pointer;" onclick="arcPlay('brickfall')">BRICKFALL</button>
+    <button class="lb-btn arc-pick" style="padding:4px 14px;cursor:pointer;" onclick="arcPlay('drifter')">DRIFTER</button>
+    <button class="lb-btn arc-pick" style="padding:4px 14px;cursor:pointer;" onclick="arcPlay('stack16')">STACK-16</button>
+    <button class="lb-btn arc-pick" style="padding:4px 14px;cursor:pointer;" onclick="arcPlay('blackjack')">BLACKJACK</button>
+    <button class="lb-btn arc-pick" style="padding:4px 14px;cursor:pointer;" onclick="arcPlay('holdem')">HOLD'EM</button>
+    <button class="lb-btn arc-pick" style="padding:4px 14px;cursor:pointer;" onclick="arcPlay('lvl5')">LVL5</button>
+    <span id="arc-score" style="margin-left:auto;align-self:center;color:#d4c879;">score 0</span>
+  </div>
+  <div style="margin-top:8px;background:#000;border:1px solid #2e4d3c;border-radius:6px;display:flex;justify-content:center;">
+    <canvas id="arc-canvas" width="640" height="640" style="width:100%;max-width:640px;height:auto;aspect-ratio:1/1;display:block;"></canvas>
+  </div>
+  <div style="font:11px monospace;opacity:.55;margin-top:4px;">arrows move · space fires/retries/resets · mouse paddles · cards: click the buttons · LVL5: Z-/ rotate, [ ] orbit, tap on-screen pad</div>
+  <div id="arc-board" style="font:11px monospace;color:#d4c879;opacity:.85;margin-top:6px;min-height:14px;">&nbsp;</div>
+</section>
+
+<section id="arc-sec-2" class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">PLAY YOUR GAMES — your shelf</h3>
+    <label class="lb-btn" style="padding:4px 12px;cursor:pointer;font-size:12px;">add a game
+      <input type="file" id="rom-up" style="display:none" onchange="romUpload(this)">
+    </label>
+  </div>
+  <div style="font:11px monospace;opacity:.7;margin-top:4px;">Add games you own — copies you made from your own cartridges and discs (Game Boy, NES/SNES, Nintendo 64, GameCube, Wii, PlayStation, Sega, and more). HOM3 keeps them safe, catalogs them, and fingerprints each one so you can prove the collection is yours. Your games stay yours, on your machine, forever.</div>
+  <div id="rom-list" style="font:12px monospace;margin-top:8px;">loading…</div>
+</section>
+
+<section id="arc-sec-3" class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
+  <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">RUNNING YOUR DUMPS — the cores seam</h3>
+  <div style="font:12px monospace;opacity:.7;margin-top:6px;"><b>Playing them:</b> cartridge-era games (Game Boy, NES, SNES, Genesis, and similar) can play right here in your browser — safely, in a sandbox, nothing installed on your computer. Newer disc consoles (GameCube, Wii, PlayStation) are kept and cataloged here; playing those happens through your own console or player reading from HOM3. We’ll never pretend a game can play when it can’t — if a Play button is there, it works.</div>
+  <div style="font:12px monospace;opacity:.65;margin-top:8px;"><b>Your console can reach HOM3:</b> a modded Wii, GameCube, or similar can read your game library over your home network from HOM3’s storage. This is set up and ready to refine against real hardware — honest about where it stands rather than promised blind.</div>
+</section>
+<script src="/static/arcade/games.js"></script>
+<script src="/static/arcade/lvl5.js"></script>
+<script>
+var arcStop=null, curGame=null, sessionMax=0, submitted={};
+function setScore(s){ document.getElementById('arc-score').textContent='score '+s; if(s>sessionMax)sessionMax=s; }
+async function loadBoard(game){
+  var el=document.getElementById('arc-board'); if(!el)return;
+  try{
+    var d=await (await fetch('/api/arcade/leaderboard?game='+encodeURIComponent(game),{credentials:'same-origin'})).json();
+    var top=(d.top||[]);
+    el.textContent = 'TOP '+game.toUpperCase()+'  '+
+      (top.length? top.map(function(r,i){ return (i+1)+'. '+r.name+' '+r.score; }).join('    ') : '-- no scores yet --');
+  }catch(e){ el.textContent=''; }
+}
+async function submitScore(game, score){
+  score=Math.floor(score||0);
+  if(!game || score<=0 || (submitted[game]||0)>=score) return;
+  submitted[game]=score;                                   // claim up front so we never double-prompt
+  try{
+    var q=await (await fetch('/api/arcade/leaderboard?game='+encodeURIComponent(game),{credentials:'same-origin'})).json();
+    var top=(q.top||[]);
+    if(!(top.length<3 || score>top[top.length-1].score)) return;   // didn't place in top 3
+    var nm=(window.prompt('High score! Enter initials (3):','AAA')||'').toUpperCase().slice(0,3);
+    await fetch('/api/arcade/score',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'game='+encodeURIComponent(game)+'&name='+encodeURIComponent(nm)+'&score='+score});
+    loadBoard(game);
+  }catch(e){}
+}
+function flush(){ if(curGame) submitScore(curGame, sessionMax); }   // record outgoing run if it placed
+function arcPlay(name){
+  flush();
+  if(arcStop)arcStop();
+  curGame=name; sessionMax=0;
+  var cv=document.getElementById('arc-canvas');
+  arcStop = window.HomeArcade[name](cv, setScore, function(fin){ submitScore(name, Math.max(fin||0, sessionMax)); });
+  document.getElementById('arc-score').textContent='score 0';
+  loadBoard(name);
+}
+window.addEventListener('beforeunload', flush);
+async function romList(){
+  try{
+    var d = await (await fetch('/api/media/list',{credentials:'same-origin'})).json();
+    var ROM=/\.(gb|gbc|gba|nes|sfc|smc|z64|n64|v64|gcm|iso|rvz|wbfs|xiso|bin|cue|chd)$/i;
+    var roms=(d.files||[]).filter(function(f){return ROM.test(f.name);});
+    var el=document.getElementById('rom-list');
+    if(!roms.length){ el.textContent='no games yet — add a game you own to start your shelf'; return; }
+    el.innerHTML = roms.map(function(f){
+      return '· '+f.name+' <span style="opacity:.5">'+(f.bytes/1048576).toFixed(1)+'MB · '+(f.sha256? f.sha256.slice(0,12)+'…':'')+'</span>';
+    }).join('<br>');
+  }catch(e){}
+}
+async function romUpload(inp){
+  var f=inp.files[0]; if(!f)return;
+  document.getElementById('rom-list').textContent='ingesting '+f.name+'…';
+  await fetch('/api/media/upload',{method:'POST',credentials:'same-origin',headers:{'x-filename':f.name},body:f});
+  inp.value=''; romList();
+}
+arcPlay('wormie'); romList();
+</script>
+</div>
+{% endblock %}

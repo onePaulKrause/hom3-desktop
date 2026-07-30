@@ -1,0 +1,30 @@
+<div class="bot-list">
+    {% for b in all_bots %}
+    <div class="bot-row {{ 'disabled' if not b.enabled else '' }}">
+        <div class="bot-head">
+            <span class="bot-dot {{ b.kind }}"></span>
+            <span class="bot-name">{{ b.name }}</span>
+            <span class="bot-kind">{{ b.kind }}</span>
+            <button class="bot-toggle" onclick="toggleBot('{{ b.id }}', {{ 'false' if b.enabled else 'true' }})">
+                {{ 'OFF' if b.enabled else 'ON' }}
+            </button>
+        </div>
+        <div class="bot-role">{{ b.role }}</div>
+        <div class="bot-model">⊙ {{ b.model }}</div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="history-head">TEAMS</div>
+<div class="team-list">
+    {% for t in all_teams %}
+    <div class="team-row">
+        <div class="team-name">{{ t.name }}</div>
+        <div class="team-desc">{{ t.description }}</div>
+        <div class="team-roster">
+            {% for bid in t.bot_ids %}<span class="team-pill">{{ bid }}</span>{% endfor %}
+            <span class="team-pill mod">⚖ {{ t.moderator_id }}</span>
+        </div>
+    </div>
+    {% endfor %}
+</div>

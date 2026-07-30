@@ -1,0 +1,617 @@
+{% extends "_base.html" %}
+{% block title %}VC{% endblock %}
+{% block content %}
+<main class="grid">
+
+    <!-- TOP ROW: small interactive tools (sector velocity + deep-dive picker) -->
+
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>VC SECTOR VELOCITY</h2>
+            <span class="tile-sub">7d pace vs 30d avg · &gt;1.2 = heating · &lt;0.8 = cooling · click row to deep-dive</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadSectorVelocity()">▸ REFRESH</button>
+        </div>
+        <div id="sector-velocity">click ▸ REFRESH to load</div>
+    </section>
+
+    <section class="tile span-6">
+        <div class="tile-head">
+            <h2>SECTOR DEEP-DIVE</h2>
+            <span class="tile-sub">all companies + rounds + 12-week velocity bar chart</span>
+        </div>
+        <div class="research-controls">
+            <select id="sector-deep-pick">
+                <option value="">-- pick a sector --</option>
+                <option value="ai">ai</option>
+                <option value="fintech">fintech</option>
+                <option value="biotech">biotech</option>
+                <option value="energy">energy</option>
+                <option value="robotics">robotics</option>
+                <option value="space">space</option>
+                <option value="logistics">logistics</option>
+                <option value="consumer">consumer</option>
+                <option value="saas">saas</option>
+                <option value="healthcare">healthcare</option>
+                <option value="drones">drones</option>
+                <option value="waste_management">waste_management</option>
+                <option value="unclassified">unclassified</option>
+            </select>
+            <button onclick="loadSectorDeepDive()">▸ DEEP-DIVE</button>
+        </div>
+        <div id="sector-deep" style="max-height:420px; overflow-y:auto;">pick a sector and click ▸ DEEP-DIVE</div>
+    </section>
+
+    <!-- v22: BIGGEST RAISES leaderboard + Form D parse status -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>BIGGEST REG D RAISES -- LAST 90 DAYS</h2>
+            <span class="tile-sub">parsed Form D filings · click row for full detail · ▸ BACKFILL parses 630 historical filings (~2 min, throttled to SEC limit)</span>
+        </div>
+        <div class="research-controls">
+            <select id="raises-window">
+                <option value="30">last 30 days</option>
+                <option value="90" selected>last 90 days</option>
+                <option value="180">last 180 days</option>
+                <option value="365">last 365 days</option>
+            </select>
+            <button onclick="loadBiggestRaises()">▸ REFRESH</button>
+            <button onclick="backfillFormD()" style="margin-left:8px; border-color:var(--accent); color:var(--accent);">▸ BACKFILL FORM D XML</button>
+        </div>
+        <div id="biggest-raises-list">click ▸ REFRESH</div>
+        <div id="form-d-detail" style="margin-top:14px;"></div>
+    </section>
+
+    <!-- v22: FUND METADATA + DRY POWDER tracker -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>FUND TRACKER -- AUM + DRY POWDER</h2>
+            <span class="tile-sub">Form ADV + manual entries · 13F position pull per fund · dry powder = rough estimate</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadFunds()">▸ REFRESH</button>
+            <button onclick="toggleFundForm()" style="margin-left:8px; border-color:var(--ok); color:var(--ok);">▸ ADD FUND</button>
+        </div>
+        <div id="fund-add-form" style="display:none; margin-top:10px; padding:10px; background:var(--bg); border:1px solid var(--border);">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <label style="font-size:10px;">Fund name <input type="text" id="fund-name" placeholder="Sequoia Capital Growth Fund III"></label>
+                <label style="font-size:10px;">CIK (optional) <input type="text" id="fund-cik" placeholder="0001234567"></label>
+                <label style="font-size:10px;">AUM ($) <input type="number" id="fund-aum" placeholder="500000000"></label>
+                <label style="font-size:10px;">AUM as of <input type="date" id="fund-aum-date"></label>
+                <label style="font-size:10px;">Vintage year <input type="text" id="fund-vintage" placeholder="2022"></label>
+                <label style="font-size:10px;">Strategy <input type="text" id="fund-strategy" placeholder="growth equity"></label>
+                <label style="font-size:10px; grid-column:span 2;">Notes <input type="text" id="fund-notes" placeholder="any context"></label>
+            </div>
+            <button onclick="submitFundForm()" style="margin-top:8px; border-color:var(--ok); color:var(--ok);">▸ SAVE</button>
+        </div>
+        <div id="funds-list" style="margin-top:10px;">click ▸ REFRESH</div>
+        <div id="fund-detail" style="margin-top:14px;"></div>
+    </section>
+
+    <!-- BOTTOM: VC database table (long, scroll-heavy, lives at the bottom) -->
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>VC DATABASE -- PRIVATE FUNDING ROUNDS</h2>
+            <span class="tile-sub">SEC Form D + TechCrunch · daily ingestion · sector-classified</span>
+        </div>
+        <div id="vc-stats" style="margin-bottom: 14px;"></div>
+        <div class="research-controls">
+            <select id="vc-sector">
+                <option value="">all sectors</option>
+            </select>
+            <input type="text" id="vc-search" placeholder="company name search…">
+            <button onclick="loadVCCompanies()">▸ SEARCH</button>
+            <button onclick="ingestVCNow()" style="margin-left: 8px; border-color: var(--ok); color: var(--ok);">▸ RUN SEC INGEST</button>
+            <button onclick="ingestTCNow()" style="margin-left: 4px; border-color: var(--ok); color: var(--ok);">▸ RUN TC INGEST</button>
+        </div>
+        <div id="vc-companies-list"></div>
+    </section>
+
+</main>
+
+<script>
+// ============================================================================
+// VC DATABASE
+// ============================================================================
+async function loadVCStats() {
+    try {
+        const r = await fetch('/api/vc/stats');
+        const data = await r.json();
+        const lastRunStr = data.last_run
+            ? data.last_run.run_ts.replace('T', ' ').substring(0, 16)
+              + ' (+' + data.last_run.companies_added + ' co, +' + data.last_run.rounds_added + ' rounds)'
+            : 'never';
+        document.getElementById('vc-stats').innerHTML = `
+            <div style="font-size: 11px; color: var(--ink-dim);">
+              <strong style="color:var(--ink)">${data.total_companies}</strong> companies ·
+              <strong style="color:var(--ink)">${data.total_rounds}</strong> rounds ·
+              <strong style="color:var(--ink)">${data.sectors.length}</strong> sectors ·
+              last run: ${lastRunStr}
+            </div>
+        `;
+    } catch (err) {
+        document.getElementById('vc-stats').innerHTML =
+            '<div class="empty">stats failed: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function loadVCSectors() {
+    try {
+        const r = await fetch('/api/vc/sectors');
+        const data = await r.json();
+        const sel = document.getElementById('vc-sector');
+        const current = sel.value;
+        sel.innerHTML = '<option value="">all sectors</option>' +
+            data.sectors.map(s => `<option value="${esc(s.sector)}">${esc(s.sector)} (${s.count})</option>`).join('');
+        sel.value = current;
+        sel.addEventListener('change', loadVCCompanies);
+    } catch (err) {}
+}
+
+async function loadVCCompanies() {
+    const sector = document.getElementById('vc-sector').value;
+    const search = document.getElementById('vc-search').value;
+    const el = document.getElementById('vc-companies-list');
+    el.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const params = new URLSearchParams();
+        if (sector) params.append('sector', sector);
+        if (search) params.append('search', search);
+        params.append('limit', '100');
+        const r = await fetch('/api/vc/companies?' + params);
+        const data = await r.json();
+        if (!data.companies || !data.companies.length) {
+            el.innerHTML = '<div class="empty">no companies match</div>';
+            return;
+        }
+        el.innerHTML = `
+            <table class="research-table">
+              <thead><tr>
+                <th>Name</th><th>Sector</th><th>CIK</th><th>First Seen</th><th>Description</th>
+              </tr></thead>
+              <tbody>
+              ${data.companies.map(c => `
+                <tr>
+                  <td><strong>${esc(c.name)}</strong></td>
+                  <td>${esc(c.sector || '--')}</td>
+                  <td>${esc(c.cik || '--')}</td>
+                  <td><span style="font-size:10px;">${esc((c.first_seen_ts || '').substring(0, 10))}</span></td>
+                  <td class="vc-desc">${esc((c.description || '').substring(0, 200))}</td>
+                </tr>
+              `).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function ingestVCNow() {
+    if (!confirm('Run SEC Form D ingest now? Will fetch up to 100 recent filings.')) return;
+    try {
+        const r = await fetch('/api/vc/ingest_now', { method: 'POST' });
+        const data = await r.json();
+        if (data.ok) {
+            alert(`Ingest complete: +${data.companies_added} companies, +${data.rounds_added} rounds (${data.skipped_dup || 0} duplicates skipped)`);
+        } else {
+            alert('Ingest failed: ' + (data.error || 'unknown'));
+        }
+        await loadVCStats();
+        await loadVCCompanies();
+    } catch (err) { alert('error: ' + err); }
+}
+
+async function ingestTCNow() {
+    if (!confirm('Run TechCrunch ingest now? Pulls latest funding articles, may take 30-60s for sector classification.')) return;
+    try {
+        const r = await fetch('/api/vc/techcrunch_ingest_now', { method: 'POST' });
+        const data = await r.json();
+        if (data.ok) {
+            alert(`TC ingest: +${data.companies_added} companies, +${data.rounds_added} rounds (${data.skipped_dup || 0} duplicates, ${data.articles_pulled} articles)`);
+        } else {
+            alert('TC ingest failed: ' + (data.error || 'unknown'));
+        }
+        await loadVCStats();
+        await loadVCCompanies();
+    } catch (err) { alert('error: ' + err); }
+}
+
+// ============================================================================
+// SECTOR VELOCITY
+// ============================================================================
+async function loadSectorVelocity() {
+    const el = document.getElementById('sector-velocity');
+    el.innerHTML = '<span class="dim">computing…</span>';
+    try {
+        const r = await fetch('/api/vc/sector_velocity');
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        if (!data.sectors.length) {
+            el.innerHTML = '<div class="empty">no sectors with data yet · run VC ingest first</div>';
+            return;
+        }
+        el.innerHTML = `
+            <table class="research-table">
+              <thead><tr>
+                <th>Sector</th><th>7d</th><th>30d</th><th>Velocity</th><th>New (7d)</th><th>Total</th><th>Watch</th>
+              </tr></thead>
+              <tbody>
+              ${data.sectors.map(s => {
+                const heat = s.is_heating ? '🔥' : s.is_cooling ? '❄️' : '';
+                const velColor = s.is_heating ? '#FF7A45'
+                               : s.is_cooling ? '#5BA3F5' : '#9AA8B5';
+                return `
+                  <tr style="cursor:pointer;" onclick="document.getElementById('sector-deep-pick').value='${esc(s.sector)}'; loadSectorDeepDive();">
+                    <td>${heat} <strong>${esc(s.sector)}</strong></td>
+                    <td>${s.rounds_7d}</td>
+                    <td>${s.rounds_30d}</td>
+                    <td style="color:${velColor}; font-weight:600;">${s.velocity_ratio.toFixed(2)}x</td>
+                    <td>${s.new_companies_7d}</td>
+                    <td>${s.total_companies}</td>
+                    <td onclick="event.stopPropagation(); quickWatchSector('${esc(s.sector)}', ${s.velocity_ratio});" style="cursor:pointer; color:var(--accent); font-size:10px;">▸ WATCH</td>
+                  </tr>
+                `;
+              }).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+// ============================================================================
+// SECTOR DEEP-DIVE
+// ============================================================================
+async function loadSectorDeepDive() {
+    const sector = document.getElementById('sector-deep-pick').value;
+    const el = document.getElementById('sector-deep');
+    if (!sector) { el.innerHTML = '<div class="empty">pick a sector first</div>'; return; }
+    el.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const r = await fetch('/api/vc/sector/' + encodeURIComponent(sector));
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        const weeklyHtml = data.weekly_velocity.length
+            ? `<div style="margin-bottom:14px;">
+                 <div style="font-size:11px; color:var(--accent); font-weight:600; margin-bottom:6px;">FUNDING VELOCITY (last 12 weeks)</div>
+                 <div style="display:flex; gap:2px; align-items:flex-end; height:50px; background:var(--bg); padding:4px; border:1px solid var(--border);">
+                   ${(() => {
+                     const max = Math.max(...data.weekly_velocity.map(w => w.rounds), 1);
+                     return data.weekly_velocity.map(w => `
+                       <div title="${esc(w.week)}: ${w.rounds} rounds"
+                            style="flex:1; background:var(--accent); height:${(w.rounds/max)*100}%; min-height:1px;"></div>
+                     `).join('');
+                   })()}
+                 </div>
+                 <div style="font-size:9px; color:var(--ink-faint); margin-top:2px; display:flex; justify-content:space-between;">
+                   <span>${esc((data.weekly_velocity[0] || {}).week || '')}</span>
+                   <span>${esc((data.weekly_velocity[data.weekly_velocity.length-1] || {}).week || '')}</span>
+                 </div>
+               </div>`
+            : '';
+        el.innerHTML = `
+            <div style="font-size:13px; margin-bottom:8px;">
+              <strong>${esc(data.sector)}</strong> ·
+              ${data.total_companies} companies · ${data.total_rounds} recent rounds
+            </div>
+            ${weeklyHtml}
+            <table class="research-table">
+              <thead><tr><th>Date</th><th>Company</th><th>Excerpt</th></tr></thead>
+              <tbody>
+              ${data.recent_rounds.slice(0, 20).map(r => `
+                <tr>
+                  <td><span style="font-size:10px;">${esc(r.filing_date)}</span></td>
+                  <td><strong>${esc(r.company_name)}</strong></td>
+                  <td class="vc-desc">${esc((r.raw_excerpt || '').substring(0,120))}</td>
+                </tr>
+              `).join('')}
+              </tbody>
+            </table>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadVCStats();
+    loadVCSectors();
+    loadVCCompanies();
+    loadSectorVelocity();   // small enough to auto-load on page open
+    loadBiggestRaises();    // v22: leaderboard auto-load
+    loadFunds();            // v22: fund list auto-load
+
+    document.getElementById('vc-search').addEventListener('keydown', e => {
+        if (e.key === 'Enter') loadVCCompanies();
+    });
+});
+
+// v20b: quick-watch helpers (same as research.html)
+async function _quickWatchPost(kind, label, target, op, value, params) {
+    const fd = new FormData();
+    fd.append('kind', kind);
+    fd.append('label', label);
+    fd.append('target', target);
+    fd.append('threshold_op', op);
+    fd.append('threshold_value', String(value));
+    fd.append('params_json', JSON.stringify(params || {}));
+    try {
+        const r = await fetch('/api/watchlist/quick_add', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) alert('Added: ' + label);
+        else alert('add failed: ' + (data.error || 'unknown'));
+    } catch (e) { alert('error: ' + e); }
+}
+function quickWatchSector(sectorName, currentVelocity) {
+    const target = Math.max(1.5, currentVelocity * 1.2).toFixed(2);
+    _quickWatchPost('vc_sector', `${sectorName} velocity >${target}x`, sectorName, 'cross_above', target);
+}
+
+// =====================================================================
+// v22: Form D enrichment UI
+// =====================================================================
+
+function fmtMoney(x) {
+    if (x === null || x === undefined) return '--';
+    const n = Number(x);
+    if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
+    return '$' + n.toFixed(0);
+}
+
+async function loadBiggestRaises() {
+    const el = document.getElementById('biggest-raises-list');
+    el.innerHTML = '<span class="dim">loading…</span>';
+    const days = document.getElementById('raises-window').value || 90;
+    try {
+        const r = await fetch('/api/vc/biggest_raises?days=' + days + '&limit=25');
+        const data = await r.json();
+        if (!data.raises || !data.raises.length) {
+            el.innerHTML = '<div class="empty">no parsed Form D data yet -- click ▸ BACKFILL FORM D XML</div>';
+            return;
+        }
+        el.innerHTML = `
+          <table class="research-table">
+            <thead><tr>
+              <th>Filing Date</th><th>Company</th><th>Sector / Industry</th>
+              <th>Offering</th><th>Sold</th><th>% Filled</th><th>Investors</th><th>Min</th><th></th>
+            </tr></thead>
+            <tbody>
+              ${data.raises.map(r => {
+                const filled = r.total_offering_amount > 0
+                    ? ((r.total_amount_sold || 0) / r.total_offering_amount * 100).toFixed(0) + '%'
+                    : '--';
+                const ind = r.industry_group || r.sector || '--';
+                const amend = r.is_amendment ? ' <span style="color:#aa8;">(amd)</span>' : '';
+                return `
+                  <tr>
+                    <td><strong>${r.filing_date}</strong>${amend}</td>
+                    <td>${esc(r.name)}</td>
+                    <td><span style="font-size:10px;">${esc(ind)}</span></td>
+                    <td>${fmtMoney(r.total_offering_amount)}</td>
+                    <td>${fmtMoney(r.total_amount_sold)}</td>
+                    <td>${filled}</td>
+                    <td>${r.num_investors_already || '--'}</td>
+                    <td>${fmtMoney(r.min_investment)}</td>
+                    <td><button class="strategy-toggle-btn" onclick="viewFormDDetail('${r.round_id}')">▸ DETAIL</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+    } catch (e) { el.innerHTML = '<div class="empty">error: ' + esc(String(e)) + '</div>'; }
+}
+
+async function viewFormDDetail(roundId) {
+    const el = document.getElementById('form-d-detail');
+    el.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const r = await fetch('/api/vc/round_detail/' + encodeURIComponent(roundId));
+        const data = await r.json();
+        if (!data.ok) { el.innerHTML = '<div class="empty">' + esc(data.error || 'not found') + '</div>'; return; }
+        const d = data.detail;
+        const persons = (d.related_persons || []).map(p =>
+            `<li><strong>${esc(p.name || '?')}</strong> -- ${esc((p.roles || []).join(', '))}</li>`
+        ).join('');
+        el.innerHTML = `
+          <div class="brief-card priority-1">
+            <div class="brief-card-head"><h3>FORM D DETAIL -- ${esc(d.issuer_name || '?')}</h3></div>
+            <table class="research-table" style="margin-top:8px;">
+              <tbody>
+                <tr><td><strong>CIK</strong></td><td>${esc(d.cik || '--')}</td>
+                    <td><strong>Industry</strong></td><td>${esc(d.industry_group || '--')}</td></tr>
+                <tr><td><strong>Jurisdiction</strong></td><td>${esc(d.jurisdiction || '--')}</td>
+                    <td><strong>Entity type</strong></td><td>${esc(d.entity_type || '--')}</td></tr>
+                <tr><td><strong>Year of inc</strong></td><td>${esc(d.year_of_inc || '--')}</td>
+                    <td><strong>Revenue range</strong></td><td>${esc(d.issuer_revenue_range || '--')}</td></tr>
+                <tr><td><strong>Total offered</strong></td><td>${fmtMoney(d.total_offering_amount)}</td>
+                    <td><strong>Total sold</strong></td><td>${fmtMoney(d.total_amount_sold)}</td></tr>
+                <tr><td><strong>Remaining</strong></td><td>${fmtMoney(d.total_remaining)}</td>
+                    <td><strong>Min investment</strong></td><td>${fmtMoney(d.min_investment)}</td></tr>
+                <tr><td><strong>Investors (so far)</strong></td><td>${d.num_investors_already || '--'}</td>
+                    <td><strong>Filing type</strong></td><td>${esc(d.type_of_filing || '--')}${d.is_amendment ? ' (amendment)' : ''}</td></tr>
+                <tr><td><strong>Date of 1st sale</strong></td><td>${esc(d.date_of_first_sale || (d.yet_to_occur ? 'yet to occur' : '--'))}</td>
+                    <td><strong>Exemptions</strong></td><td>${esc(d.exemptions_claimed || '--')}</td></tr>
+                <tr><td><strong>Sales compensation</strong></td><td>${fmtMoney(d.sales_compensation)}</td>
+                    <td><strong>Finders fees</strong></td><td>${fmtMoney(d.finders_fees)}</td></tr>
+              </tbody>
+            </table>
+            ${d.use_of_proceeds_excerpt ? `
+              <div style="margin-top:8px;"><strong>Use of proceeds:</strong>
+                <div style="font-size:11px; padding:6px; background:var(--bg); margin-top:4px;">${esc(d.use_of_proceeds_excerpt)}</div>
+              </div>` : ''}
+            ${persons ? `
+              <div style="margin-top:8px;"><strong>Related persons:</strong>
+                <ul style="font-size:11px;">${persons}</ul>
+              </div>` : ''}
+            ${d.primary_doc_url ? `
+              <div style="margin-top:8px; font-size:10px;">
+                <a href="${esc(d.primary_doc_url)}" target="_blank" style="color:var(--accent);">▸ View raw primary_doc.xml on SEC</a>
+              </div>` : ''}
+          </div>
+        `;
+    } catch (e) { el.innerHTML = '<div class="empty">error: ' + esc(String(e)) + '</div>'; }
+}
+
+async function backfillFormD() {
+    if (!confirm('Backfill Form D XML data?\n\nThis fetches primary_doc.xml from SEC for every Form D filing that has not been parsed. Throttled to ~7 req/s. For 630 filings this takes ~90 seconds.\n\nProceed?')) return;
+    const el = document.getElementById('biggest-raises-list');
+    el.innerHTML = '<div class="empty">backfilling Form D data from SEC... this takes ~90 seconds for 630 filings. Do not close this tab.</div>';
+    try {
+        const fd = new FormData();
+        fd.append('limit', '2000');
+        const r = await fetch('/api/vc/backfill_form_d', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) {
+            alert(`Backfill complete:\n  attempted: ${data.attempted}\n  parsed: ${data.parsed}\n  failed: ${data.failed}\n  skipped: ${data.skipped}`);
+            loadBiggestRaises();
+        } else {
+            alert('Backfill failed: ' + (data.error || 'unknown'));
+        }
+    } catch (e) { alert('error: ' + e); }
+}
+
+// =====================================================================
+// v22: Fund tracker UI
+// =====================================================================
+
+async function loadFunds() {
+    const el = document.getElementById('funds-list');
+    el.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const r = await fetch('/api/vc/funds');
+        const data = await r.json();
+        if (!data.funds || !data.funds.length) {
+            el.innerHTML = '<div class="empty">no funds tracked yet -- click ▸ ADD FUND</div>';
+            return;
+        }
+        el.innerHTML = `
+          <table class="research-table">
+            <thead><tr>
+              <th>Fund</th><th>Adviser</th><th>AUM</th><th>Vintage</th><th>Strategy</th><th>Notes</th><th></th>
+            </tr></thead>
+            <tbody>
+              ${data.funds.map(f => `
+                <tr>
+                  <td><strong>${esc(f.fund_name)}</strong>${f.fund_cik ? `<br><span style="font-size:9px;">CIK ${esc(f.fund_cik)}</span>` : ''}</td>
+                  <td>${esc(f.adviser_name || '--')}</td>
+                  <td>${fmtMoney(f.aum_usd)}${f.aum_as_of ? `<br><span style="font-size:9px;">as of ${esc(f.aum_as_of)}</span>` : ''}</td>
+                  <td>${esc(f.fund_vintage || '--')}</td>
+                  <td>${esc(f.primary_strategy || '--')}</td>
+                  <td><span style="font-size:10px;">${esc((f.notes || '').substring(0, 80))}</span></td>
+                  <td>
+                    <button class="strategy-toggle-btn" onclick="viewFundDetail('${f.id}')">▸ DETAIL</button>
+                    ${f.fund_cik ? `<button class="strategy-toggle-btn" style="margin-left:2px;" onclick="ingest13fForFund('${f.id}')" title="pull most recent 13F positions">▸ 13F</button>` : ''}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+    } catch (e) { el.innerHTML = '<div class="empty">error: ' + esc(String(e)) + '</div>'; }
+}
+
+function toggleFundForm() {
+    const f = document.getElementById('fund-add-form');
+    f.style.display = (f.style.display === 'none') ? 'block' : 'none';
+}
+
+async function submitFundForm() {
+    const fd = new FormData();
+    fd.append('fund_name', document.getElementById('fund-name').value.trim());
+    const cik = document.getElementById('fund-cik').value.trim();
+    const aum = document.getElementById('fund-aum').value.trim();
+    const aumDate = document.getElementById('fund-aum-date').value.trim();
+    const vintage = document.getElementById('fund-vintage').value.trim();
+    const strategy = document.getElementById('fund-strategy').value.trim();
+    const notes = document.getElementById('fund-notes').value.trim();
+    if (!fd.get('fund_name')) { alert('fund name required'); return; }
+    if (cik) fd.append('fund_cik', cik);
+    if (aum) fd.append('aum_usd', aum);
+    if (aumDate) fd.append('aum_as_of', aumDate);
+    if (vintage) fd.append('fund_vintage', vintage);
+    if (strategy) fd.append('primary_strategy', strategy);
+    if (notes) fd.append('notes', notes);
+    try {
+        const r = await fetch('/api/vc/funds/upsert', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) {
+            // Clear form
+            ['fund-name','fund-cik','fund-aum','fund-aum-date','fund-vintage','fund-strategy','fund-notes'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
+            toggleFundForm();
+            loadFunds();
+        } else {
+            alert('save failed: ' + (data.error || 'unknown'));
+        }
+    } catch (e) { alert('error: ' + e); }
+}
+
+async function viewFundDetail(fundId) {
+    const el = document.getElementById('fund-detail');
+    el.innerHTML = '<span class="dim">loading…</span>';
+    try {
+        const [dpR, posR] = await Promise.all([
+            fetch('/api/vc/funds/' + encodeURIComponent(fundId) + '/dry_powder').then(r => r.json()),
+            fetch('/api/vc/funds/' + encodeURIComponent(fundId) + '/positions?limit=20').then(r => r.json()),
+        ]);
+        if (!dpR.ok) { el.innerHTML = '<div class="empty">' + esc(dpR.error || 'error') + '</div>'; return; }
+        const positionsHtml = (posR.positions || []).length
+            ? `<table class="research-table" style="margin-top:8px;">
+                 <thead><tr><th>Issuer</th><th>Value</th><th>Class</th><th>Type</th></tr></thead>
+                 <tbody>${posR.positions.map(p => `
+                   <tr><td>${esc(p.issuer_name)}</td>
+                       <td>${fmtMoney(p.value_usd)}</td>
+                       <td><span style="font-size:10px;">${esc(p.class_title || '--')}</span></td>
+                       <td><span style="font-size:10px;">${esc(p.investment_type || '--')}</span></td></tr>
+                 `).join('')}</tbody>
+               </table>`
+            : '<div class="empty" style="margin-top:8px;">no 13F positions on file -- click ▸ 13F to pull from SEC</div>';
+        el.innerHTML = `
+          <div class="brief-card priority-1">
+            <div class="brief-card-head"><h3>${esc(dpR.fund_name)}</h3></div>
+            <table class="research-table">
+              <tbody>
+                <tr><td><strong>AUM</strong></td><td>${fmtMoney(dpR.aum_usd)}${dpR.aum_as_of ? ` <span style="font-size:9px;">as of ${esc(dpR.aum_as_of)}</span>` : ''}</td>
+                    <td><strong>13F Deployed</strong></td><td>${fmtMoney(dpR.deployed_13f_usd)}</td></tr>
+                <tr><td><strong>Dry Powder (rough)</strong></td><td colspan="3" style="color:var(--accent); font-weight:700;">${fmtMoney(dpR.dry_powder_estimate)}</td></tr>
+                <tr><td><strong>Positions</strong></td><td>${dpR.positions_count}</td>
+                    <td><strong>Last 13F</strong></td><td>${esc(dpR.last_13f_date || '--')}</td></tr>
+              </tbody>
+            </table>
+            <div style="font-size:10px; color:var(--ink-faint); margin-top:6px; padding:6px; border-left:2px solid var(--accent);">${esc(dpR.formula_notes)}</div>
+            ${positionsHtml}
+          </div>
+        `;
+    } catch (e) { el.innerHTML = '<div class="empty">error: ' + esc(String(e)) + '</div>'; }
+}
+
+async function ingest13fForFund(fundId) {
+    if (!confirm('Pull most recent 13F filing from SEC for this fund?\n\nMay take 5-15 seconds (one or two SEC API calls).')) return;
+    try {
+        const r = await fetch('/api/vc/funds/' + encodeURIComponent(fundId) + '/ingest_13f', { method: 'POST' });
+        const data = await r.json();
+        if (data.ok) {
+            alert(`13F ingested:\n  Fund: ${data.fund_name}\n  Quarter: ${data.filing_quarter}\n  Date: ${data.filing_date}\n  Positions: ${data.positions_added}`);
+            viewFundDetail(fundId);
+            loadFunds();
+        } else {
+            alert('13F ingest failed: ' + (data.error || 'unknown'));
+        }
+    } catch (e) { alert('error: ' + e); }
+}
+</script>
+{% endblock %}

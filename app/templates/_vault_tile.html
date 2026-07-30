@@ -1,0 +1,178 @@
+<div class="tile-head">
+    <h2>VAULT</h2>
+    <span class="tile-sub">
+        {% if btc_usd %}
+            BTC ${{ "{:,.0f}".format(btc_usd) }}{% if price_stale %} <small style="color:#c44;">(stale)</small>{% endif %}
+        {% else %}
+            offline
+        {% endif %}
+    </span>
+</div>
+<div class="tile-body" style="padding: 10px;">
+    {% if wallets %}
+        <ul style="list-style: none; padding: 0; margin: 0;">
+            {% for w in wallets[:6] %}
+                <li style="padding: 6px 0; border-bottom: 1px solid var(--rule-dim);">
+                    <div style="display: flex; justify-content: space-between;">
+                        <span style="font-weight: 500;">{{ w.label }}</span>
+                        <span style="font-family: monospace; font-size: 0.85em;">
+                            {% if w.total_balance_sat is not none %}
+                                {{ "{:.8f}".format(w.total_balance_sat / 1e8) }} BTC
+                            {% else %}
+                                <span style="color: var(--ink-dim);">—</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between;
+                                font-size: 0.78em; color: var(--ink-dim);">
+                        <span>
+                            {{ w.chain }} · {{ w.wallet_type }}
+                            · {{ w.address_count }} addr{% if w.address_count != 1 %}s{% endif %}
+                        </span>
+                        <span>
+                            {% if w.total_balance_sat and btc_usd %}
+                                ${{ "{:,.0f}".format(w.total_balance_sat / 1e8 * btc_usd) }}
+                            {% endif %}
+                        </span>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+        {% if total_sat and btc_usd %}
+            <div style="margin-top: 8px; padding-top: 8px;
+                        border-top: 1px solid var(--rule);
+                        font-weight: 500;
+                        display: flex; justify-content: space-between;">
+                <span>Total</span>
+                <span>
+                    {{ "{:.8f}".format(total_sat / 1e8) }} BTC
+                    · ${{ "{:,.0f}".format(total_sat / 1e8 * btc_usd) }}
+                </span>
+            </div>
+        {% elif total_sat %}
+            <div style="margin-top: 8px; padding-top: 8px;
+                        border-top: 1px solid var(--rule);
+                        font-weight: 500;">
+                Total: {{ "{:.8f}".format(total_sat / 1e8) }} BTC
+            </div>
+        {% endif %}
+    {% else %}
+        <div style="color: var(--ink-dim); font-size: 0.9em; padding: 8px 0;">
+            No watched wallets yet.
+            <code style="font-size: 0.82em;">POST /api/vault/wallets</code>
+            then add addresses.
+        </div>
+    {% endif %}
+
+    <!-- home2g: watch-only multi-chain address viewer. The input PHYSICALLY
+         rejects private keys / seed phrases (validated server-side too). -->
+    <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule);">
+        <div style="font-size: 0.82em; color: var(--ink-dim); margin-bottom: 6px;">
+            Add a WATCH-ONLY public address or xpub (BTC / ETH / SOL). Never a
+            private key or seed phrase — those stay cold, off this machine.
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <input id="vault-addr-input" type="text" autocomplete="off" spellcheck="false"
+                placeholder="public address or xpub"
+                oninput="vaultValidateAddr()"
+                style="flex:1; min-width:200px; padding:6px 8px; background:var(--bg-raised);
+                       border:1px solid var(--border); color:var(--ink);
+                       border-radius:3px; font-family:monospace; font-size:11px;">
+            <input id="vault-addr-label" type="text" placeholder="label (optional)"
+                style="width:120px; padding:6px 8px; background:var(--bg-raised);
+                       border:1px solid var(--border); color:var(--ink);
+                       border-radius:3px; font-family:inherit; font-size:11px;">
+            <button id="vault-addr-btn" class="lb-btn" onclick="vaultAddAddr()"
+                style="padding:6px 12px; cursor:pointer;" disabled>ADD WATCH</button>
+        </div>
+        <div id="vault-addr-status" style="font-size:11px; margin-top:6px; min-height:14px;"></div>
+    </div>
+
+    <div style="margin-top: 8px; font-size: 0.78em; color: var(--ink-dim);">
+        Watch-only, multi-chain. Balances use known public endpoints
+        (Esplora / EVM RPC / Solana RPC). Hardware wallets (Ledger / Trezor /
+        Coldcard) in a later pass. This field cannot accept a private key.
+    </div>
+</div>
+
+<script>
+let _vaultAddrValid = false;
+let _vaultAddrChain = null;
+
+async function vaultValidateAddr() {
+    const input = document.getElementById('vault-addr-input');
+    const status = document.getElementById('vault-addr-status');
+    const btn = document.getElementById('vault-addr-btn');
+    const val = input.value.trim();
+    _vaultAddrValid = false; _vaultAddrChain = null; btn.disabled = true;
+    if (!val) { status.textContent = ''; return; }
+    try {
+        const r = await fetch('/api/vault/validate_address', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ address: val }), credentials: 'same-origin',
+        });
+        const d = await r.json();
+        if (d.ok) {
+            _vaultAddrValid = true; _vaultAddrChain = d.chain;
+            status.innerHTML = `<span style="color:#5a9;">✓ ${d.chain} ${d.kind} — watch-only</span>`;
+            btn.disabled = false;
+        } else if (d.private_key_rejected) {
+            // The safety property firing — loud, distinct from a format error.
+            status.innerHTML = `<span style="color:#e55; font-weight:600;">⛔ REJECTED — that looks like a PRIVATE KEY or seed phrase. This field is watch-only and will never accept one. Keep secrets cold.</span>`;
+        } else {
+            status.innerHTML = `<span style="color:var(--ink-dim);">${d.reason || 'not a recognized address'}</span>`;
+        }
+    } catch (e) {
+        status.textContent = 'validation error: ' + e.message;
+    }
+}
+
+async function vaultAddAddr() {
+    if (!_vaultAddrValid) return;
+    const input = document.getElementById('vault-addr-input');
+    const label = document.getElementById('vault-addr-label').value.trim();
+    const status = document.getElementById('vault-addr-status');
+    const val = input.value.trim();
+    status.textContent = 'adding…';
+    try {
+        // Ensure a wallet for this chain exists, then add the address.
+        const wlResp = await fetch('/api/vault/wallets', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({
+                label: label || (_vaultAddrChain + ' watch'),
+                chain: _vaultAddrChain, wallet_type: 'watch-only-addresses'
+            }), credentials: 'same-origin',
+        });
+        if (!wlResp.ok) {
+            const e = await wlResp.json().catch(() => ({}));
+            status.textContent = 'could not create wallet: ' + (e.detail || wlResp.status);
+            return;
+        }
+        const wl = await wlResp.json();
+        const walletId = wl.wallet_id || wl.id;
+        if (!walletId) {
+            status.textContent = 'wallet create returned no id; not proceeding';
+            return;
+        }
+        const r = await fetch(`/api/vault/wallets/${walletId}/addresses`, {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ address: val }), credentials: 'same-origin',
+        });
+        if (r.ok) {
+            status.innerHTML = '<span style="color:#5a9;">✓ added (watch-only)</span>';
+            input.value = ''; document.getElementById('vault-addr-label').value = '';
+            document.getElementById('vault-addr-btn').disabled = true;
+            setTimeout(() => window.location.reload(), 700);
+        } else {
+            const d = await r.json();
+            if (r.status === 422) {
+                status.innerHTML = `<span style="color:#e55; font-weight:600;">⛔ ${d.detail}</span>`;
+            } else {
+                status.textContent = 'failed: ' + (d.detail || r.status);
+            }
+        }
+    } catch (e) {
+        status.textContent = 'error: ' + e.message;
+    }
+}
+</script>

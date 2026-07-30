@@ -1,0 +1,347 @@
+{% extends "_base.html" %}
+{% set active_tab = "paul" %}
+{% block title %}TRADER — Live Polymarket{% endblock %}
+{% block content %}
+<style>
+    .paul-page { padding: 16px; max-width: 1200px; margin: 0 auto; }
+    .paul-page h1 { margin: 0 0 6px 0; font-size: 22px; }
+    .paul-page .lede { color: var(--ink-dim); margin-bottom: 18px; font-size: 13px; }
+
+    .paul-summary {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    .paul-summary .stat {
+        background: #181826;
+        padding: 12px;
+        border-radius: 6px;
+        text-align: center;
+    }
+    .paul-summary .stat .value {
+        font-size: 22px; font-weight: 600; color: #79c8ff;
+    }
+    .paul-summary .stat .label {
+        font-size: 11px; color: var(--ink-dim); margin-top: 4px;
+    }
+
+    .paul-section {
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        margin-bottom: 18px;
+    }
+    .paul-section .head {
+        background: #181826;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--rule-dim);
+        font-size: 14px;
+        font-weight: 600;
+    }
+    .paul-section .body { padding: 12px 14px; }
+
+    .order-form input, .order-form select {
+        background: #1c1c2a;
+        border: 1px solid var(--rule-dim);
+        color: var(--ink);
+        padding: 6px 8px;
+        font-family: inherit;
+        font-size: 12px;
+        border-radius: 3px;
+    }
+    .order-form { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
+    .order-form button {
+        background: #2d4a8f; border: none; color: white;
+        padding: 6px 14px; font-size: 12px; border-radius: 3px; cursor: pointer;
+    }
+    .order-form button:hover { background: #3a5cb3; }
+
+    .listing { font-size: 12px; }
+    .listing-row {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--rule-dim);
+        display: flex;
+        justify-content: space-between;
+    }
+    .status-tag {
+        font-family: monospace; font-size: 10px;
+        padding: 1px 6px; border-radius: 2px;
+    }
+    .status-pending  { background: #1a1a2e; color: #b3b3ff; }
+    .status-placed   { background: #14361f; color: #79e08f; }
+    .status-filled   { background: #14361f; color: #79e08f; }
+    .status-failed   { background: #361414; color: #e07979; }
+    .status-cancelled{ background: #2a2a2a; color: #999; }
+
+    .pin-warning {
+        background: #2d2a14;
+        border: 1px solid #d4c879;
+        color: #d4c879;
+        padding: 10px;
+        border-radius: 4px;
+        font-size: 12px;
+        margin-bottom: 12px;
+    }
+</style>
+
+<div class="paul-page">
+    <h1>TRADER — Live Polymarket Trading</h1>
+    <p class="lede">
+        Operator's live trading view.  Paul vs Paulie — same markets, you against the bot.
+        Trades route through your Polymarket account; every order is PIN-gated and chain-signed
+        for forensic parity with Paulie's <code>trade/v1</code> trail.
+        <br>
+        See arena scoreboard at <a href="/paul" style="color:#79c8ff;">/paul</a>;
+        this view (<code>/paul/live</code>) is where you place real orders.
+    </p>
+
+    <div class="paul-summary">
+        <div class="stat">
+            <div class="value">{{ summary.open_orders }}</div>
+            <div class="label">Open orders</div>
+        </div>
+        <div class="stat">
+            <div class="value">{{ summary.filled_orders }}</div>
+            <div class="label">Filled</div>
+        </div>
+        <div class="stat">
+            <div class="value">${{ "%.2f"|format(summary.total_invested_usdc) }}</div>
+            <div class="label">Invested (USDC)</div>
+        </div>
+        <div class="stat">
+            <div class="value">{{ summary.open_positions }}</div>
+            <div class="label">Open positions</div>
+        </div>
+    </div>
+
+    <div class="pin-warning">
+        ⚠ Placing an order requires your <strong>room:office</strong> PIN.
+        This is real money on Polymarket.  L1 wallet integration is deferred —
+        for now, the order records in the chain (forensic), you place manually on
+        polymarket.com, and then mark it filled here.
+    </div>
+
+    <!-- Order entry -->
+    <div class="paul-section">
+        <div class="head">Place an order</div>
+        <div class="body">
+            <div class="order-form">
+                <input id="market-slug" type="text" placeholder="market slug (e.g. will-x-happen)">
+                <select id="outcome">
+                    <option value="YES">YES</option>
+                    <option value="NO">NO</option>
+                </select>
+                <select id="side">
+                    <option value="BUY">BUY</option>
+                    <option value="SELL">SELL</option>
+                </select>
+                <input id="size-usdc" type="number" step="0.01" placeholder="size USDC">
+                <input id="limit-price" type="number" step="0.001" min="0" max="1" placeholder="limit (0-1)">
+                <button onclick="createOrder()">Record</button>
+            </div>
+            <div id="order-result" style="margin-top: 8px; font-size: 12px;"></div>
+        </div>
+    </div>
+
+    <!-- Positions -->
+    <div class="paul-section">
+        <div class="head">Open positions ({{ positions|length }})</div>
+        <div class="body">
+            {% if positions %}
+                <div class="listing">
+                    {% for p in positions %}
+                        <div class="listing-row">
+                            <div>
+                                <strong>{{ p.market_slug }}</strong> · {{ p.outcome }}
+                            </div>
+                            <div>
+                                {{ "%.3f"|format(p.shares) }} shares @
+                                ${{ "%.3f"|format(p.avg_cost) }} avg
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div style="font-size: 12px; color: var(--ink-dim);">No positions yet.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Orders -->
+    <div class="paul-section">
+        <div class="head">Recent orders ({{ orders|length }})</div>
+        <div class="body">
+            {% if orders %}
+                <div class="listing">
+                    {% for o in orders %}
+                        <div class="listing-row">
+                            <div style="flex: 1;">
+                                <span class="status-tag status-{{ o.status }}">{{ o.status }}</span>
+                                <strong>{{ o.market_slug }}</strong> ·
+                                {{ o.side }} {{ o.outcome }} ·
+                                ${{ "%.2f"|format(o.size_usdc) }} @
+                                ${{ "%.3f"|format(o.limit_price) }}
+                            </div>
+                            <div style="font-size: 11px; color: var(--ink-dim);">
+                                {{ o.created_ts[:16] }}
+                                {% if o.status == 'pending' %}
+                                    <br><a href="#" onclick="markFilled({{ o.id }}); return false;"
+                                       style="color:#79e08f;">mark filled</a> ·
+                                    <a href="#" onclick="cancelOrder({{ o.id }}); return false;"
+                                       style="color:#c97979;">cancel</a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div style="font-size: 12px; color: var(--ink-dim);">
+                    No orders yet.  Record your first trade above.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- home2f: Top-50 most-profitable wallets (this month) + recent-entry
+     alerts. The whale-follow strategy reads this leaderboard. -->
+<div class="tile span-12" style="margin-top:16px;">
+    <div class="tile-head">
+        <h2>WHALE BOARD · TOP 50 PROFIT WALLETS (30D)</h2>
+        <span class="tile-sub" id="whale-status">loading…</span>
+    </div>
+    <div style="padding:6px 4px;">
+        <div id="whale-alerts" style="font-size:11px; margin-bottom:10px;"></div>
+        <div style="overflow-x:auto;">
+            <table id="whale-table" style="width:100%; border-collapse:collapse; font-size:11px;">
+                <thead>
+                    <tr style="text-align:left; color:var(--ink-dim); border-bottom:1px solid var(--border);">
+                        <th style="padding:4px 8px;">#</th>
+                        <th style="padding:4px 8px;">Trader</th>
+                        <th style="padding:4px 8px; text-align:right;">PnL 30d</th>
+                        <th style="padding:4px 8px; text-align:right;">Volume 30d</th>
+                        <th style="padding:4px 8px;">Recent entries</th>
+                    </tr>
+                </thead>
+                <tbody id="whale-tbody"></tbody>
+            </table>
+        </div>
+        <div style="font-size:10px; color:var(--ink-dim); margin-top:8px;">
+            Source: Polymarket leaderboard (profit, this month). The whale-follow
+            strategy enters when several of these wallets converge on a market.
+        </div>
+    </div>
+</div>
+
+<script>
+async function loadWhaleBoard() {
+    const status = document.getElementById('whale-status');
+    const tbody = document.getElementById('whale-tbody');
+    const alertsEl = document.getElementById('whale-alerts');
+    try {
+        const r = await fetch('/api/research/top_wallets?top_n=50&hours=24',
+                              { credentials: 'same-origin' });
+        const d = await r.json();
+        if (!d.ok) {
+            status.textContent = 'unavailable: ' + (d.error || 'unknown');
+            return;
+        }
+        status.textContent = d.count + ' wallets'
+            + (d.cached ? ' (cached)' : '');
+        // recent entry alerts
+        if (d.recent_alerts && d.recent_alerts.length) {
+            alertsEl.innerHTML = '<b style="color:#d4a017;">⚑ Recent entry alerts:</b> '
+                + d.recent_alerts.slice(0, 6).map(a =>
+                    `#${a.rank} ${a.trader} → ${a.side || ''} ${a.market_slug || ''}`
+                  ).join(' &nbsp;·&nbsp; ');
+        } else {
+            alertsEl.innerHTML = '<span style="color:var(--ink-dim);">No recent entries in window.</span>';
+        }
+        tbody.innerHTML = '';
+        for (const w of d.wallets) {
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid rgba(255,255,255,0.04)';
+            const pnlColor = w.pnl_30d >= 0 ? '#5a9' : '#c55';
+            const entries = (w.recent_entries || []).slice(0, 3)
+                .map(e => `${e.side || ''} ${(e.market_slug || '').slice(0, 24)}`).join(', ');
+            tr.innerHTML =
+                `<td style="padding:4px 8px;">${w.rank}</td>` +
+                `<td style="padding:4px 8px;"><a href="${w.explorer_url}" target="_blank" rel="noopener" style="color:#5a7ab3;">${w.name}</a></td>` +
+                `<td style="padding:4px 8px; text-align:right; color:${pnlColor};">$${Number(w.pnl_30d).toLocaleString()}</td>` +
+                `<td style="padding:4px 8px; text-align:right; color:var(--ink-dim);">$${Number(w.volume_30d).toLocaleString()}</td>` +
+                `<td style="padding:4px 8px; color:var(--ink-dim);">${entries || '—'}</td>`;
+            tbody.appendChild(tr);
+        }
+    } catch (e) {
+        status.textContent = 'error: ' + e.message;
+    }
+}
+loadWhaleBoard();
+</script>
+
+<script>
+    function getPin() {
+        return window.prompt(
+            "Enter your room:office PIN to authorize this trade.\n" +
+            "(This is the destructive-actions PIN, separate from your home PIN.)"
+        );
+    }
+
+    async function pinPost(url, body) {
+        const pin = getPin();
+        if (!pin) return null;
+        const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Room-Pin': pin },
+            body: JSON.stringify(body || {}),
+        });
+        return r;
+    }
+
+    async function createOrder() {
+        const slug = document.getElementById('market-slug').value.trim();
+        const outcome = document.getElementById('outcome').value;
+        const side = document.getElementById('side').value;
+        const size = parseFloat(document.getElementById('size-usdc').value);
+        const price = parseFloat(document.getElementById('limit-price').value);
+        const resultEl = document.getElementById('order-result');
+        if (!slug || isNaN(size) || isNaN(price)) {
+            resultEl.textContent = 'fill all fields'; resultEl.style.color = '#c97979'; return;
+        }
+        const r = await pinPost('/api/paul/orders', {
+            market_slug: slug, outcome: outcome, side: side,
+            size_usdc: size, limit_price: price,
+        });
+        if (!r) return;
+        const data = await r.json();
+        if (r.ok) {
+            resultEl.textContent = 'order recorded (id ' + data.order_id + ')';
+            resultEl.style.color = '#79e08f';
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            resultEl.textContent = data.detail || 'failed';
+            resultEl.style.color = '#c97979';
+        }
+    }
+
+    async function markFilled(orderId) {
+        const priceStr = window.prompt('actual fill price (0-1)?');
+        const price = parseFloat(priceStr);
+        if (isNaN(price)) return;
+        const r = await pinPost('/api/paul/orders/' + orderId + '/manual_filled', {
+            actual_fill_price: price,
+        });
+        if (!r) return;
+        if (r.ok) { location.reload(); }
+        else { const d = await r.json(); alert(d.detail || 'failed'); }
+    }
+
+    async function cancelOrder(orderId) {
+        if (!confirm('Cancel order #' + orderId + '?')) return;
+        const r = await pinPost('/api/paul/orders/' + orderId + '/cancel', {});
+        if (!r) return;
+        if (r.ok) { location.reload(); }
+        else { const d = await r.json(); alert(d.detail || 'failed'); }
+    }
+</script>
+{% endblock %}

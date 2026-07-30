@@ -1,0 +1,153 @@
+{% extends "_base.html" %}
+{% block title %}SETUP{% endblock %}
+{% block content %}
+<main class="grid">
+    <section class="tile span-12">
+        <div class="tile-head"><h2>WELCOME — three steps and you're home</h2>
+            <span class="tile-sub">this page exists only until your PIN is set, then it seals itself</span></div>
+        <div style="padding:10px 14px;font:13px monospace;max-width:680px;">
+
+            <h3 style="margin:8px 0 4px;">1 · Your license</h3>
+            <div style="opacity:.7;margin-bottom:6px;">
+                HOM3 is yours under a perpetual license: no lockout, no kill
+                switch, commercial use allowed. Installing it means you accept
+                the terms. Read them, then check the box to continue.
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:6px;">
+                <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="suLoadEula()">read the license</button>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="checkbox" id="su-eula" onchange="suAcceptEula(this.checked)">
+                    I have read and accept the HOM3 license
+                </label>
+            </div>
+            <pre id="su-eula-text" style="display:none;max-height:240px;overflow:auto;background:var(--bg-raised);border:1px solid var(--border);padding:10px;font:11px monospace;white-space:pre-wrap;"></pre>
+            <div id="su-eula-msg" style="color:#d4c879;margin-bottom:10px;"></div>
+
+            <h3 style="margin:8px 0 4px;">2 · Set your PIN — the key to your front door</h3>
+            <div style="opacity:.7;margin-bottom:6px;">
+                Asked at every launch. One PIN, two locks: it opens the door
+                (the room) and wakes your signing key (the logbook) — by design,
+                so day one is simple. Both can be changed — and split, for those
+                who want separate keys — later in Settings. Write it on the
+                keepsake card (<a href="/keepsake" target="_blank" style="color:#7dd87d;">print it</a>),
+                pen and paper only. No cloud, no recovery email — this is the
+                trade: you hold the key, so only you can lose it.
+            </div>
+            <input id="su-pin" type="password" inputmode="numeric" placeholder="choose a PIN (4+ chars)" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
+            <input id="su-pin2" type="password" inputmode="numeric" placeholder="repeat it" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
+            <button class="lb-btn" style="padding:7px 14px;cursor:pointer;" onclick="suPin()">set PIN</button>
+            <div id="su-pin-msg" style="color:#d4c879;margin-top:4px;"></div>
+
+            <h3 style="margin:16px 0 4px;">3 · AI keys (optional — skip freely)</h3>
+            <div style="opacity:.7;margin-bottom:6px;">Local models need no key. Cloud keys are saved to a local file (.env) on THIS machine only — they never leave it. Add any, or none.</div>
+            <div style="display:grid;gap:4px;max-width:520px;">
+                <input id="su-ANTHROPIC_API_KEY" placeholder="Anthropic key (Claude) — optional" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 9px;">
+                <input id="su-OPENAI_API_KEY" placeholder="OpenAI key (GPT / images) — optional" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 9px;">
+                <input id="su-GEMINI_API_KEY" placeholder="Google Gemini key — optional" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 9px;">
+                <input id="su-RUNWAY_API_KEY" placeholder="Runway key (video) — optional" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 9px;">
+            </div>
+            <button class="lb-btn" style="padding:6px 14px;cursor:pointer;margin-top:6px;" onclick="suKeys()">save keys</button>
+            <span id="su-keys-msg" style="color:#d4c879;"></span>
+
+            <h3 style="margin:16px 0 4px;">4 · Voice (recommended)</h3>
+            <div style="opacity:.7;margin-bottom:6px;">First Mate listens and talks with two small local models (~200MB total, one download, then fully offline).</div>
+            <div id="su-voice-status">checking…</div>
+            <button class="lb-btn" id="su-voice-btn" style="padding:6px 14px;cursor:pointer;margin-top:4px;" onclick="suVoice()">download voice models</button>
+
+            <h3 style="margin:16px 0 4px;">Recovery — one honest paragraph</h3>
+            <div style="opacity:.7;margin-bottom:6px;">
+                Your house can export a sealed recovery blob (Security tab) —
+                one file + your PIN restores everything on any machine. That's
+                the right answer for almost everyone: keep the blob on a USB
+                drive, PIN on the keepsake card, done. For the cryptographically
+                inclined, Shamir secret-sharing exists in the Security room —
+                split your key among trusted people so no single one holds it.
+                Brilliant tool; most households don't need it. Blob + paper wins.
+            </div>
+
+            <h3 style="margin:18px 0 4px;">Done?</h3>
+            <div style="opacity:.7;">Once your PIN is set, this page locks forever — changes move to Settings (PIN-gated, as they should be).</div>
+            <div style="margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:4px;">
+                <b>Starting HOM3 every time after:</b><br>
+                Mac — double-click <code>HOM3.command</code> (or keep HOM3.app in your Dock)<br>
+                Windows — double-click the <b>HOM3</b> Desktop shortcut (or <code>HOM3.cmd</code>)<br>
+                Linux — <b>HOM3</b> in your app menu (or <code>./HOM3.sh</code>)<br>
+                Shutting down: the power control in the dock, or just close the Terminal window.
+            </div>
+            <a href="/" class="lb-btn" style="display:inline-block;padding:8px 18px;margin-top:6px;text-decoration:none;">enter HOM3 →</a>
+        </div>
+    </section>
+</main>
+<script>
+let _eulaAccepted = false;
+async function suLoadEula(){
+    var box = document.getElementById('su-eula-text');
+    if(box.style.display === 'none'){
+        try{
+            var r = await fetch('/api/eula', {credentials:'same-origin'});
+            box.textContent = await r.text();
+        }catch(e){ box.textContent = 'Could not load license text: ' + e.message; }
+        box.style.display = 'block';
+    } else { box.style.display = 'none'; }
+}
+async function suAcceptEula(checked){
+    var m = document.getElementById('su-eula-msg');
+    if(checked){
+        try{
+            var r = await fetch('/api/setup/accept_eula', {method:'POST', credentials:'same-origin'});
+            if(!r.ok) throw new Error('record failed');
+            _eulaAccepted = true;
+            m.style.color = '#7dd87d'; m.textContent = '✓ license accepted';
+        }catch(e){ _eulaAccepted = false; document.getElementById('su-eula').checked = false;
+            m.style.color = '#d4c879'; m.textContent = 'could not record acceptance — try again'; }
+    } else { _eulaAccepted = false; m.textContent = ''; }
+}
+async function suPin(){
+    if(!_eulaAccepted){ document.getElementById('su-pin-msg').textContent = 'accept the license first (step 1)'; return; }
+    var p1 = document.getElementById('su-pin').value, p2 = document.getElementById('su-pin2').value;
+    var m = document.getElementById('su-pin-msg');
+    if(p1.length < 4){ m.textContent = 'at least 4 characters'; return; }
+    if(p1 !== p2){ m.textContent = "they don't match"; return; }
+    var r = await fetch('/api/setup/pin', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({pin:p1})});
+    var d = await r.json().catch(function(){ return {}; });
+    m.style.color = r.ok ? '#7dd87d' : '#d4c879';
+    m.textContent = r.ok ? '✓ PIN set — welcome home' : (d.detail||'failed');
+    if(r.ok){ try{ new Audio('/api/setup/anthem').play(); }catch(e){} }
+}
+async function suKeys(){
+    var body = {};
+    ['ANTHROPIC_API_KEY','OPENAI_API_KEY','GEMINI_API_KEY','RUNWAY_API_KEY'].forEach(function(k){
+        var v = document.getElementById('su-'+k).value.trim();
+        if(v) body[k] = v;
+    });
+    var r = await fetch('/api/setup/keys', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    var d = await r.json().catch(function(){ return {}; });
+    var m = document.getElementById('su-keys-msg');
+    m.style.color = r.ok ? '#7dd87d' : '#d4c879';
+    m.textContent = r.ok ? ('✓ saved: ' + (d.set||[]).join(', ') || 'nothing entered') : (d.detail||'failed');
+}
+async function suVoiceStatus(){
+    var r = await fetch('/api/setup/voice_status', {credentials:'same-origin'});
+    var d = await r.json();
+    var el = document.getElementById('su-voice-status');
+    var ok = d.whisper_model && d.piper_voice;
+    el.innerHTML = ok ? '<b style="color:#7dd87d;">✓ voice models present — hold SPACE and talk</b>'
+        : 'listening model: ' + (d.whisper_model?'✓':'missing') + ' · speaking voice: ' + (d.piper_voice?'✓':'missing');
+    document.getElementById('su-voice-btn').style.display = ok ? 'none' : 'inline-block';
+}
+async function suVoice(){
+    var b = document.getElementById('su-voice-btn');
+    b.textContent = 'downloading (~200MB)…';
+    try{
+        var r = await fetch('/api/setup/voice_fetch', {method:'POST', credentials:'same-origin'});
+        var d = await r.json();
+        if(!r.ok) throw new Error(d.detail||'download failed');
+    }catch(e){ b.textContent = 'retry — ' + e.message; return; }
+    b.textContent = 'download voice models';
+    suVoiceStatus();
+}
+suVoiceStatus();
+</script>
+{% endblock %}

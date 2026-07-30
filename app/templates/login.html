@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HOME — login</title>
+    <style>
+        body {
+            background: #05060f;
+            color: #e0e0e0;
+            font-family: 'JetBrains Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        /* home2a: celestial sky backdrop behind the unlock box (pre-auth,
+           sovereign -- positions computed server-side, offline). */
+        #login-sky {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            z-index: 0;
+            display: block;
+        }
+        .login-box {
+            position: relative;
+            z-index: 1;
+            background: rgba(24,24,38,0.82);
+            backdrop-filter: blur(2px);
+            border: 1px solid #2a2a3a;
+            border-radius: 6px;
+            padding: 30px 32px;
+            min-width: 360px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+        }
+        .blessing {
+            color: #6a6a7a;
+            font-size: 11px;
+            text-align: center;
+            margin-bottom: 22px;
+            font-style: italic;
+        }
+        h1 {
+            margin: 0 0 4px 0;
+            font-size: 20px;
+            color: #e0e0e0;
+            letter-spacing: 1px;
+        }
+        .subtitle {
+            color: #8a8a9a;
+            font-size: 11px;
+            margin-bottom: 24px;
+        }
+        label {
+            display: block;
+            font-size: 11px;
+            color: #8a8a9a;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        input[type="password"] {
+            width: 100%;
+            background: #0e0e16;
+            border: 1px solid #2a2a3a;
+            border-radius: 3px;
+            color: #e0e0e0;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 14px;
+            box-sizing: border-box;
+            outline: none;
+        }
+        input[type="password"]:focus {
+            border-color: #3a5cb3;
+        }
+        button {
+            background: #2d4a8f;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            font-family: inherit;
+            font-size: 12px;
+            border-radius: 3px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        button:hover { background: #3a5cb3; }
+        button:disabled { background: #333; cursor: not-allowed; }
+        .error {
+            color: #e07979;
+            font-size: 11px;
+            margin-top: 10px;
+            min-height: 14px;
+        }
+        .footer {
+            color: #6a6a7a;
+            font-size: 10px;
+            text-align: center;
+            margin-top: 22px;
+            border-top: 1px solid #2a2a3a;
+            padding-top: 12px;
+        }
+        .footer code { color: #b3b3ff; }
+    </style>
+</head>
+<body>
+    <canvas id="login-sky"></canvas>
+    <div class="login-box">
+        <div class="blessing">
+            The Lord bless thee and keep thee.
+        </div>
+
+        <h1>HOME</h1>
+        <div class="subtitle">Office room access · enter your room:office PIN</div>
+
+        <form id="login-form" onsubmit="doLogin(event)">
+            <label for="pin">Room:Office PIN</label>
+            <input id="pin" type="password" autocomplete="off" autofocus required>
+            <button id="login-btn" type="submit">Unlock Office</button>
+            <div id="error" class="error"></div>
+        </form>
+
+        <div class="footer">
+            Layer 1 of 2 · this is the UI entry gate.
+            Chain signing requires the home PIN, unlocked inside the dashboard.
+            <br>
+            <code>{{ version }}</code>
+        </div>
+    </div>
+
+    <script>
+        // home2a: celestial sky backdrop on the login/lock surface.
+        // Positions computed server-side (offline, sovereign); this only
+        // draws. Pre-auth surface -- no sensitive data, just the sky.
+        (function () {
+            const canvas = document.getElementById('login-sky');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let sky = null, stars = null, raf = null;
+
+            function resize() {
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = window.innerWidth * dpr;
+                canvas.height = window.innerHeight * dpr;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+            resize();
+            window.addEventListener('resize', resize);
+
+            // Seeded background star field (deterministic, no jitter)
+            stars = [];
+            let s = 1337;
+            const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+            for (let i = 0; i < 240; i++) stars.push({ x: rnd(), y: rnd(), mag: rnd(), tw: rnd() * 6.283 });
+
+            function projectAltAz(alt, az, w, h) {
+                const cx = w / 2, cy = h * 0.92;
+                const radius = Math.min(w, h) * 0.8;
+                const r = radius * (1 - Math.max(0, alt) / 90);
+                const a = (az - 180) * Math.PI / 180;
+                return { x: cx + r * Math.sin(a), y: cy - r * Math.cos(a) * 0.55 };
+            }
+            function drawMoon(x, y, r, illum, waxing) {
+                ctx.fillStyle = 'rgba(40,46,66,0.95)';
+                ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+                const lit = Math.max(0, Math.min(1, illum == null ? 0.5 : illum));
+                ctx.save();
+                ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.clip();
+                ctx.fillStyle = 'rgba(235,240,255,0.95)';
+                const term = Math.abs((1 - 2 * lit) * r);
+                ctx.beginPath();
+                ctx.ellipse(x, y, term, r, 0, 0, 6.283);
+                if (waxing) ctx.rect(x, y - r, r, 2 * r);
+                else ctx.rect(x - r, y - r, r, 2 * r);
+                ctx.fill('evenodd');
+                ctx.restore();
+            }
+
+            function frame() {
+                const w = window.innerWidth, h = window.innerHeight;
+                const t = Date.now() / 1000;
+                const night = !(sky && sky.available && sky.is_daytime);
+                const g = ctx.createLinearGradient(0, 0, 0, h);
+                if (night) { g.addColorStop(0, '#05060f'); g.addColorStop(1, '#0a0e1a'); }
+                else { g.addColorStop(0, '#16223a'); g.addColorStop(1, '#243450'); }
+                ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+                const starAlpha = night ? 1 : 0.18;
+                for (const st of stars) {
+                    const tw = 0.55 + 0.45 * Math.sin(t * 1.4 + st.tw);
+                    ctx.fillStyle = `rgba(200,220,255,${(0.22 + st.mag * 0.6) * tw * starAlpha})`;
+                    ctx.beginPath(); ctx.arc(st.x * w, st.y * h * 0.82, 0.6 + st.mag * 1.6, 0, 6.283); ctx.fill();
+                }
+                if (sky && sky.available) {
+                    if (sky.sun && sky.sun.up) {
+                        const p = projectAltAz(sky.sun.alt, sky.sun.az, w, h);
+                        const sg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 44);
+                        sg.addColorStop(0, 'rgba(255,240,200,0.9)'); sg.addColorStop(1, 'rgba(255,200,120,0)');
+                        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(p.x, p.y, 44, 0, 6.283); ctx.fill();
+                    }
+                    if (sky.moon && sky.moon.up) {
+                        const p = projectAltAz(sky.moon.alt, sky.moon.az, w, h);
+                        drawMoon(p.x, p.y, 20, sky.moon.illuminated_fraction, sky.moon.waxing);
+                    }
+                    for (const pl of (sky.planets || [])) {
+                        if (!pl.visible) continue;
+                        const p = projectAltAz(pl.alt, pl.az, w, h);
+                        ctx.fillStyle = 'rgba(255,230,180,0.95)';
+                        ctx.beginPath(); ctx.arc(p.x, p.y, 2.4, 0, 6.283); ctx.fill();
+                    }
+                }
+                ctx.strokeStyle = 'rgba(120,150,190,0.2)'; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.moveTo(0, h * 0.92); ctx.lineTo(w, h * 0.92); ctx.stroke();
+                raf = requestAnimationFrame(frame);
+            }
+
+            fetch('/api/celestial/sky', { credentials: 'same-origin' })
+                .then(r => r.json()).then(d => { sky = d; }).catch(() => { sky = { available: false }; })
+                .finally(() => { frame(); });
+            // refresh positions each minute while the lock screen is up
+            setInterval(() => {
+                fetch('/api/celestial/sky', { credentials: 'same-origin' })
+                    .then(r => r.json()).then(d => { sky = d; }).catch(() => {});
+            }, 60000);
+        })();
+
+        async function doLogin(event) {
+            event.preventDefault();
+            const pinEl = document.getElementById('pin');
+            const errEl = document.getElementById('error');
+            const btn = document.getElementById('login-btn');
+            const pin = pinEl.value;
+            if (!pin) return;
+            errEl.textContent = '';
+            btn.disabled = true;
+            btn.textContent = 'Verifying…';
+            try {
+                const r = await fetch('/api/office/unlock', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin: pin }),
+                    credentials: 'same-origin',
+                });
+                if (r.ok) {
+                    // Clear the PIN from memory before redirect
+                    pinEl.value = '';
+                    // home3bf: unlock lands in the PARLOR (the room), not the
+                    // flat dashboard. A specific ?next= (deep link) still wins.
+                    var _np = new URLSearchParams(window.location.search).get('next');
+                    window.location.href = (_np && _np.indexOf('/') === 0) ? _np : '/parlor';
+                } else {
+                    let detail = '';
+                    try {
+                        const body = await r.json();
+                        detail = body.detail || JSON.stringify(body);
+                    } catch (e) {
+                        detail = await r.text();
+                    }
+                    errEl.textContent = 'Unlock failed (' + r.status + '): ' + detail;
+                    pinEl.value = '';
+                    pinEl.focus();
+                }
+            } catch (e) {
+                errEl.textContent = 'Error: ' + e.message;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Unlock Office';
+            }
+        }
+    </script>
+</body>
+</html>

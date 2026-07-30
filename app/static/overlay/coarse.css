@@ -1,0 +1,59 @@
+/* HOM3 coarse-pointer ergonomics (v5a)
+ * Mounted when pointer is coarse (touch). Additive only: raises floors,
+ * never restyles the app's identity. Scope is html.h3-coarse.
+ */
+
+/* 44px minimum interactive targets (Deck at 62mm width needs every one) */
+html.h3-coarse button,
+html.h3-coarse [role="button"],
+html.h3-coarse input[type="button"],
+html.h3-coarse input[type="submit"],
+html.h3-coarse select,
+html.h3-coarse .btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+html.h3-coarse input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.h3-coarse textarea {
+  min-height: 44px;
+}
+html.h3-coarse a { padding-top: 2px; padding-bottom: 2px; }
+
+/* 16px input floor kills focus-zoom heuristics on mobile engines */
+html.h3-coarse input,
+html.h3-coarse select,
+html.h3-coarse textarea {
+  font-size: max(16px, 1em);
+}
+
+/* Kill double-tap-to-zoom latency on controls; pinch stays available */
+html.h3-touch a,
+html.h3-touch button,
+html.h3-touch [role="button"],
+html.h3-touch input,
+html.h3-touch select,
+html.h3-touch textarea,
+html.h3-touch label {
+  touch-action: manipulation;
+}
+
+/* No sticky hover states on touch; focus ring only for keyboard focus */
+html.h3-touch * { -webkit-tap-highlight-color: transparent; }
+html.h3-coarse :focus:not(:focus-visible) { outline: none; }
+html.h3-coarse :focus-visible {
+  outline: 2px solid var(--h3-ov-accent);
+  outline-offset: 2px;
+}
+
+/* Checkbox/radio grow to a usable size without relayout of labels */
+html.h3-coarse input[type="checkbox"],
+html.h3-coarse input[type="radio"] {
+  width: 22px; height: 22px;
+}
+
+/* Slightly roomier gaps for stacked controls on tiny widths */
+html.h3-tiny form button + button,
+html.h3-tiny form .btn + .btn { margin-top: 6px; }
+
+/* Overscroll containment so sheets and drawers do not chain-scroll the page */
+.h3-sheet, .h3-drawer, .h3-nav-scroll { overscroll-behavior: contain; }

@@ -1,0 +1,6 @@
+{# HOM3 v4i -- owner site-watch mount (top of the security page; existing
+   security tools remain below). #}
+<div id="hom3-sitewatch-mount"></div>
+<script>
+(function(){fetch("/security/sites/fragment").then(function(r){return r.text();}).then(function(h){var m=document.getElementById("hom3-sitewatch-mount");m.innerHTML=h;Array.prototype.forEach.call(m.querySelectorAll("script"),function(s){var n=document.createElement("script");if(s.src)n.src=s.src;else n.text=s.text;document.body.appendChild(n);});}).catch(function(){});})();
+</script>

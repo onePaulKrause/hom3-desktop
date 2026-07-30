@@ -1,0 +1,55 @@
+{% if paul and paulie and paul.get('current_value') is not none and paulie.get('current_value') is not none %}
+<div class="arena-tile-content">
+    <div class="arena-vs-row">
+        <a href="/paul" class="arena-card paul-card {{ 'leading' if paul.current_value > paulie.current_value else '' }}">
+            <div class="arena-card-head">
+                <span class="arena-name">PAUL</span>
+                <span class="arena-tag manual">MANUAL</span>
+            </div>
+            <div class="arena-bankroll">
+                ${{ '{:,.2f}'.format(paul.current_value) }}
+            </div>
+            <div class="arena-roi {{ 'pos' if paul.roi_pct >= 0 else 'neg' }}">
+                {% if paul.roi_pct >= 0 %}+{% endif %}{{ '%.2f'|format(paul.roi_pct) }}%
+            </div>
+            <div class="arena-meta">
+                {{ paul.open_count }} open · {{ paul.resolved_count }} closed
+                · {% if paul.wins + paul.losses > 0 %}{{ paul.hit_rate }}% hit{% else %}--{% endif %}
+            </div>
+        </a>
+
+        <div class="arena-vs">VS</div>
+
+        <a href="/paulie" class="arena-card paulie-card {{ 'leading' if paulie.current_value > paul.current_value else '' }}">
+            <div class="arena-card-head">
+                <span class="arena-name">PAULIE</span>
+                <span class="arena-tag auto">AUTO · 6h</span>
+            </div>
+            <div class="arena-bankroll">
+                ${{ '{:,.2f}'.format(paulie.current_value) }}
+            </div>
+            <div class="arena-roi {{ 'pos' if paulie.roi_pct >= 0 else 'neg' }}">
+                {% if paulie.roi_pct >= 0 %}+{% endif %}{{ '%.2f'|format(paulie.roi_pct) }}%
+            </div>
+            <div class="arena-meta">
+                {{ paulie.open_count }} open · {{ paulie.resolved_count }} closed
+                · {% if paulie.wins + paulie.losses > 0 %}{{ paulie.hit_rate }}% hit{% else %}--{% endif %}
+            </div>
+        </a>
+    </div>
+
+    <div class="arena-tile-foot">
+        ARENA -- shadow mode -- live polymarket prices -- $1K starting bankroll each
+    </div>
+</div>
+{% else %}
+<div class="arena-tile-content" style="padding: 20px; text-align: center; color: var(--ink-dim);">
+    <div style="font-size: 13px;">ARENA</div>
+    <div style="font-size: 11px; margin-top: 8px;">
+        Paul vs Paulie scoreboard activates when arena accounts are seeded.
+    </div>
+    <div style="font-size: 10px; color: var(--ink-dim); margin-top: 12px;">
+        Migrate v22b data forward, or wait for the next homebase tick.
+    </div>
+</div>
+{% endif %}

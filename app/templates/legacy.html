@@ -1,0 +1,132 @@
+{% extends "_base.html" %}
+{% block content %}
+<main class="grid">
+  <section class="tile span-12">
+    <div class="tile-head"><h2>LEGACY &middot; TO A THOUSAND GENERATIONS</h2>
+      <span class="tile-sub" id="lg-sub">the family book -- forged kin, declared heirlooms, sealed edges for the young</span></div>
+    <div style="padding:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px;">
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">FORGE KIN</div>
+        <input id="lg-name" maxlength="32" placeholder="name" style="width:100%; box-sizing:border-box; padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit; margin-bottom:8px;">
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+          <button class="lg-role" data-r="kid" onclick="lgRole('kid')" style="flex:1; padding:8px; font-family:inherit; cursor:pointer; border:1px solid var(--accent); background:var(--bg-raised); color:var(--accent);">KID</button>
+          <button class="lg-role" data-r="adult" onclick="lgRole('adult')" style="flex:1; padding:8px; font-family:inherit; cursor:pointer; border:1px solid var(--border); background:var(--bg-raised); color:var(--ink);">ADULT</button>
+        </div>
+        <button onclick="lgForge()" style="width:100%; padding:9px; font-family:inherit; font-weight:700; cursor:pointer; background:var(--accent); color:#04110d; border:none;">FORGE &amp; SIGN</button>
+        <div id="lg-msg" style="font-size:11px; color:var(--ink-dim); margin-top:8px; min-height:14px;"></div>
+        <div id="lg-members" style="margin-top:10px;"></div>
+      </div>
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">DECLARE AN HEIRLOOM</div>
+        <input id="lg-what" maxlength="160" placeholder="what passes down (a key, a library, a name...)" style="width:100%; box-sizing:border-box; padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit; margin-bottom:8px;">
+        <select id="lg-to" style="width:100%; padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit; margin-bottom:8px;"></select>
+        <input id="lg-line" maxlength="240" placeholder="a line to travel with it (optional)" style="width:100%; box-sizing:border-box; padding:8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); font-family:inherit; margin-bottom:8px;">
+        <button onclick="lgHeirloom()" style="width:100%; padding:9px; font-family:inherit; font-weight:700; cursor:pointer; background:var(--bg-raised); border:1px solid var(--accent); color:var(--accent);">SIGN THE DECLARATION</button>
+        <div id="lg-heirlooms" style="margin-top:10px;"></div>
+      </div>
+      <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
+        <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">A KID'S HOUSE</div>
+        <div id="lg-kid" style="font-size:11px; line-height:1.7; color:var(--ink-dim);"></div>
+        <div style="margin-top:10px; display:flex; gap:8px;">
+          <a href="/library" style="flex:1; text-align:center; padding:8px; border:1px solid var(--border); color:var(--ink); text-decoration:none; font-size:11px;">THE LIBRARY</a>
+          <a href="/arcade" style="flex:1; text-align:center; padding:8px; border:1px solid var(--border); color:var(--ink); text-decoration:none; font-size:11px;">THE ARCADE</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tile span-12">
+    <div class="tile-head"><h2>WHO IS PLAYING</h2>
+      <span class="tile-sub">the shore answers to one kin at a time &middot; characters and loot stay theirs, signed on the chain</span>
+    </div>
+    <div id="kin-roster" style="display:flex;gap:10px;flex-wrap:wrap;padding:6px 0;"></div>
+    <span id="kin-msg" style="font-size:11px;color:var(--ink-dim);"></span>
+    <script>
+    async function kinLoad() {
+        try {
+            var r = await fetch('/api/kin/state');
+            var d = await r.json();
+            if (!d.ok) { return; }
+            var host = document.getElementById('kin-roster');
+            host.innerHTML = '';
+            d.state.members.forEach(function (m) {
+                var b = document.createElement('button');
+                b.className = 'set-in';
+                b.style.cursor = 'pointer';
+                b.textContent = m.name + (m.role === 'kid' ? ' [kid]' : '');
+                if (m.member === d.state.active) {
+                    b.style.borderColor = 'var(--accent)';
+                    b.style.color = 'var(--accent)';
+                }
+                b.onclick = function () { kinSet(m.member); };
+                host.appendChild(b);
+            });
+        } catch (e) {}
+    }
+    async function kinSet(m) {
+        try {
+            var r = await fetch('/api/kin/active', {method:'POST', credentials:'same-origin',
+                headers:{'Content-Type':'application/json'}, body: JSON.stringify({member:m})});
+            var d = await r.json();
+            if (d.ok) {
+                kinLoad();
+                document.getElementById('kin-msg').textContent = 'playing as ' + d.state.active_name;
+            } else {
+                document.getElementById('kin-msg').textContent = d.error || 'refused';
+            }
+        } catch (e) { document.getElementById('kin-msg').textContent = 'failed'; }
+    }
+    kinLoad();
+    </script>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  var role = "kid";
+  window.lgRole = function (r) {
+    role = r;
+    document.querySelectorAll(".lg-role").forEach(function (b) {
+      var on = b.getAttribute("data-r") === r;
+      b.style.borderColor = on ? "var(--accent)" : "var(--border)";
+      b.style.color = on ? "var(--accent)" : "var(--ink)";
+    });
+  };
+  async function load() {
+    var r = await fetch("/api/legacy/state"); var d = await r.json();
+    if (!d.ok) return;
+    var s = d.state;
+    document.getElementById("lg-members").innerHTML = s.members.map(function (m) {
+      return "<div style='font-size:11px; margin-top:4px;'><b style='color:" + (m.role === "kid" ? "#fcd34d" : "var(--accent)") + "'>" + m.name + "</b> <span style='color:var(--ink-dim)'>(" + m.role + ") &middot; " + m.pubkey.slice(0, 8) + "&hellip; &middot; signed #" + m.eid + "</span></div>";
+    }).join("") || "<div style='font-size:11px;color:var(--ink-dim)'>no kin forged yet</div>";
+    document.getElementById("lg-to").innerHTML = s.members.map(function (m) {
+      return "<option value='" + m.name + "'>" + m.name + " (" + m.role + ")</option>";
+    }).join("");
+    document.getElementById("lg-heirlooms").innerHTML = s.heirlooms.map(function (h) {
+      return "<div style='font-size:11px; margin-top:6px; border-left:2px solid var(--accent); padding-left:8px;'>" + h.what + " <span style='color:var(--ink-dim)'>&rarr; " + h.to + " &middot; signed #" + h.eid + "</span>" + (h.line ? "<div style='font-style:italic; color:var(--ink-dim)'>&quot;" + h.line + "&quot;</div>" : "") + "</div>";
+    }).join("") || "<div style='font-size:11px;color:var(--ink-dim)'>nothing declared yet</div>";
+    var k = s.kid_access;
+    document.getElementById("lg-kid").innerHTML =
+      "OPEN: " + k.rooms_open.join(", ") + "<br>SEALED: " + k.rooms_sealed.join(", ") +
+      "<br>COMMS: " + k.comms + "<br>EGRESS: " + k.egress +
+      "<br><span style='font-style:italic'>" + k.note + "</span>";
+    document.getElementById("lg-sub").textContent = s.counts.members + " kin (" + s.counts.kids + " kids) - " + s.counts.heirlooms + " heirlooms declared";
+  }
+  window.lgForge = async function () {
+    var r = await fetch("/api/legacy/forge", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: document.getElementById("lg-name").value, role: role }) });
+    var d = await r.json();
+    document.getElementById("lg-msg").textContent = d.ok ? (d.member.name + " forged and signed into the family book") : (d.error || "failed");
+    if (d.ok) { document.getElementById("lg-name").value = ""; load(); }
+  };
+  window.lgHeirloom = async function () {
+    var r = await fetch("/api/legacy/heirloom", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ what: document.getElementById("lg-what").value, to: document.getElementById("lg-to").value, line: document.getElementById("lg-line").value }) });
+    var d = await r.json();
+    document.getElementById("lg-msg").textContent = d.ok ? "heirloom declared and signed" : (d.error || "failed");
+    if (d.ok) { document.getElementById("lg-what").value = ""; document.getElementById("lg-line").value = ""; load(); }
+  };
+  load();
+})();
+</script>
+{% endblock %}

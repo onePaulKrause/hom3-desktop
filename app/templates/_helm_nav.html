@@ -1,0 +1,77 @@
+{# HOM3 v3w -- Helm nav station panel. Wired automatically by
+   app/helm_nav_wire.py between the voyage box and the tool boxes.
+   Predicted data (tide, almanac) carries the PREDICTED badge and is
+   display-only -- never sealed (Helm G3). Instruments are measured.
+   Cards are movable: drag a card by its title; order persists. #}
+<link rel="stylesheet" href="/static/css/helm_nav.css">
+
+<section class="navstation" aria-label="Nav station">
+
+  <div class="nav-card span-tide" data-card="tide">
+    <div class="tide-head">
+      <h3>Tide <span class="badge-pred">PREDICTED</span></h3>
+      <select id="nav-tide-station" aria-label="Tide station">
+        {# options populated by helm_nav.js from the state's station
+           list -- no template context required #}
+      </select>
+    </div>
+    <canvas id="nav-tide-canvas" role="img"
+            aria-label="Predicted tide curve"></canvas>
+    <div id="nav-tide-extrema" class="tide-extrema"></div>
+  </div>
+
+<div class="nav-card span-compass" data-card="compass">
+    <h3>Course</h3>
+    <div class="compass-wrap">
+      <div class="compass" role="img" aria-label="Course over ground compass">
+        <span class="card-mark cm-n">N</span><span class="card-mark cm-e">E</span>
+        <span class="card-mark cm-s">S</span><span class="card-mark cm-w">W</span>
+        <div class="compass-needle" id="nav-compass-needle"></div>
+      </div>
+      <div class="compass-label" id="nav-compass-label">---</div>
+    </div>
+  </div>
+
+<div class="nav-card span-instruments" data-card="instruments">
+    <h3>Instruments</h3>
+    <div class="tiles">
+      <div class="tile" id="tile-sog"><div class="tile-label">SOG</div>
+        <div class="tile-val">--</div><span class="tile-unit">kn</span></div>
+      <div class="tile" id="tile-cog"><div class="tile-label">COG</div>
+        <div class="tile-val">--</div><span class="tile-unit">T</span></div>
+      <div class="tile" id="tile-depth"><div class="tile-label">Depth</div>
+        <div class="tile-val">--</div><span class="tile-unit">m</span></div>
+      <div class="tile" id="tile-wind"><div class="tile-label">Wind</div>
+        <div class="tile-val">--</div><span class="tile-unit">kn</span></div>
+      <div class="tile" id="tile-winddir"><div class="tile-label">Wind Dir</div>
+        <div class="tile-val">--</div><span class="tile-unit">T</span></div>
+      <div class="tile" id="tile-water"><div class="tile-label">Water</div>
+        <div class="tile-val">--</div><span class="tile-unit">C</span></div>
+      <div class="tile tile-pos" id="tile-pos" style="grid-column:span 2">
+        <div class="tile-label">Position</div>
+        <div class="tile-val">--</div></div>
+    </div>
+  </div>
+
+<div class="nav-card span-anchor" data-card="anchor">
+    <h3>Anchor Watch</h3>
+    <div id="nav-anchor"></div>
+  </div>
+
+<div class="nav-card span-almanac" data-card="almanac">
+    <h3>Almanac <span class="badge-pred">PREDICTED</span></h3>
+    <div id="nav-almanac"></div>
+  </div>
+
+<div class="nav-card span-route" data-card="route">
+    <h3>Route</h3>
+    <div id="nav-route"></div>
+  </div>
+
+  <div class="nav-foot">
+    <span id="nav-updated">updated --:--</span>
+    <span>Predicted data is display-only &middot; never sealed</span>
+  </div>
+</section>
+
+<script src="/static/js/helm_nav.js"></script>

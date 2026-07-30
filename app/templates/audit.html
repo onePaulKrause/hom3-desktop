@@ -1,0 +1,389 @@
+{% extends "_base.html" %}
+
+{% block title %}AUDIT // chain events{% endblock %}
+
+{% block content %}
+<style>
+    .audit-page {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px 24px;
+    }
+    .audit-page.chain-v0 {
+        filter: saturate(0.5) brightness(0.92);
+    }
+    .audit-page.chain-v0 h1 {
+        color: #a8a890;
+    }
+    .audit-page.chain-v0 .audit-kind {
+        color: #8a8a7a !important;
+    }
+    .audit-page.chain-v0 .audit-signer {
+        color: #8a8a9a !important;
+    }
+    .audit-page h1 {
+        color: #d4c79a;
+        font-size: 20px;
+        letter-spacing: 3px;
+        margin: 0 0 6px 0;
+    }
+    .audit-page .lede {
+        color: #8a8a9a;
+        font-size: 12px;
+        margin-bottom: 24px;
+    }
+    .audit-stats {
+        display: flex;
+        gap: 24px;
+        margin-bottom: 18px;
+        padding: 12px 18px;
+        background: #181826;
+        border: 1px solid #2a2a3a;
+        border-radius: 4px;
+    }
+    .audit-stat-label {
+        color: #6a6a7a;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    .audit-stat-value {
+        color: #d8d8d8;
+        font-size: 18px;
+        margin-top: 2px;
+    }
+    .audit-filters {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 18px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    .audit-filters select, .audit-filters input {
+        padding: 6px 10px;
+        background: #0e0e16;
+        border: 1px solid #2a2a3a;
+        color: #d8d8d8;
+        font-family: inherit;
+        font-size: 12px;
+    }
+    .audit-filters button {
+        padding: 6px 14px;
+        background: #2d4a8f;
+        border: 1px solid #5a7ab3;
+        color: white;
+        font-family: inherit;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        cursor: pointer;
+        border-radius: 3px;
+    }
+    .audit-filters .clear-btn {
+        background: #333;
+        border-color: #555;
+    }
+    .audit-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        background: #14141e;
+        border: 1px solid #2a2a3a;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+    .audit-table th {
+        background: #181826;
+        color: #d4c79a;
+        padding: 10px 12px;
+        text-align: left;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 1.5px;
+        border-bottom: 1px solid #2a2a3a;
+    }
+    .audit-table td {
+        padding: 8px 12px;
+        color: #c0c0c0;
+        border-bottom: 1px solid #1f1f2a;
+        vertical-align: top;
+    }
+    .audit-table tr:hover td { background: #1a1a26; }
+    .audit-table .audit-id { color: #6a6a7a; font-family: monospace; }
+    .audit-table .audit-ts { color: #8a8a9a; font-family: monospace; font-size: 11px; }
+    .audit-table .audit-kind {
+        color: #79e08f;
+        font-family: monospace;
+        font-size: 11px;
+    }
+    .audit-table .audit-signer {
+        color: #b3b3ff;
+        font-family: monospace;
+        font-size: 11px;
+    }
+    .sev-info { color: #c0c0c0; }
+    .sev-warn { color: #d4c879; }
+    .sev-error { color: #e07979; }
+    .anchored-yes {
+        color: #79e08f;
+        font-size: 10px;
+    }
+    .anchored-no {
+        color: #6a6a7a;
+        font-size: 10px;
+    }
+    .audit-payload {
+        font-family: monospace;
+        font-size: 11px;
+        color: #8a8a9a;
+        max-width: 600px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+    }
+    .audit-payload-full {
+        background: #0e0e16;
+        border: 1px solid #2a2a3a;
+        padding: 10px;
+        margin-top: 6px;
+        font-family: monospace;
+        font-size: 11px;
+        color: #c0c0c0;
+        white-space: pre-wrap;
+        word-break: break-all;
+        max-height: 400px;
+        overflow: auto;
+    }
+</style>
+
+<div class="audit-page{% if chain == 'v0' %} chain-v0{% endif %}">
+    <h1>AUDIT{% if chain == 'v0' %} <span style="color:#8a8a9a; font-weight:normal; font-size:14px;">· v0 archive (read-only)</span>{% endif %}</h1>
+    <p class="lede">
+        {% if chain == 'v1' %}
+            Read-only view of chain events. Every signed event the system emits — Library
+            ingests, anchor fires, ship attestations, killswitches, ceremony events — appears
+            here. Anchored events have an OpenTimestamps batch ID; unanchored ones are
+            local-only until the next anchor fires.
+        {% else %}
+            Pre-migration v0 chain (archived). Read-only. Events were signed under
+            v0 canonical-bytes rules; the v0 verifier in app/logbook_v0.py walks
+            this chain on display. The live v1 chain continues separately at
+            <a href="/audit" style="color:#5a7ab3;">Audit (v1)</a>.
+        {% endif %}
+    </p>
+
+    {# Two-chain tab toggle #}
+    {% if archive_exists %}
+    <div class="audit-chain-toggle" style="display:flex; gap:8px; margin-bottom:16px;">
+        <a href="/audit?chain=v1"
+           style="padding:6px 14px; border-radius:3px; text-decoration:none;
+                  font-size:11px; text-transform:uppercase; letter-spacing:1px;
+                  {% if chain == 'v1' %}
+                  background:#2d4a8f; color:white; border:1px solid #5a7ab3;
+                  {% else %}
+                  background:transparent; color:#8a8a9a; border:1px solid #2a2a3a;
+                  {% endif %}">
+            Live (v1)
+        </a>
+        <a href="/audit?chain=v0"
+           style="padding:6px 14px; border-radius:3px; text-decoration:none;
+                  font-size:11px; text-transform:uppercase; letter-spacing:1px;
+                  {% if chain == 'v0' %}
+                  background:#4a4a5a; color:#c0c0c0; border:1px solid #5a5a6a;
+                  {% else %}
+                  background:transparent; color:#8a8a9a; border:1px solid #2a2a3a;
+                  {% endif %}">
+            Archive (v0)
+        </a>
+    </div>
+    {% endif %}
+
+    {% if chain == 'v0' and migration_log %}
+    <div style="margin-bottom:14px; padding:10px 14px; background:#181826;
+                border-left:3px solid #8a6a3a; font-size:11px; color:#a8a890; line-height:1.6;">
+        <strong style="color:#d4c79a;">v0 chain archived</strong> on
+        {{ migration_log.archived_at[:10] }} due to canonical-bytes spec migration v0 → v1.
+        Original chain genesis: {{ migration_log.archive_first_ts[:10] if migration_log.archive_first_ts else '?' }}.
+        Last v0 event: {{ migration_log.archive_last_ts[:10] if migration_log.archive_last_ts else '?' }}.
+        Live chain continues at <a href="/audit" style="color:#5a7ab3;">Audit (v1)</a>.
+    </div>
+    {% endif %}
+
+    {% if archive_error %}
+    <div style="margin-bottom:14px; padding:10px 14px; background:#2a1a1a;
+                border-left:3px solid #8a3a3a; font-size:11px; color:#e0a0a0;">
+        Archive error: {{ archive_error }}
+    </div>
+    {% endif %}
+
+    <div class="audit-stats">
+        <div>
+            <div class="audit-stat-label">Total events</div>
+            <div class="audit-stat-value">{{ total_events }}</div>
+        </div>
+        <div>
+            <div class="audit-stat-label">Anchored</div>
+            <div class="audit-stat-value">{{ anchored_count }}</div>
+        </div>
+        <div>
+            <div class="audit-stat-label">Pending anchor</div>
+            <div class="audit-stat-value">{{ total_events - anchored_count }}</div>
+        </div>
+        <div>
+            <div class="audit-stat-label">Showing</div>
+            <div class="audit-stat-value">{{ rows|length }}</div>
+        </div>
+    </div>
+
+    <form method="get" class="audit-filters" action="/audit">
+        <input type="hidden" name="chain" value="{{ chain }}">
+        <label style="font-size:11px; color:#8a8a9a;">Kind:</label>
+        <select name="kind">
+            <option value="">all</option>
+            {% for k in distinct_kinds %}
+                <option value="{{ k }}" {% if k == kind_filter %}selected{% endif %}>{{ k }}</option>
+            {% endfor %}
+        </select>
+        <label style="font-size:11px; color:#8a8a9a;">Severity:</label>
+        <select name="severity">
+            <option value="">all</option>
+            <option value="info" {% if severity_filter == "info" %}selected{% endif %}>info</option>
+            <option value="warn" {% if severity_filter == "warn" %}selected{% endif %}>warn</option>
+            <option value="error" {% if severity_filter == "error" %}selected{% endif %}>error</option>
+        </select>
+        <label style="font-size:11px; color:#8a8a9a;">Limit:</label>
+        <input type="number" name="limit" value="{{ limit }}" min="10" max="1000" style="width: 80px;">
+        <button type="submit">Apply</button>
+        <a href="/audit?chain={{ chain }}" class="clear-btn" style="text-decoration:none; padding:6px 14px;
+            background:#333; border:1px solid #555; color:#ccc; border-radius:3px;
+            font-size:11px; text-transform:uppercase; letter-spacing:1px;">Clear</a>
+
+        {# home1o: proof export button. Only on live (v1) chain — v0
+           archive verification path is the v0 verifier, separate UX. #}
+        {% if chain == 'v1' %}
+        <span style="margin-left:auto; display:flex; gap:8px; align-items:center;">
+            <button type="button" id="proof-export-btn" onclick="exportProofPackage()"
+                style="background:#2d4a8f; border:1px solid #5a7ab3; color:white;
+                       padding:6px 14px; border-radius:3px; cursor:pointer;
+                       font-family:inherit; font-size:11px; text-transform:uppercase;
+                       letter-spacing:1px;">
+                ↓ Export proof package
+            </button>
+            <span id="proof-export-status" style="font-size:11px; color:#8a8a9a;"></span>
+        </span>
+        {% endif %}
+    </form>
+
+    {% if chain == 'v1' %}
+    <script>
+    // home1o: client-side proof package export. Builds a query from the
+    // current filters, POSTs to /api/proof/export, downloads the zip.
+    async function exportProofPackage() {
+        const btn = document.getElementById('proof-export-btn');
+        const status = document.getElementById('proof-export-status');
+        const params = new URLSearchParams(window.location.search);
+        const kind = params.get('kind') || '';
+
+        // Confirm because export is a HIGH_STAKES chain event
+        const summary = kind
+            ? `Export proof package for all '${kind}' events?`
+            : `Export proof package for ALL events in the chain?`;
+        if (!confirm(summary + '\n\nThis emits a proof_export/v1 chain event (HIGH_STAKES).')) {
+            return;
+        }
+
+        btn.disabled = true;
+        status.textContent = 'building package…';
+        const body = {};
+        if (kind) body.kinds = [kind];
+        else body.since_unix_seconds = 0;  // everything
+
+        try {
+            const resp = await fetch('/api/proof/export', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const result = await resp.json();
+            if (!result.ok) {
+                status.textContent = 'failed: ' + (result.error || 'unknown');
+                btn.disabled = false;
+                return;
+            }
+            status.textContent = `built: ${result.event_count} events, `
+                + `${result.anchored_event_count} anchored, `
+                + `${(result.package_size_bytes/1024).toFixed(1)} KB`;
+            // Trigger download
+            const a = document.createElement('a');
+            a.href = result.download_url;
+            a.download = `proof_package_${result.package_id.slice(0,12)}.zip`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        } catch (e) {
+            status.textContent = 'error: ' + e.message;
+        } finally {
+            btn.disabled = false;
+        }
+    }
+    </script>
+    {% endif %}
+
+    {% if rows %}
+    <table class="audit-table">
+        <thead>
+            <tr>
+                <th style="width:60px;">#</th>
+                <th style="width:160px;">When</th>
+                <th style="width:200px;">Kind</th>
+                <th style="width:120px;">Signer</th>
+                <th style="width:60px;">Sev</th>
+                <th style="width:90px;">Anchor</th>
+                <th>Payload</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+            <tr>
+                <td class="audit-id">{{ r.id }}</td>
+                <td class="audit-ts">{{ r.ts[:19] }}</td>
+                <td class="audit-kind">{{ r.kind }}</td>
+                <td class="audit-signer">{{ r.signer_short }}…</td>
+                <td class="sev-{{ r.severity }}">{{ r.severity }}</td>
+                <td>
+                    {% if r.anchored %}
+                        <span class="anchored-yes">✓ batch {{ r.anchor_batch_id }}</span>
+                    {% else %}
+                        <span class="anchored-no">pending</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="audit-payload" onclick="toggleFull({{ r.id }})">
+                        {{ r.payload_preview }}{% if r.payload_full|length > 300 %}…{% endif %}
+                    </div>
+                    <div id="full-{{ r.id }}" class="audit-payload-full" style="display:none;">{{ r.payload_full }}</div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+        <div style="text-align:center; padding:60px 40px; color:#6a6a7a;">
+            {% if kind_filter or severity_filter %}
+                No events match the current filter.
+            {% else %}
+                No chain events yet. Once the system emits a signed event
+                (Library ingest, anchor fire, ship attestation, etc.) it appears here.
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+
+<script>
+function toggleFull(id) {
+    const el = document.getElementById('full-' + id);
+    if (!el) return;
+    el.style.display = (el.style.display === 'none') ? '' : 'none';
+}
+</script>
+{% endblock %}

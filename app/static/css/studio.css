@@ -1,0 +1,75 @@
+/* HOM3 v4h -- Studio: one surface, one gate. Theme-native accents with
+   safe fallbacks; the POST gate is the unmistakable primary. */
+.studio{ --st-acc:var(--lrw-metal,#d9a441); --st-lo:var(--lrw-metal-lo,#7a5518);
+  margin:12px 0 18px; border:1px solid var(--st-lo); border-radius:12px;
+  padding:14px 16px; background:rgba(3,10,18,.5); }
+.st-bar{ display:flex; align-items:baseline; gap:12px; margin-bottom:10px; }
+.st-brand{ font-size:.9rem; letter-spacing:.22em; color:var(--st-acc);
+  text-transform:uppercase; }
+.st-sub{ font-size:.62rem; letter-spacing:.08em; opacity:.55; }
+.st-compose{ display:flex; flex-direction:column; gap:8px;
+  border:1px solid rgba(140,160,180,.18); border-radius:10px;
+  padding:12px; background:rgba(0,0,0,.22); }
+.st-compose input, .st-compose textarea, .st-compose select{
+  font:inherit; font-size:.86rem; color:inherit; border-radius:6px;
+  background:rgba(3,10,18,.6); border:1px solid var(--st-lo);
+  padding:.5rem .7rem; }
+.st-compose input:focus, .st-compose textarea:focus{
+  outline:none; border-color:var(--st-acc); }
+#st-title{ font-size:1rem; letter-spacing:.03em; }
+.st-plats{ display:flex; flex-wrap:wrap; gap:6px; }
+.st-chip{ font-size:.64rem; letter-spacing:.1em; text-transform:uppercase;
+  border:1px solid var(--st-lo); border-radius:999px; padding:.24rem .7rem;
+  cursor:pointer; user-select:none; opacity:.75; }
+.st-chip.on{ background:rgba(217,164,65,.18); color:var(--st-acc);
+  opacity:1; border-color:var(--st-acc); }
+.st-adv-toggle{ margin-top:-2px; }
+.st-adv .st-row{ display:flex; gap:8px; margin:6px 0; flex-wrap:wrap; }
+.st-adv input, .st-adv select{ flex:1; min-width:150px; }
+.st-hidden{ display:none; }
+.st-actions{ display:flex; gap:10px; align-items:center; margin-top:4px; }
+.st-ghost,.st-secondary{ font:600 .64rem ui-monospace,monospace;
+  letter-spacing:.14em; border-radius:6px; cursor:pointer;
+  padding:.5rem .8rem; background:none; border:1px solid var(--st-lo);
+  color:var(--st-acc); }
+.st-secondary{ background:rgba(217,164,65,.1); }
+.st-gate{ margin-left:auto; font:700 .8rem ui-monospace,monospace;
+  letter-spacing:.3em; padding:.65rem 2.2rem; border-radius:8px;
+  cursor:pointer; color:#0b1420; background:var(--st-acc);
+  border:1px solid var(--st-acc);
+  box-shadow:0 0 0 1px rgba(244,213,138,.35), 0 6px 22px rgba(217,164,65,.28);
+}
+.st-gate:hover{ filter:brightness(1.1); }
+.st-board{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px;
+  margin-top:14px; }
+@media (max-width:900px){ .st-board{ grid-template-columns:1fr; } }
+.st-col{ border:1px solid rgba(140,160,180,.16); border-radius:10px;
+  padding:8px; min-height:120px; background:rgba(0,0,0,.16); }
+.st-head{ font-size:.62rem; letter-spacing:.18em; text-transform:uppercase;
+  opacity:.6; margin:2px 2px 8px; }
+.st-list{ display:flex; flex-direction:column; gap:8px; }
+.st-card{ border:1px solid rgba(140,160,180,.2); border-radius:8px;
+  padding:8px 10px; font-size:.78rem; }
+.st-card .st-t{ font-weight:600; letter-spacing:.03em; }
+.st-card .st-snip{ opacity:.6; font-size:.7rem; margin:2px 0 4px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.st-mini{ font:600 .56rem ui-monospace,monospace; letter-spacing:.1em;
+  border:1px solid var(--st-lo); color:var(--st-acc); background:none;
+  border-radius:5px; padding:.22rem .5rem; cursor:pointer;
+  margin:4px 4px 0 0; }
+.st-tagchip{ display:inline-block; font-size:.58rem; border:1px solid
+  rgba(140,160,180,.3); border-radius:4px; padding:0 5px; margin:2px 3px 0 0;}
+.st-sha{ font-size:.58rem; letter-spacing:.08em; color:var(--st-acc);
+  opacity:.85; }
+.st-assign{ font-size:.58rem; opacity:.8; }
+.st-steps{ margin:5px 0 0; padding:0; list-style:none; font-size:.68rem; }
+.st-steps li{ margin:2px 0; }
+.st-wf{ margin-top:14px; border-top:1px dashed var(--st-lo);
+  padding-top:10px; }
+.st-wf .st-row{ display:flex; gap:8px; margin:6px 0; flex-wrap:wrap; }
+.st-wf input, .st-wf textarea{ font:inherit; font-size:.78rem;
+  color:inherit; border-radius:6px; background:rgba(3,10,18,.6);
+  border:1px solid var(--st-lo); padding:.4rem .6rem; flex:1;
+  min-width:140px; width:100%; box-sizing:border-box; }
+.st-wfcard{ display:inline-block; border:1px solid rgba(140,160,180,.25);
+  border-radius:6px; padding:5px 8px; margin:0 6px 6px 0; font-size:.7rem;}

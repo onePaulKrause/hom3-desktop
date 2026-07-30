@@ -1,0 +1,1041 @@
+<!-- hom3-themerow-v4r -->
+<!-- hom3-themebox-v4q -->
+{% extends "_base.html" %}
+{% block title %}SETTINGS{% endblock %}
+{% block content %}
+<style>
+.set-in { background:var(--bg-raised); border:1px solid var(--border); color:var(--ink);
+          padding:6px 8px; border-radius:3px; font-size:12px; font-family:inherit; }
+</style>
+<main class="grid">
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>APPEARANCE</h2>
+            <span class="tile-sub">
+                the house theme &middot; switches the whole console &middot; stored locally (data/ui_prefs.json)
+            </span>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;padding:6px 0;">
+            <button class="set-in" id="theme-cyber" style="cursor:pointer;{% if ui_theme != 'corporate' %}border-color:var(--accent);color:var(--accent);{% endif %}"
+                    onclick="setTheme('cyber')">CYBER &middot; phosphor</button>
+            <button class="set-in" id="theme-corporate" style="cursor:pointer;{% if ui_theme == 'corporate' %}border-color:var(--accent);color:var(--accent);{% endif %}"
+                    onclick="setTheme('corporate')">CORPORATE &middot; white / blue</button>
+<button class="set-in" id="theme-gamer" style="cursor:pointer;{% if ui_theme == 'gamer' %}border-color:var(--accent);color:var(--accent);{% endif %}"
+                    onclick="setTheme('gamer')">GAMER &middot; red &amp; carbon</button>
+            <button class="set-in" id="theme-nautical" style="cursor:pointer;{% if ui_theme == 'nautical' %}border-color:var(--accent);color:var(--accent);{% endif %}"
+                    onclick="setTheme('nautical')">NAUTICAL &middot; brass &amp; tide</button>
+<button class="set-in" id="theme-celestial" style="cursor:pointer;{% if ui_theme == 'celestial' %}border-color:var(--accent);color:var(--accent);{% endif %}"
+                    onclick="setTheme('celestial')">CELESTIAL &middot; stars &amp; gold</button>
+            <span id="theme-msg" style="font-size:11px;color:var(--ink-dim);"></span>
+        </div>
+        <script>
+        async function setTheme(t) {
+            try {
+                var r = await fetch('/api/ui/theme', {method:'POST', credentials:'same-origin',
+                    headers:{'Content-Type':'application/json'}, body:JSON.stringify({theme:t})});
+                var d = await r.json();
+                if (d.ok) { try { localStorage.setItem('hom3_theme', t); } catch (e) {} location.reload(); }
+                else { document.getElementById('theme-msg').textContent = d.error || 'refused'; }
+            } catch (e) { document.getElementById('theme-msg').textContent = 'failed'; }
+        }
+        </script>
+    </section>
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>DECK OVERLAY</h2>
+            <span class="tile-sub">touch keyboard &middot; capability profile &middot; the panel mounts here when the overlay is active</span>
+        </div>
+        <div id="h3-overlay-settings"></div>
+    </section>
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>CELESTIAL LOCATION</h2>
+            <span class="tile-sub">
+                your latitude/longitude for the lock-screen sky &middot; stored locally only
+                (data/location.json) &middot; never auto-detected, never leaves this machine
+            </span>
+        </div>
+        <div style="padding: 8px 4px;">
+            <div id="loc-status" style="font-size:12px; color:var(--ink-dim); margin-bottom:10px;">checking…</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+                <div>
+                    <label style="display:block; font-size:10px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">Latitude (°)</label>
+                    <input id="loc-lat" type="number" step="0.0001" placeholder="42.36"
+                        style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-family:inherit; width:120px;">
+                </div>
+                <div>
+                    <label style="display:block; font-size:10px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">Longitude (°)</label>
+                    <input id="loc-lon" type="number" step="0.0001" placeholder="-71.06"
+                        style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-family:inherit; width:120px;">
+                </div>
+                <div>
+                    <label style="display:block; font-size:10px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">Label (optional)</label>
+                    <input id="loc-label" type="text" placeholder="Home"
+                        style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-family:inherit; width:140px;">
+                </div>
+                <button class="lb-btn" onclick="saveLocation()" style="padding:7px 14px; cursor:pointer;">SAVE LOCATION</button>
+            </div>
+            <div id="loc-save-status" style="font-size:11px; color:var(--ink-dim); margin-top:8px;"></div>
+            <div id="eph-status" style="font-size:10px; color:var(--ink-dim); margin-top:8px;"></div>
+        </div>
+    </section>
+
+    <!-- home3o: MEDIA GENERATION — local-default; cloud provider TOS-gated -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>MEDIA GENERATION
+                <span class="info-icon" onclick="toggleInfo('mediagen')">i</span></h2>
+            <span class="tile-sub">local-default (zero egress) · cloud is an explicit opt-in</span>
+        </div>
+        <div id="info-mediagen" class="info-pop" style="margin:0 4px 8px;">
+            LOCAL (sovereign default): run ComfyUI/Stable-Diffusion on 127.0.0.1 and
+            HOME generates locally — zero egress, your prompt never leaves the box.
+            Nothing to configure here; just start your local backend and the Media tab
+            picks it up. CLOUD (optional): wire one provider below — your prompt (and
+            any source draft) egresses to it per generation, named + confirmed each
+            time. Video has no local fallback on this hardware, so video is cloud-only.
+            Every generation is recorded + chain-witnessed (salted prompt commitment).
+        </div>
+        <div style="padding:10px 4px;">
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
+                For local gen: no setup here — run ComfyUI/SD on <b>127.0.0.1</b> and the
+                Media tab uses it automatically. To wire a CLOUD provider, review its
+                TOS first (disqualify if it claims training rights / broad retention
+                over your prompts + outputs):
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-end;">
+                <input id="mg-provider" type="text" placeholder="provider (e.g. replicate, fal)" class="set-in" style="width:170px;">
+                <input id="mg-key" type="password" placeholder="API key" class="set-in" style="width:200px;">
+                <input id="mg-posture" type="text" placeholder="content-rights posture you found" class="set-in" style="width:240px;">
+                <label style="font-size:11px; display:flex; align-items:center; gap:5px;">
+                    <input type="checkbox" id="mg-tos"> I reviewed the TOS
+                </label>
+                <button class="lb-btn" onclick="connectMediaGen()" style="padding:6px 12px; cursor:pointer;">WIRE CLOUD GEN</button>
+            </div>
+            <div id="mg-out" style="font-size:11px; color:var(--ink-dim); margin-top:8px;"></div>
+        </div>
+    </section>
+
+    <!-- home3n: SOCIAL ACCOUNTS — direct-per-platform (sovereign default) + swappable aggregator -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>SOCIAL ACCOUNTS
+                <span class="info-icon" onclick="toggleInfo('social')">i</span></h2>
+            <span class="tile-sub">connect platforms to post · direct (no middleman) or a swappable aggregator</span>
+        </div>
+        <div id="info-social" class="info-pop" style="margin:0 4px 8px;">
+            DIRECT (the sovereign default): HOME holds each platform's post-only token in
+            the Vault and posts straight to that platform — no third party sees your
+            content, no cost, no lock-in. Connect each platform one at a time below.
+            AGGREGATOR (optional): one integration for all platforms via a swappable
+            vendor — the vendor sees your content before it goes out, so it's an opt-in.
+            Posting is gated the same either way (provider connected + live-posting gate
+            open + per-post confirm) — the gate is provider-independent.
+        </div>
+        <div style="padding:10px 4px;">
+            <div style="display:flex; gap:8px; align-items:center; margin-bottom:12px;">
+                <label style="font-size:11px; color:var(--ink-dim);">Mode</label>
+                <select id="social-mode" onchange="saveSocialMode()" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-size:12px;">
+                    <option value="direct">Direct (per-platform · sovereign)</option>
+                    <option value="aggregator">Aggregator (one integration · swappable)</option>
+                </select>
+                <span id="social-mode-status" style="font-size:11px; color:var(--ink-dim);"></span>
+            </div>
+
+            <!-- DIRECT: per-platform, one at a time -->
+            <div id="social-direct-box">
+                <div style="font-size:11px; color:var(--ink-dim); margin-bottom:6px;">
+                    Link each platform's <b>post-only</b> token (from that platform's developer
+                    console / OAuth). Stored encrypted in the Vault; post-only scope, never a
+                    fund key.
+                </div>
+                <div id="social-platforms"></div>
+            </div>
+
+            <!-- AGGREGATOR: pick vendor + key (hidden unless mode=aggregator) -->
+            <div id="social-agg-box" style="display:none; margin-top:6px;">
+                <div style="background:#2d2a14; border-radius:4px; padding:8px; margin-bottom:8px; font-size:11px; color:#d4c879;">
+                    An aggregator sees your content before it posts. Review its TOS for
+                    training-rights/retention before wiring it (disqualify if it claims
+                    rights to your content). A self-hosted open-source aggregator (Postiz/
+                    Mixpost) is the most-sovereign option — you host it, no third party.
+                </div>
+                <select id="social-agg-vendor" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-size:12px;">
+                    <option value="ayrshare">Ayrshare (hosted)</option>
+                    <option value="selfhosted">Self-hosted (Postiz/Mixpost — you host)</option>
+                </select>
+                <input id="social-agg-key" type="password" placeholder="aggregator API key / self-host URL" class="set-in" style="width:280px; margin-left:6px;">
+                <button class="lb-btn" onclick="connectAggregator()" style="padding:6px 12px; cursor:pointer; margin-left:6px;">WIRE AGGREGATOR</button>
+            </div>
+            <div id="social-out" style="font-size:11px; color:var(--ink-dim); margin-top:8px;"></div>
+        </div>
+    </section>
+
+    <!-- home3h: FIRST MATE auto-launch -->
+    <section class="tile span-12" id="firstmate-settings" style="display:none;">
+        <div class="tile-head">
+            <h2>FIRST MATE
+                <span class="info-icon" onclick="toggleInfo('firstmate')">i</span></h2>
+            <span class="tile-sub">the cyber-head avatar · cosmetic, signs nothing</span>
+        </div>
+        <div id="info-firstmate" class="info-pop" style="margin:0 4px 8px;">
+            A procedural animated avatar (the "Cybernet Head") that can greet you and
+            reflect conversation state. It's a cosmetic face in its own Launch Avatar —
+            no agent engine, no key handling, touches no chain or vault. Launch it
+            anytime from the dashboard; or have it open automatically when HOME starts.
+        </div>
+        <div style="padding:10px 4px;">
+            <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" id="firstmate-autolaunch" onchange="saveFirstMateAutolaunch()">
+                Launch the cyber-head on start
+            </label>
+            <div style="font-size:10px; color:var(--ink-dim); margin-top:6px;">
+                Off by default. An animated 3D window on every boot is a resource +
+                battery cost on lower-end machines, so it's opt-in.
+            </div>
+            <div id="firstmate-settings-out" style="font-size:11px; color:var(--ink-dim); margin-top:6px;"></div>
+        </div>
+    </section>
+
+    <!-- home3g: SILICON-ANCHORED IDENTITY -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>SILICON-ANCHORED IDENTITY
+                <span class="info-icon" onclick="toggleInfo('silicon')">i</span></h2>
+            <span class="tile-sub">move HOME's signing key into the secure element · rehearse-then-commit</span>
+        </div>
+        <div id="info-silicon" class="info-pop" style="margin:0 4px 8px;">
+            Moves HOME's per-device identity/signing key into the hardware secure
+            element (TPM 2.0), non-extractable — so the OS physically cannot forge
+            HOME's signatures. The BIP39 master (your 5 Shamir notes) stays the
+            recoverable root and NEVER goes in the chip: a dead chip is recoverable
+            (recover master → provision a new device key). Only the identity key is
+            involved — never a fund key. Honest tradeoff: you trust the chip vendor
+            instead of the OS; the lab-extraction residual is recoverable via
+            rotation.
+        </div>
+        <div style="padding:10px 4px;">
+            <div id="silicon-status" style="font-size:11px; color:var(--ink-dim); margin-bottom:10px;">checking…</div>
+            <div style="background:#2d2a14; border-radius:4px; padding:8px; margin-bottom:10px; font-size:11px; color:#d4c879;">
+                <strong>Interlock:</strong> the silicon key does NOT become the sole
+                signing path until you REHEARSE rotation + recovery and confirm it works.
+                Binding to silicon without a proven recovery is the one way to lock
+                yourself out. Rehearse, confirm, then commit.
+            </div>
+            <button class="lb-btn" onclick="siliconRehearse()" style="padding:7px 14px; cursor:pointer;">1 · REHEARSE (dry run)</button>
+            <button class="lb-btn" id="silicon-commit-btn" onclick="siliconCommit()" style="padding:7px 14px; cursor:pointer; margin-left:6px; opacity:0.5;" disabled>2 · COMMIT (after rehearsal)</button>
+            <div id="silicon-out" style="font-size:11px; color:var(--ink-dim); margin-top:8px; white-space:pre-line;"></div>
+        </div>
+    </section>
+
+    <!-- home3c: SCREEN LOCK timing -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>SCREEN LOCK</h2>
+            <span class="tile-sub">how long until the lock screen (celestial) appears on idle</span>
+        </div>
+        <div style="padding:10px 4px;">
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
+                After this much inactivity, HOME shows the lock screen. "Off"
+                disables auto-lock (the screen stays on the dashboard).
+            </div>
+            <select id="lock-timing" onchange="saveLockTiming()"
+                style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 10px; border-radius:3px; font-size:12px;">
+                <option value="60">1 minute</option>
+                <option value="300">5 minutes</option>
+                <option value="900">15 minutes</option>
+                <option value="1800">30 minutes</option>
+                <option value="3600">1 hour</option>
+                <option value="14400">4 hours</option>
+                <option value="0">Off (never auto-lock)</option>
+            </select>
+            <span id="lock-timing-status" style="font-size:11px; color:var(--ink-dim); margin-left:8px;"></span>
+        </div>
+    </section>
+
+    <!-- home3c: PER-ROOM PIN -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>PER-ROOM PIN</h2>
+            <span class="tile-sub">set an independent PIN on a room (library, vault, comms…) · separate from the home PIN</span>
+        </div>
+        <div style="padding:10px 4px;">
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
+                Add a PIN gate to a specific room. Entering it is required to
+                open that room, on top of the home unlock. Set, change, or
+                clear per room. The home PIN and the office (destructive-actions)
+                PIN are unaffected.
+            </div>
+            <div style="display:flex; gap:6px; align-items:flex-end; flex-wrap:wrap;">
+                <div>
+                    <label style="display:block; font-size:10px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">Room</label>
+                    <select id="room-pin-room" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-size:12px;">
+                        <option value="room:library">Library</option>
+                        <option value="room:vault">Vault</option>
+                        <option value="room:comms">Comms</option>
+                        <option value="room:media">Media</option>
+                        <option value="room:paul">Trade</option>
+                    </select>
+                </div>
+                <input id="room-pin-value" type="password" placeholder="new PIN (blank to clear)" class="set-in" style="width:160px;">
+                <button class="lb-btn" onclick="saveRoomPin()" style="padding:7px 14px; cursor:pointer;">SET / CLEAR</button>
+            </div>
+            <div id="room-pin-status" style="font-size:11px; color:var(--ink-dim); margin-top:8px;"></div>
+        </div>
+    </section>
+
+    <!-- home2u: EMAIL ACCOUNTS — link IdentityTrusts + standard (ProtonMail via Bridge) -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>EMAIL ACCOUNTS</h2>
+            <span class="tile-sub">link a provider to send + ingest · credentials stored in the Vault (encrypted)</span>
+        </div>
+        <div style="padding:10px 4px;">
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:10px; line-height:1.6;">
+                Link an account to send email from Comms and ingest mail into the Library.
+                <b>ProtonMail:</b> run the ProtonMail <b>Bridge</b> locally (Proton doesn't expose raw
+                SMTP/IMAP) and point the hosts at 127.0.0.1 with the Bridge's port + password.
+                <b>Standard / IdentityTrusts:</b> the provider's SMTP/IMAP host + an app password.
+            </div>
+            <div style="display:flex; gap:6px; margin-bottom:10px;">
+                <select id="em-provider" onchange="emLoadStatus()" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-size:12px;">
+                    <option value="standard">Standard / ProtonMail (Bridge)</option>
+                    <option value="identitytrusts">IdentityTrusts</option>
+                </select>
+                <span id="em-status" style="font-size:11px; color:var(--ink-dim); align-self:center;">checking…</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; max-width:560px;">
+                <input id="em-imap-host" placeholder="IMAP host (e.g. 127.0.0.1 for Bridge)" class="set-in">
+                <input id="em-imap-port" placeholder="IMAP port (993 / Bridge 1143)" class="set-in">
+                <input id="em-smtp-host" placeholder="SMTP host (e.g. 127.0.0.1 for Bridge)" class="set-in">
+                <input id="em-smtp-port" placeholder="SMTP port (587 / Bridge 1025)" class="set-in">
+                <input id="em-user" placeholder="email address / username" class="set-in">
+                <input id="em-pass" type="password" placeholder="app password / Bridge password" class="set-in">
+            </div>
+            <button class="lb-btn" onclick="emLink()" style="padding:7px 14px; cursor:pointer; margin-top:8px;">LINK ACCOUNT</button>
+            <button class="lb-btn" onclick="emIngest()" style="padding:7px 14px; cursor:pointer; margin-top:8px; margin-left:6px;" title="Pull recent mail into the Library (read-only)">INGEST INBOX → LIBRARY</button>
+            <div id="em-out" style="font-size:11px; color:var(--ink-dim); margin-top:8px;"></div>
+        </div>
+    </section>
+
+    <!-- home2u: LIVE GATES — go-live ceremonies, also surfaced here (additive) -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>LIVE GATES</h2>
+            <span class="tile-sub">go-live toggles + ceremonies · also available in their own rooms</span>
+        </div>
+        <div style="padding:10px 4px;">
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:10px;">
+                Consequential go-live toggles, gathered here for visibility. Each stays
+                available in its own room too. Opening a gate is a deliberate,
+                witnessed act — read the warning before confirming.
+            </div>
+            <div id="gates-list">
+                <div class="gate-row" style="display:flex; justify-content:space-between; align-items:center; padding:8px; border:1px solid var(--border); border-radius:4px; margin-bottom:6px;">
+                    <div><b>Social live-posting</b><br><span style="font-size:10px; color:var(--ink-dim);">requires provider connected + OAuth scopes confirmed + TOS dated; emits social_gate/v1</span></div>
+                    <span id="gate-social" style="font-size:11px; color:var(--ink-dim);">checking…</span>
+                </div>
+                <div class="gate-row" style="display:flex; justify-content:space-between; align-items:center; padding:8px; border:1px solid var(--border); border-radius:4px; margin-bottom:6px;">
+                    <div><b>Mesh broadcast</b><br><span style="font-size:10px; color:var(--ink-dim);">broadcasts presence over RF in the clear; emits mesh_gate/v1</span></div>
+                    <span id="gate-mesh" style="font-size:11px; color:var(--ink-dim);">checking…</span>
+                </div>
+            </div>
+            <div style="font-size:10px; color:var(--ink-dim); margin-top:8px;">
+                Toggle ceremonies live in Media (social) and Comms (mesh); this panel
+                shows current state. Full toggle-from-here lands as these gates mature.
+            </div>
+        </div>
+    </section>
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>BOT MODELS</h2>
+            <span class="tile-sub">
+                switch any bot between local / cloud · or override with a custom model tag ·
+                changes apply immediately, no restart needed
+            </span>
+        </div>
+        <div id="bots-list">loading...</div>
+    </section>
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>SECRETS VAULT</h2>
+            <span class="tile-sub">
+                AES-256-GCM · master key derived from pk88 seed + random salt ·
+                stored in .env (backed up alongside DB)
+            </span>
+        </div>
+
+        <div style="margin-bottom: 14px; padding: 10px 12px; background: var(--bg-raised); border-left: 3px solid var(--accent); font-size: 11px; color: var(--ink-dim);">
+            ▸ Secret values are encrypted at rest. They are NEVER returned via the API once stored.
+            Only metadata (name, kind, dates) is visible. Server-side code can decrypt for use
+            (e.g. authenticated API calls). Back up <code>.env</code> to preserve the master key.
+        </div>
+
+        <div id="secrets-list">loading...</div>
+
+        <details style="margin-top: 16px;">
+            <summary style="cursor: pointer; font-family: 'Space Grotesk'; letter-spacing: 2px; font-size: 11px; color: var(--accent);">
+                + ADD NEW SECRET
+            </summary>
+            <form id="add-secret-form" onsubmit="addSecret(event)" style="margin-top: 10px;">
+                <div class="arena-form-row">
+                    <input type="text" name="name" placeholder="name (e.g. linkedin_oauth_token)" required maxlength="80">
+                    <select name="kind" required>
+                        <option value="api_key">api_key</option>
+                        <option value="oauth_token">oauth_token</option>
+                        <option value="wallet_pk">wallet_pk</option>
+                        <option value="generic">generic</option>
+                    </select>
+                </div>
+                <div class="arena-form-row">
+                    <input type="text" name="note" placeholder="note (optional, what this is used for)">
+                </div>
+                <div class="arena-form-row">
+                    <textarea name="value" placeholder="secret value (will be encrypted immediately)" rows="3" required
+                              style="flex: 1; padding: 8px; background: var(--bg); border: 1px solid var(--border-lit); color: var(--ink); font-family: inherit; font-size: 11px;"></textarea>
+                </div>
+                <div class="arena-form-row">
+                    <button type="submit">▸ STORE</button>
+                </div>
+            </form>
+        </details>
+    </section>
+
+
+    <section class="tile span-12" id="voice-card">
+        <div class="tile-head"><h2>VOICE</h2>
+            <span class="tile-sub">how First Mate speaks — local, offline, yours to choose</span></div>
+        <div style="padding:8px 12px;font:12px monospace;">
+            <div id="voice-list">loading…</div>
+            <div style="opacity:.6;margin-top:6px;">Amy ships as the default. Downloads come from the Piper voice library (one explicit fetch, then offline forever).</div>
+            <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
+                <b>Start soundtrack</b> — plays at unlock, your threshold sound:
+                <select id="strk-mode" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;" onchange="strkSet()">
+                    <option value="hom3">HOM3 (the three-note motif)</option>
+                    <option value="anthem">My anthem (data/anthem.mp3)</option>
+                    <option value="off">Off</option>
+                </select>
+                <button class="lb-btn" style="padding:3px 10px;cursor:pointer;font-size:10px;" onclick="try{new Audio('/api/soundtrack').play()}catch(e){}">preview</button>
+            </div>
+            <script>
+            async function strkSet(){
+                await fetch('/api/soundtrack/mode', {method:'POST', credentials:'same-origin',
+                    headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({mode: document.getElementById('strk-mode').value})});
+            }
+            </script>
+        </div>
+    </section>
+    <script>
+    async function voiceLoad(){
+        const r = await fetch('/api/voice/options', {credentials:'same-origin'});
+        const d = await r.json();
+        document.getElementById('voice-list').innerHTML = d.catalog.map(function(v){
+            const inst = d.installed.indexOf(v) >= 0;
+            const sel = d.selected === v;
+            return '<div style="padding:4px 0;border-bottom:1px solid var(--border);">'
+              + '<b>' + v + '</b> '
+              + (sel ? '<span style="color:#7dd87d;">— speaking now</span>'
+                 : inst ? '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;font-size:10px;" onclick="voiceSelect(\''+v+'\')">use this voice</button>'
+                 : '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;font-size:10px;" onclick="voiceFetch(\''+v+'\',this)">download</button>')
+              + '</div>';
+        }).join('');
+    }
+    async function voiceSelect(v){
+        await fetch('/api/voice/select', {method:'POST', credentials:'same-origin',
+            headers:{'Content-Type':'application/json'}, body:JSON.stringify({voice:v})});
+        voiceLoad();
+    }
+    async function voiceFetch(v, btn){
+        btn.textContent = 'downloading…';
+        const r = await fetch('/api/voice/fetch', {method:'POST', credentials:'same-origin',
+            headers:{'Content-Type':'application/json'}, body:JSON.stringify({voice:v})});
+        if(!r.ok){ const d = await r.json().catch(function(){return {};}); alert(d.detail||'fetch failed'); }
+        voiceLoad();
+    }
+    voiceLoad();
+    </script>
+</main>
+
+<script>
+async function loadSecrets() {
+    const el = document.getElementById('secrets-list');
+    if (!el) return;
+    try {
+        const r = await fetch('/api/secrets/list');
+        const data = await r.json();
+        const items = data.secrets || [];
+        if (!items.length) {
+            el.innerHTML = '<div class="empty">no secrets stored yet</div>';
+            return;
+        }
+        el.innerHTML = items.map(s => `
+            <div class="secret-row">
+                <div class="secret-main">
+                    <span class="secret-name">${esc(s.name)}</span>
+                    <span class="secret-kind">${esc(s.kind)}</span>
+                </div>
+                <div class="secret-meta">
+                    ${s.note ? esc(s.note) + ' · ' : ''}
+                    created ${(s.created_ts || '').replace('T',' ').substring(0,19)}
+                    ${s.last_used_ts ? '· used ' + s.last_used_ts.replace('T',' ').substring(0,19) : '· never used'}
+                    ${s.rotation_count > 0 ? '· rotated ' + s.rotation_count + 'x' : ''}
+                </div>
+                <div class="secret-actions">
+                    <button class="secret-btn rotate" onclick="rotateSecret('${esc(s.id)}', '${esc(s.name)}')">↻ ROTATE</button>
+                    <button class="secret-btn del" onclick="delSecret('${esc(s.id)}', '${esc(s.name)}')">✕ DELETE</button>
+                </div>
+            </div>
+        `).join('');
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function addSecret(event) {
+    event.preventDefault();
+    const form = event.target;
+    const fd = new FormData(form);
+    try {
+        const r = await fetch('/api/secrets/add', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (!data.ok) { alert('add failed: ' + (data.error || 'unknown')); return; }
+        form.reset();
+        await loadSecrets();
+    } catch (err) { alert('error: ' + err); }
+}
+
+async function rotateSecret(id, name) {
+    const v = prompt('Enter the new value for "' + name + '":');
+    if (!v) return;
+    const fd = new FormData();
+    fd.append('value', v);
+    try {
+        const r = await fetch('/api/secrets/' + id + '/rotate', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (!data.ok) { alert('rotate failed: ' + (data.error || 'unknown')); return; }
+        await loadSecrets();
+    } catch (err) { alert('error: ' + err); }
+}
+
+async function delSecret(id, name) {
+    if (!confirm('Delete secret "' + name + '"? This cannot be undone.')) return;
+    try {
+        const r = await fetch('/api/secrets/' + id + '/delete', { method: 'POST' });
+        const data = await r.json();
+        if (!data.ok) { alert('delete failed: ' + (data.error || 'unknown')); return; }
+        await loadSecrets();
+    } catch (err) { alert('error: ' + err); }
+}
+
+async function loadBots() {
+    const el = document.getElementById('bots-list');
+    if (!el) return;
+    try {
+        const r = await fetch('/api/bots/list');
+        const data = await r.json();
+        const bots = data.bots || [];
+        const localTag = data.available?.local_model || '?';
+        const cloudTag = data.available?.cloud_model || '?';
+        if (!bots.length) {
+            el.innerHTML = '<div class="empty">no bots</div>';
+            return;
+        }
+        el.innerHTML = `
+            <div style="font-size: 10px; color: var(--ink-faint); margin-bottom: 10px; letter-spacing: 1px;">
+                LOCAL=${esc(localTag)} · CLOUD=${esc(cloudTag)}
+            </div>
+        ` + bots.map(b => `
+            <div class="bot-row">
+                <div class="bot-main">
+                    <span class="bot-name">${esc(b.name)}</span>
+                    <span class="bot-role">${esc(b.role)}</span>
+                </div>
+                <div class="bot-controls">
+                    <span class="bot-kind ${esc(b.kind)}">${esc(b.kind.toUpperCase())}</span>
+                    <span class="bot-model">${esc(b.model)}</span>
+                    <select class="bot-kind-pick" onchange="setBotKind('${esc(b.id)}', this.value)">
+                        <option value="">switch...</option>
+                        <option value="cloud">→ CLOUD (${esc(cloudTag)})</option>
+                        <option value="local">→ LOCAL (${esc(localTag)})</option>
+                    </select>
+                    <input type="text" class="bot-custom-model" placeholder="custom model tag (optional)"
+                           id="custom-${esc(b.id)}">
+                    <button class="bot-btn" onclick="setBotCustomModel('${esc(b.id)}', '${esc(b.kind)}')">SET</button>
+                </div>
+            </div>
+        `).join('');
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function setBotKind(botId, kind) {
+    if (!kind) return;
+    const fd = new FormData();
+    fd.append('kind', kind);
+    fd.append('model', '');
+    try {
+        const r = await fetch('/api/bots/' + botId + '/set_model', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (!data.ok) { alert('failed: ' + (data.error || 'unknown')); return; }
+        await loadBots();
+    } catch (err) { alert('error: ' + err); }
+}
+
+async function setBotCustomModel(botId, currentKind) {
+    const inp = document.getElementById('custom-' + botId);
+    const model = inp ? inp.value.trim() : '';
+    if (!model) { alert('enter a custom model tag in the field first'); return; }
+    // Infer kind from tag -- :cloud suffix means cloud, otherwise local
+    const kind = model.includes('cloud') ? 'cloud' : 'local';
+    const fd = new FormData();
+    fd.append('kind', kind);
+    fd.append('model', model);
+    try {
+        const r = await fetch('/api/bots/' + botId + '/set_model', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (!data.ok) { alert('failed: ' + (data.error || 'unknown')); return; }
+        if (inp) inp.value = '';
+        await loadBots();
+    } catch (err) { alert('error: ' + err); }
+}
+
+async function loadLocationStatus() {
+    try {
+        const r = await fetch('/api/celestial/status', { credentials: 'same-origin' });
+        const d = await r.json();
+        const statusEl = document.getElementById('loc-status');
+        const ephEl = document.getElementById('eph-status');
+        if (d.location_set) {
+            statusEl.innerHTML = 'Location set' + (d.location_label ? ': <b>' + d.location_label + '</b>' : '') + ' (coordinates stored locally, not shown here for privacy).';
+        } else {
+            statusEl.innerHTML = '<span style="color:#d4a017;">Location not set</span> — the lock screen shows a placeholder sky until you set it below.';
+        }
+        const eph = d.ephemeris || {};
+        if (eph.present) {
+            ephEl.textContent = 'Ephemeris: present (offline sky compute ready). Validity ' + (eph.validity || '');
+        } else {
+            ephEl.innerHTML = 'Ephemeris: <span style="color:#d4a017;">not fetched</span> — run {{ ephemeris_cmd }} once (~32MB) to enable computed sun/moon/planets. Stars still render without it.';
+        }
+    } catch (e) {
+        document.getElementById('loc-status').textContent = 'status unavailable';
+    }
+}
+
+async function saveLocation() {
+    const lat = parseFloat(document.getElementById('loc-lat').value);
+    const lon = parseFloat(document.getElementById('loc-lon').value);
+    const label = document.getElementById('loc-label').value.trim();
+    const out = document.getElementById('loc-save-status');
+    if (isNaN(lat) || isNaN(lon)) { out.textContent = 'Enter valid latitude and longitude.'; return; }
+    try {
+        const r = await fetch('/api/celestial/location', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat_deg: lat, lon_deg: lon, label: label }),
+            credentials: 'same-origin',
+        });
+        const d = await r.json();
+        if (d.ok) {
+            out.innerHTML = '<span style="color:#5a9;">Saved.</span> Lock screen will use your sky. (Coordinates stay on this machine.)';
+            document.getElementById('loc-lat').value = '';
+            document.getElementById('loc-lon').value = '';
+            loadLocationStatus();
+        } else {
+            out.textContent = 'Failed: ' + (d.error || 'unknown');
+        }
+    } catch (e) {
+        out.textContent = 'Error: ' + e.message;
+    }
+}
+
+async function emLoadStatus() {
+    const p = document.getElementById('em-provider').value;
+    const el = document.getElementById('em-status');
+    try {
+        const r = await fetch('/api/email/account_status?provider=' + encodeURIComponent(p), { credentials:'same-origin' });
+        const d = await r.json();
+        el.innerHTML = d.linked
+            ? '<span style="color:#5a9;">● linked: ' + (d.user||'') + '</span>'
+            : '<span style="color:var(--ink-dim);">○ not linked</span>';
+    } catch (e) { el.textContent = 'status unavailable'; }
+}
+async function emLink() {
+    const out = document.getElementById('em-out');
+    out.textContent = 'linking…';
+    try {
+        const r = await fetch('/api/email/link', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+                provider: document.getElementById('em-provider').value,
+                imap_host: document.getElementById('em-imap-host').value.trim(),
+                imap_port: parseInt(document.getElementById('em-imap-port').value) || 993,
+                smtp_host: document.getElementById('em-smtp-host').value.trim(),
+                smtp_port: parseInt(document.getElementById('em-smtp-port').value) || 587,
+                user: document.getElementById('em-user').value.trim(),
+                password: document.getElementById('em-pass').value }),
+            credentials:'same-origin' });
+        const d = await r.json();
+        out.innerHTML = d.ok
+            ? '<span style="color:#5a9;">✓ linked. You can now send from Comms + ingest below.</span>'
+            : '<span style="color:#c77;">failed: ' + (d.error||'?') + '</span>';
+        document.getElementById('em-pass').value = '';
+        emLoadStatus();
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+async function emIngest() {
+    const out = document.getElementById('em-out');
+    out.textContent = 'ingesting recent mail → Library…';
+    try {
+        const r = await fetch('/api/email/ingest', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ max_messages: 25 }), credentials:'same-origin' });
+        const d = await r.json();
+        out.innerHTML = d.ok
+            ? '<span style="color:#5a9;">✓ ingested ' + (d.ingested||0) + ' (skipped ' + (d.skipped_duplicate||0) + ' dupes)</span>'
+            : '<span style="color:#c77;">failed: ' + (d.error||'?') + '</span>';
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+async function loadGateStatus() {
+    try {
+        const s = await fetch('/api/social/status', { credentials:'same-origin' }).then(r=>r.json()).catch(()=>({}));
+        document.getElementById('gate-social').innerHTML = s.live_posting_enabled
+            ? '<span style="color:#e08;">● LIVE</span>' : '<span style="color:var(--ink-dim);">○ gated (off)</span>';
+    } catch (e) {}
+    try {
+        const m = await fetch('/api/mesh/status', { credentials:'same-origin' }).then(r=>r.json()).catch(()=>({}));
+        document.getElementById('gate-mesh').innerHTML = m.broadcast_enabled
+            ? '<span style="color:#e08;">● BROADCASTING</span>' : '<span style="color:var(--ink-dim);">○ gated (off)</span>';
+    } catch (e) {}
+}
+
+async function loadLockTiming() {
+    try {
+        const r = await fetch('/api/settings/lock_timing', { credentials:'same-origin' });
+        const d = await r.json();
+        const sel = document.getElementById('lock-timing');
+        if (sel) sel.value = String(d.lock_timing_seconds);
+    } catch (e) {}
+}
+async function saveLockTiming() {
+    const secs = parseInt(document.getElementById('lock-timing').value);
+    const out = document.getElementById('lock-timing-status');
+    try {
+        const r = await fetch('/api/settings/lock_timing', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ seconds: secs }), credentials:'same-origin' });
+        const d = await r.json();
+        out.textContent = d.ok ? '✓ saved (applies on next load)' : 'failed';
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+async function loadRoomPins() {
+    try {
+        const r = await fetch('/api/settings/room_pins', { credentials:'same-origin' });
+        const d = await r.json();
+        const status = document.getElementById('room-pin-status');
+        const set = Object.entries(d.room_pins || {}).filter(([k,v]) => v).map(([k]) => k.replace('room:',''));
+        status.innerHTML = set.length
+            ? 'Rooms with a PIN: <b>' + set.join(', ') + '</b>'
+            : '<span style="color:var(--ink-dim);">No room PINs set.</span>';
+    } catch (e) {}
+}
+async function saveRoomPin() {
+    const scope = document.getElementById('room-pin-room').value;
+    const pin = document.getElementById('room-pin-value').value;
+    const out = document.getElementById('room-pin-status');
+    try {
+        const r = await fetch('/api/settings/room_pin', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ scope, pin }), credentials:'same-origin' });
+        const d = await r.json();
+        if (d.ok) {
+            out.innerHTML = d.cleared
+                ? '<span style="color:#5a9;">✓ PIN cleared for ' + scope.replace('room:','') + '</span>'
+                : '<span style="color:#5a9;">✓ PIN set for ' + scope.replace('room:','') + '</span>';
+            document.getElementById('room-pin-value').value = '';
+            setTimeout(loadRoomPins, 600);
+        } else { out.textContent = 'failed: ' + (d.detail || '?'); }
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+
+async function loadSiliconStatus() {
+    try {
+        const r = await fetch('/api/identity/silicon_status', { credentials:'same-origin' });
+        const d = await r.json();
+        const b = d.backend || {}; const m = d.migration || {};
+        const el = document.getElementById('silicon-status');
+        const backend = b.silicon_anchored
+            ? '<span style="color:#5a9;">● TPM 2.0 present — silicon-anchored available</span>'
+            : '<span style="color:#d4c879;">○ no usable TPM — software fallback (lower security; an external hardware signer is the better option)</span>';
+        const state = m.committed
+            ? '<span style="color:#5a9;"> · migration committed (silicon key is the signing path)</span>'
+            : (m.rehearsal_passed ? '<span style="color:#d4c879;"> · rehearsal passed — ready to commit</span>'
+                                  : '<span style="color:var(--ink-dim);"> · not yet rehearsed</span>');
+        el.innerHTML = backend + state;
+        if (m.rehearsal_passed && !m.committed) {
+            const btn = document.getElementById('silicon-commit-btn');
+            btn.disabled = false; btn.style.opacity = '1';
+        }
+    } catch (e) { document.getElementById('silicon-status').textContent = 'status unavailable'; }
+}
+async function siliconRehearse() {
+    const out = document.getElementById('silicon-out');
+    out.textContent = 'rehearsing rotation + recovery (dry run, changes nothing)…';
+    try {
+        const r = await fetch('/api/identity/rehearse', { method:'POST', credentials:'same-origin' });
+        const d = await r.json();
+        if (d.ok) {
+            out.innerHTML = '<span style="color:#5a9;">✓ rehearsal passed:</span>\n  ' + (d.steps||[]).join('\n  ')
+                + '\n\nYou may now COMMIT.';
+            const btn = document.getElementById('silicon-commit-btn');
+            btn.disabled = false; btn.style.opacity = '1';
+        } else {
+            out.innerHTML = '<span style="color:#e08;">⛔ rehearsal failed: ' + (d.reason||'?') + '</span>\n' + (d.steps||[]).join('\n  ');
+        }
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+async function siliconCommit() {
+    if (!confirm('Commit the silicon migration?\n\nThe secure-element key becomes the SOLE signing path and the software key is revoked on-chain. Only do this after a successful rehearsal confirmed recovery works. Your Shamir master remains the recovery net.')) return;
+    const out = document.getElementById('silicon-out');
+    out.textContent = 'committing…';
+    try {
+        const r = await fetch('/api/identity/commit_silicon', { method:'POST', credentials:'same-origin' });
+        const d = await r.json();
+        out.innerHTML = r.ok
+            ? '<span style="color:#5a9;">✓ committed — silicon key is now HOME\'s signing path; software key revoked on-chain.</span>'
+            : '<span style="color:#e08;">⛔ ' + (d.detail||'commit refused') + '</span>';
+        loadSiliconStatus();
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+
+async function loadFirstMate() {
+    try {
+        const r = await fetch('/api/firstmate/status', { credentials:'same-origin' });
+        const d = await r.json();
+        if (d.module_present) {
+            document.getElementById('firstmate-settings').style.display = '';
+            document.getElementById('firstmate-autolaunch').checked = !!d.autolaunch;
+        }
+    } catch (e) {}
+}
+async function saveFirstMateAutolaunch() {
+    const on = document.getElementById('firstmate-autolaunch').checked;
+    const out = document.getElementById('firstmate-settings-out');
+    try {
+        const r = await fetch('/api/firstmate/autolaunch', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ on }), credentials:'same-origin' });
+        const d = await r.json();
+        out.textContent = d.ok ? (on ? '✓ will launch on start' : '✓ off') : 'failed';
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+
+async function loadSocialAccounts() {
+    try {
+        const r = await fetch('/api/social/direct/status', { credentials:'same-origin' });
+        const d = await r.json();
+        document.getElementById('social-mode').value = d.mode || 'direct';
+        socialToggleMode();
+        const box = document.getElementById('social-platforms');
+        box.innerHTML = '';
+        const labels = { twitter:'X / Twitter', linkedin:'LinkedIn', instagram:'Instagram' };
+        for (const p of (d.available || [])) {
+            const connected = (d.connected || []).includes(p);
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap;';
+            row.innerHTML =
+                '<span style="width:110px; font-size:12px;">' + (labels[p]||p) + '</span>' +
+                '<span style="font-size:11px; color:' + (connected?'#5a9':'var(--ink-dim)') + ';">' +
+                    (connected ? '● connected' : '○ not connected') + '</span>' +
+                '<input type="password" id="social-tok-'+p+'" placeholder="post-only token for '+(labels[p]||p)+'" ' +
+                    'style="flex:1; min-width:200px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:5px 7px; border-radius:3px; font-size:11px;">' +
+                '<button class="lb-btn" onclick="connectPlatform(\''+p+'\')" style="font-size:11px; padding:5px 10px; cursor:pointer;">' +
+                    (connected?'RE-LINK':'LINK') + '</button>';
+            box.appendChild(row);
+        }
+    } catch (e) {}
+}
+function socialToggleMode() {
+    const mode = document.getElementById('social-mode').value;
+    document.getElementById('social-direct-box').style.display = mode === 'direct' ? '' : 'none';
+    document.getElementById('social-agg-box').style.display = mode === 'aggregator' ? '' : 'none';
+}
+async function saveSocialMode() {
+    socialToggleMode();
+    const mode = document.getElementById('social-mode').value;
+    const out = document.getElementById('social-mode-status');
+    try {
+        const r = await fetch('/api/social/provider/mode', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ mode }), credentials:'same-origin' });
+        const d = await r.json();
+        out.textContent = d.ok ? '✓ ' + mode : 'failed';
+    } catch (e) { out.textContent = 'error'; }
+}
+async function connectPlatform(platform) {
+    const token = (document.getElementById('social-tok-'+platform)||{}).value || '';
+    const out = document.getElementById('social-out');
+    if (!token.trim()) { out.textContent = 'Enter the post-only token for ' + platform + '.'; return; }
+    out.textContent = 'linking ' + platform + '…';
+    try {
+        const r = await fetch('/api/social/direct/connect', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ platform, token }), credentials:'same-origin' });
+        const d = await r.json();
+        out.innerHTML = (r.ok && d.ok)
+            ? '<span style="color:#5a9;">✓ ' + platform + ' linked (post-only, in the Vault)</span>'
+            : '<span style="color:#c77;">' + (d.detail||d.error||'failed') + '</span>';
+        loadSocialAccounts();
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+async function connectAggregator() {
+    const vendor = document.getElementById('social-agg-vendor').value;
+    const key = (document.getElementById('social-agg-key')||{}).value || '';
+    const out = document.getElementById('social-out');
+    if (!key.trim()) { out.textContent = 'Enter the aggregator key / self-host URL.'; return; }
+    out.textContent = 'wiring ' + vendor + '…';
+    try {
+        // Ayrshare uses the existing connect; self-hosted stores its URL.
+        const ep = '/api/social/connect';
+        const r = await fetch(ep, {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ provider: vendor === 'ayrshare' ? 'ayrshare' : 'selfhosted', api_key: key }),
+            credentials:'same-origin' });
+        const d = await r.json();
+        out.innerHTML = (r.ok && d.ok)
+            ? '<span style="color:#5a9;">✓ aggregator wired (' + vendor + ')</span>'
+            : '<span style="color:#d4c879;">' + (d.detail||d.error||'check the vendor/key') + '</span>';
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+
+async function connectMediaGen() {
+    const out = document.getElementById('mg-out');
+    const body = {
+        provider: (document.getElementById('mg-provider')||{}).value || '',
+        api_key: (document.getElementById('mg-key')||{}).value || '',
+        content_rights_posture: (document.getElementById('mg-posture')||{}).value || '',
+        tos_reviewed: (document.getElementById('mg-tos')||{}).checked || false,
+    };
+    out.textContent = 'wiring cloud gen provider…';
+    try {
+        const r = await fetch('/api/media/gen/connect', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify(body), credentials:'same-origin' });
+        const d = await r.json();
+        out.innerHTML = d.ok
+            ? '<span style="color:#5a9;">✓ cloud gen provider wired (' + (d.provider||'') + ')</span>'
+            : '<span style="color:#d4c879;">' + (d.error||d.detail||'check the TOS box + posture') + '</span>';
+        if (d.ok) { document.getElementById('mg-key').value = ''; }
+    } catch (e) { out.textContent = 'error: ' + e.message; }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadSecrets();
+    loadBots();
+    loadLocationStatus();
+    emLoadStatus();
+    loadGateStatus();
+    loadLockTiming();
+    loadRoomPins();
+    loadSiliconStatus();
+    loadFirstMate();
+    loadSocialAccounts();
+});
+</script>
+
+<section class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:10px 14px;">
+  <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">TABS — hide, never delete</h3>
+  <div id="tabs-boxes" style="font:12px monospace;margin-top:8px;display:flex;flex-wrap:wrap;gap:10px;"></div>
+  <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
+    <input id="tabs-pin" type="password" placeholder="room:office PIN" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;font:12px monospace;padding:4px 8px;">
+    <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="tabsSave()">save</button>
+    <span id="tabs-status" style="font:11px monospace;opacity:.8;"></span>
+  </div>
+</section>
+<script>
+var ALL_TABS=['paul','paulie','arby','research','vc','projects','library','vault','stars','audit','sandbox','media','stream','arcade','nft','memorabilia','security'];
+// v6h: display labels so the picker reads meaningfully instead of showing
+// raw ids (PAUL/PAULIE/ARBY). Route ids are unchanged.
+var TAB_LABELS={paul:'Trade (you)',paulie:'Trade (bot)',arby:'Arbie'};
+function tabLabel(t){return TAB_LABELS[t]||t;}
+async function tabsLoad(){
+  var d = await (await fetch('/api/ui/tabs',{credentials:'same-origin'})).json();
+  document.getElementById('tabs-boxes').innerHTML = ALL_TABS.map(function(t){
+    return '<label><input type="checkbox" value="'+t+'" '+(d.hidden.indexOf(t)>=0?'':'checked')+'> '+tabLabel(t)+'</label>';
+  }).join('');
+}
+async function tabsSave(){
+  var hidden=[].slice.call(document.querySelectorAll('#tabs-boxes input')).filter(function(c){return !c.checked;}).map(function(c){return c.value;});
+  var r = await fetch('/api/ui/tabs',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-Room-Pin':document.getElementById('tabs-pin').value},
+    body:JSON.stringify({hidden:hidden})});
+  var d = await r.json();
+  document.getElementById('tabs-status').textContent = r.ok ? '✓ saved — reload to apply' : (d.detail||'failed');
+}
+tabsLoad();
+</script>
+
+<section class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:10px 14px;">
+  <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">PLATFORM — what works on THIS machine</h3>
+  <div id="plat-os" style="font:12px monospace;opacity:.8;margin-top:6px;"></div>
+  <div id="plat-caps" style="font:12px monospace;margin-top:8px;"></div>
+</section>
+<script>
+(async function(){
+  try{
+    var d = await (await fetch('/api/platform/report',{credentials:'same-origin'})).json();
+    document.getElementById('plat-os').textContent = d.os+' · Python '+d.python+' — '+d.summary;
+    var col = {full:'#5a9','needs-binaries':'#d4c879',optional:'#9fc7b0',partial:'#d4c879',beta:'#9fc7b0'};
+    document.getElementById('plat-caps').innerHTML = d.capabilities.map(function(c){
+      return '<div style="padding:2px 0;"><span style="color:'+(col[c.status]||'#9fc7b0')+';">['+c.status+']</span> '+c.feature+' <span style="opacity:.55;">— '+c.note+'</span></div>';
+    }).join('');
+  }catch(e){}
+})();
+</script>
+
+
+<section class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:10px 14px;">
+  <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">MODELS — clarity and choices</h3>
+  <div style="font:11px monospace;opacity:.65;margin-top:4px;">Each role binds to a provider + model; swap anytime, zero code. The parlor (voice) stays on-device unless hand-edited in data/models_settings.json — a deliberate choice, never a dropdown accident.</div>
+  <div id="mr-rows" style="font:12px monospace;margin-top:8px;">loading…</div>
+</section>
+<script>
+(async function(){
+  try{
+    var d = await (await fetch('/api/models/config',{credentials:'same-origin'})).json();
+    var provs = Object.keys(d.providers||{});
+    var rows = Object.keys(d.roles||{}).map(function(role){
+      var r = d.roles[role];
+      var pOpts = provs.map(function(p){ return '<option value="'+p+'"'+(p===r.provider?' selected':'')+'>'+p+'</option>'; }).join('');
+      return '<div style="display:flex;gap:8px;align-items:center;padding:3px 0;">'
+        + '<b style="width:80px;">'+role+'</b>'
+        + '<select id="mr-p-'+role+'" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;">'+pOpts+'</select>'
+        + '<input id="mr-m-'+role+'" value="'+(r.model||'')+'" style="flex:1;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 8px;">'
+        + '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;" onclick="mrSave(\''+role+'\',this)">save</button>'
+        + '</div>';
+    }).join('');
+    document.getElementById('mr-rows').innerHTML = rows ||
+      '<span style="opacity:.6;">no roles configured</span>';
+    var local = (d.local_models||[]).map(function(m){return m.name;}).join(', ');
+    if(local) document.getElementById('mr-rows').innerHTML +=
+      '<div style="opacity:.55;margin-top:6px;">local models available: '+local+'</div>';
+  }catch(e){ document.getElementById('mr-rows').textContent='error: '+e.message; }
+})();
+async function mrSave(role, btn){
+  var payload = {role:role, provider:document.getElementById('mr-p-'+role).value,
+                 model:document.getElementById('mr-m-'+role).value.trim()};
+  var r = await fetch('/api/models/role',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var d = await r.json();
+  btn.textContent = r.ok ? '✓' : 'failed';
+  if(d.note) btn.title = d.note;
+  setTimeout(function(){ btn.textContent='save'; }, 1500);
+}
+</script>
+
+{% endblock %}

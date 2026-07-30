@@ -1,0 +1,41 @@
+HOM3 -- LINUX INSTALL (step by step)
+====================================
+Tested shape: Debian/Ubuntu family; Fedora/Arch notes inline. ~10
+minutes. Every optional step is skippable; nothing optional is
+required to run HOM3.
+
+THE SHORT VERSION
+1. Verify your zip (START_HERE, section 1), then unzip HOM3 anywhere
+   (e.g. ~/HOM3). Open a terminal in the HOM3 folder.
+2. Run:   ./START-HOM3-Linux.sh
+   (Or double-click it where your file manager allows executing.)
+3. The installer runs: checks Python -- and names the exact
+   apt/dnf/pacman line if anything is missing -- builds the
+   environment from the bundled files, offers an app-menu entry.
+4. Your browser opens HOM3 at a local address, on your machine only.
+   Set your PIN -- your front door.
+5. Open FIRST MATE (bottom-left), hold SPACE, talk. Your browser asks
+   for microphone permission on the first Space-press -- that's the
+   browser, not HOM3 phoning anywhere.
+
+AI MODELS (optional)
+  HOM3 never picks a provider for you. Settings -> MODELS accepts any
+  local model server (for example Ollama, LM Studio, or llama.cpp) or
+  API keys for any provider you choose -- or none at all.
+
+FALLBACKS
+- "python3-venv missing":  sudo apt install python3-venv python3-pip
+  (Fedora: dnf install python3-pip . Arch: pacman -S python-pip)
+- "Permission denied":  chmod +x START-HOM3-Linux.sh scripts/*.sh
+  then run it again.
+- No menu entry appeared: the launcher always works from the folder;
+  re-run scripts/install_linux.sh to retry the menu entry.
+
+UPDATING (your data is never touched)
+  Verify the new zip's SHA first (START_HERE, section 1). Then:
+    ./scripts/update.sh ~/Downloads/<new-version>.zip && ./scripts/run.sh
+  Keep the previous zip -- rolling back is applying it the same way.
+
+UNINSTALL
+  Delete the folder (plus ~/.local/share/applications/hom3.desktop if
+  you accepted the menu entry).

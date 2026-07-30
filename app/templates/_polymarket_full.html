@@ -1,0 +1,113 @@
+<div class="poly-full">
+
+    <div class="poly-status-row">
+        <span class="poly-pill {{ 'ok' if snap.api_status == 'ok' else 'bad' }}">
+            ◈ MARKETS API {{ snap.api_status|upper }}
+        </span>
+        <span class="poly-pill {{ 'ok' if snap.leaderboard_status == 'ok' else 'warn' }}">
+            ★ LEADERBOARD {{ snap.leaderboard_status|upper }}
+            {% if snap.leaderboard_status == 'ok' %}· {{ snap.leaderboard|length }} traders tracked{% endif %}
+        </span>
+        <span class="poly-pill">window: 1h moves @ 10% threshold · collab: 3+ traders / 24h</span>
+    </div>
+
+    {% if snap.collab_alerts %}
+    <section class="arby-section">
+        <div class="arby-section-head">
+            <h3>★ COLLABORATION ALERTS · CRITICAL</h3>
+            <span class="arby-section-sub">multiple top-100 traders convergent on the same side in 24h window</span>
+        </div>
+        {% for a in snap.collab_alerts %}
+        <div class="poly-row crit large">
+            <div class="poly-row-main">
+                <a href="https://polymarket.com/event/{{ a.market_slug }}" target="_blank" class="poly-question">
+                    {{ a.market_question }}
+                </a>
+            </div>
+            <div class="poly-row-meta">
+                <b class="side-{{ a.side|lower }}">{{ a.side }}</b>
+                · <span class="big">{{ a.trader_count }}</span> top traders aligned
+                · sample wallets: {{ a.traders[:3]|map('truncate', 10, true, '')|join(', ') }}
+                {% if a.traders|length > 3 %}+{{ a.traders|length - 3 }} more{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if snap.arb_opportunities %}
+    <section class="arby-section">
+        <div class="arby-section-head">
+            <h3>◆ LAY-BOTH-SIDES ARB</h3>
+            <span class="arby-section-sub">YES + NO ≥ 100% (rare; mispricings to fade)</span>
+        </div>
+        {% for m in snap.arb_opportunities %}
+        <div class="poly-row warn">
+            <div class="poly-row-main"><a href="{{ m.url }}" target="_blank">{{ m.question }}</a></div>
+            <div class="poly-row-meta">
+                YES {{ '%.0f'|format(m.yes_price * 100) }}¢ + NO {{ '%.0f'|format(m.no_price * 100) }}¢
+                = <b class="warn">{{ '%.1f'|format(m.sum_pct) }}%</b>
+                · arb edge <b class="ok">+{{ '%.1f'|format(m.arb_edge_pct) }}%</b>
+                · vol ${{ '{:,.0f}'.format(m.volume_24h) }}
+            </div>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="arby-section">
+        <div class="arby-section-head">
+            <h3>▲ TOP MOVERS · LAST HOUR</h3>
+            <span class="arby-section-sub">sorted by absolute 1h price change</span>
+        </div>
+        {% if snap.top_movers %}
+            {% for m in snap.top_movers %}
+            <div class="poly-row {{ m.severity }}">
+                <div class="poly-row-main"><a href="{{ m.url }}" target="_blank">{{ m.question }}</a></div>
+                <div class="poly-row-meta">
+                    YES <b>{{ '%.0f'|format(m.yes_price * 100) }}¢</b>
+                    {% if m.move_pct_1h > 0 %}
+                    <span class="ok">▲ +{{ '%.2f'|format(m.move_pct_1h) }}%</span>
+                    {% elif m.move_pct_1h < 0 %}
+                    <span class="bad">▼ {{ '%.2f'|format(m.move_pct_1h) }}%</span>
+                    {% else %}
+                    <span class="dim">-- flat</span>
+                    {% endif %}
+                    · vol ${{ '{:,.0f}'.format(m.volume_24h) }}
+                    · ends {{ m.end_date[:10] if m.end_date else '?' }}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty">need a few minutes of polling before 1h moves can be calculated</div>
+        {% endif %}
+    </section>
+
+    <section class="arby-section">
+        <div class="arby-section-head">
+            <h3>📊 TOP MARKETS BY 24H VOLUME</h3>
+            <span class="arby-section-sub">Top {{ snap.markets|length }} active</span>
+        </div>
+        {% if snap.markets %}
+            {% for m in snap.markets %}
+            <div class="poly-row {{ m.severity }}">
+                <div class="poly-row-main"><a href="{{ m.url }}" target="_blank">{{ m.question }}</a></div>
+                <div class="poly-row-meta">
+                    YES <b>{{ '%.0f'|format(m.yes_price * 100) }}¢</b> /
+                    NO <b>{{ '%.0f'|format(m.no_price * 100) }}¢</b>
+                    · vol ${{ '{:,.0f}'.format(m.volume_24h) }}
+                    · liq ${{ '{:,.0f}'.format(m.liquidity) }}
+                    {% if m.move_pct_1h != 0 %}
+                    · 1h
+                    {% if m.move_pct_1h > 0 %}<span class="ok">+{{ '%.1f'|format(m.move_pct_1h) }}%</span>
+                    {% else %}<span class="bad">{{ '%.1f'|format(m.move_pct_1h) }}%</span>{% endif %}
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty">markets feed unavailable; will retry on next poll</div>
+        {% endif %}
+    </section>
+
+</div>

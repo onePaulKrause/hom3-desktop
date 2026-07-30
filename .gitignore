@@ -1,0 +1,14 @@
+data/*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+results/
+*.log
+*.bak*
+firstmate/models/whisper/*.bin
+firstmate/models/piper/voices/*.onnx

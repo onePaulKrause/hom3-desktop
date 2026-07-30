@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="/static/overlay/boot.js"></script>
+    <script src="/static/overlay/loader.js" defer></script>
+    <title>{% if demo_mode %}TradeOps Demo{% else %}HOM3{% endif %} // {% block title %}DASHBOARD{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+    /* home3d: reusable (i) info-icon — collapses verbose copy behind an
+       expandable tooltip. Keeps the UI clean for users who don't need the
+       detail; one tap reveals the full explanation for those who do. */
+    .info-icon {
+        display:inline-flex; align-items:center; justify-content:center;
+        width:15px; height:15px; border-radius:50%; border:1px solid #4a5a6a;
+        color:#8aa0b5; font-size:10px; font-style:italic; font-weight:700;
+        cursor:pointer; margin-left:6px; user-select:none; vertical-align:middle;
+        line-height:1; }
+    .info-icon:hover { border-color:#7a90a5; color:#bcd0e0; }
+    .info-pop {
+        display:none; margin-top:6px; padding:10px 12px; background:#11161c;
+        border:1px solid #2a3a4a; border-left:3px solid #4a6a8a; border-radius:4px;
+        font-size:11px; line-height:1.6; color:#9fb0c0; max-width:640px; }
+    .info-pop.open { display:block; }
+    </style>
+    <script>
+    // toggle an (i) info popover. Usage:
+    //   <span class="info-icon" onclick="toggleInfo('x')">i</span>
+    //   <div id="info-x" class="info-pop">…full explanation…</div>
+    function toggleInfo(id){
+        const el=document.getElementById('info-'+id);
+        if(el) el.classList.toggle('open');
+    }
+    </script>
+  <link rel="stylesheet" href="/static/css/hom3_v3u.css">
+  <link rel="stylesheet" href="/static/css/appearance_v3u.css">
+  <script src="/static/js/hom3_v3u_boot.js" defer></script>
+  <!-- hom3-theme-assets-v4q -->
+  <link rel="stylesheet" href="/static/css/hom3_gamer.css">
+  <link rel="stylesheet" href="/static/css/hom3_celestial.css">
+</head>
+<body data-theme="{{ ui_theme|default('cyber') }}">
+<div id="theme-fx" aria-hidden="true"></div>
+
+    <!-- BLESSING BANNER (always visible, black/white, top of page) -->
+    <div class="blessing-banner">
+        The Lord bless thee and keep thee; the Lord make his face shine upon thee, and be gracious unto thee.
+    </div>
+
+    <!-- LAUNCH OVERLAY -- clean boot sequence on first load / wake from sleep -->
+    <div id="launch-overlay" class="launch-overlay hidden">
+        <div class="launch-card">
+            <div class="launch-brand"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:currentColor;"><rect x="7" y="0" width="10" height="9"/><rect x="2" y="7" width="7" height="15"/><rect x="15" y="7" width="7" height="15"/></svg> {% if demo_mode %}TRADEOPS{% else %}HOM3{% endif %}</div>
+            <div class="launch-boot" id="launch-boot"></div>
+            <div id="launch-pin-row" style="display:none; margin:8px 0; text-align:center;">
+                <input id="launch-pin" type="password" inputmode="numeric" placeholder="office PIN"
+                       style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:8px 12px;font:16px monospace;text-align:center;letter-spacing:.3em;width:170px;"
+                       onkeydown="if(event.key==='Enter')enterConsole()">
+                <div id="launch-pin-msg" style="font:11px monospace;color:#d4c879;margin-top:4px;"></div>
+            </div>
+            <button class="launch-btn primary" id="launch-enter-btn" onclick="enterConsole()" style="display:none;">▸ ENTER CONSOLE</button>
+            <div class="launch-foot">
+                <label><input type="checkbox" id="launch-skip-toggle"> don't show this again</label>
+            </div>
+        </div>
+    </div>
+
+    <!-- DNA HELIX SCREENSAVER -->
+    <div id="screensaver" class="screensaver hidden" onclick="wakeScreensaver()">
+        <canvas id="dna-canvas"></canvas>
+        <div class="screensaver-overlay">
+            <div class="screensaver-title">{% if demo_mode %}TRADEOPS{% else %}HOM3{% endif %}</div>
+            <div class="screensaver-sub">idle · tap anywhere to wake</div>
+            <div class="screensaver-clock" id="screensaver-clock">--:--</div>
+        </div>
+    </div>
+
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:currentColor;"><rect x="7" y="0" width="10" height="9"/><rect x="2" y="7" width="7" height="15"/><rect x="15" y="7" width="7" height="15"/></svg></span>
+            {% if demo_mode %}
+            <span class="brand-name">TRADEOPS</span>
+            <span class="brand-sub">// by FOUNDRY</span>
+            {% else %}
+            <span class="brand-name">HOM3</span>
+            <span class="brand-sub">// {% set _sect = {
+                'office':'dashboard','vault':'vault','library':'library',
+                'comms':'comms','media':'media','settings':'settings',
+                'stars':'stars','paul':'trade'}.get(active_tab, 'dashboard') %}{{ _sect }}</span>
+            {% endif %}
+        </div>
+        <div class="topbar-meta">
+            <span class="meta-item">LOCAL :: <b>{{ settings.local_model }}</b></span>
+            <span class="meta-item">CLOUD :: <b>{{ settings.cloud_model }}</b></span>
+            <span class="meta-item">RAM <b>{{ "%.0f"|format(vitals.ram_percent) if vitals else 0 }}%</b></span>
+            <span class="meta-item"
+                  hx-get="/partials/topbar_ticker" hx-trigger="every 30s" hx-swap="outerHTML">
+                {% if btc_price %}
+                BTC <b>${{ "{:,.0f}".format(btc_price) }}</b>
+                <span class="{{ 'ok' if btc_change >= 0 else 'bad' }}">{{ "+" if btc_change >= 0 else "" }}{{ btc_change }}%</span>
+                {% else %}
+                BTC <b>---</b>
+                {% endif %}
+            </span>
+            <span class="meta-item vault-item" onclick="openVaultModal()" title="click to set vault value">
+                VAULT <b id="vault-value">${{ "{:,.0f}".format(vault_value) if vault_value else '---' }}</b>
+            </span>
+            <span class="meta-item pulse" title="Vault, Neutrino (watch), Library, Mesh/LoRa, Sneakernet, Social, Media-gen online. Pending: Starlink/satellite link, and Bitcoin send (N3).">● LIVE</span>
+            <span id="listen-toggle" onclick="toggleListening()" title="Live listening (on-device, sovereign — no audio egresses). The bottom glow shows when the mic is hot."
+                  style="cursor:pointer; margin-left:10px; font-size:11px; padding:2px 8px; border-radius:10px; border:1px solid #2a3a4a; color:#8a98a8; user-select:none;">🎙 listening: off</span>
+        </div>
+    </header>
+
+    <!-- Critical alert banner (hidden by default; shown by JS when scanner fires) -->
+    <div id="alert-banner" class="alert-banner hidden" onclick="dismissAlert()">
+        <span id="alert-text">CRITICAL OPPORTUNITY</span>
+        <button class="alert-dismiss" onclick="event.stopPropagation(); dismissAlert()">✕</button>
+    </div>
+
+    {% if demo_mode %}
+    <div class="demo-banner">
+        <div class="demo-banner-line">{{ demo_banner }}</div>
+        <div class="demo-banner-sub">Multi-agent market intelligence -- AI strategy, live research, paper portfolios.</div>
+    </div>
+    {% endif %}
+
+    <nav class="tab-nav" data-taborder="{{ ui_tab_order|default([])|tojson|e }}" title="hold a tab to drag it" {% if request is defined and request.query_params.get('embed') %}style="display:none"{% endif %}>
+        {% if "dashboard" not in hidden_tabs %}<a href="/" class="tab-link {{ 'active' if active_tab == 'dashboard' else '' }}">Dashboard</a>{% endif %}
+        {% if "parlor" not in hidden_tabs %}<a href="/parlor" class="tab-link {{ 'active' if active_tab == 'parlor' else '' }}">Parlor</a>{% endif %}
+        {% if "paul" not in hidden_tabs %}<a href="/paul" class="tab-link arena-tab paul {{ 'active' if active_tab == 'paul' else '' }}">Trade</a>{% endif %}
+        {% if "paulie" not in hidden_tabs %}<a href="/paulie" class="tab-link {{ 'active' if active_tab == 'paulie' else '' }}">Trade</a>{% endif %}
+        {% if "arby" not in hidden_tabs %}<a href="/arby" class="tab-link {{ 'active' if active_tab == 'arby' else '' }}">
+            Arbie <span id="arby-badge" class="tab-badge hidden"></span>
+        </a>{% endif %}
+        {% if "research" not in hidden_tabs %}<a href="/research" class="tab-link {{ 'active' if active_tab == 'research' else '' }}">Research</a>{% endif %}
+        {% if "vc" not in hidden_tabs %}<a href="/vc" class="tab-link {{ 'active' if active_tab == 'vc' else '' }}">VC</a>{% endif %}
+        {% if not demo_mode %}
+        {% if "projects" not in hidden_tabs %}<a href="/projects" class="tab-link {{ 'active' if active_tab == 'projects' else '' }}">Projects</a>{% endif %}
+        {% if "library" not in hidden_tabs %}<a href="/library" class="tab-link {{ 'active' if active_tab == 'library' else '' }}">Library</a>{% endif %}
+        {% if "vault" not in hidden_tabs %}<a href="/vault" class="tab-link {{ 'active' if active_tab == 'vault' else '' }}">Vault</a>{% endif %}
+        {% if "stars" not in hidden_tabs %}<a href="/stars" class="tab-link {{ 'active' if active_tab == 'stars' else '' }}">Stars</a>{% endif %}
+        {% if "audit" not in hidden_tabs %}<a href="/audit" class="tab-link {{ 'active' if active_tab == 'audit' else '' }}">Audit</a>{% endif %}
+        {% if "sandbox" not in hidden_tabs %}<a href="/sandbox" class="tab-link {{ 'active' if active_tab == 'sandbox' else '' }}">Sandbox</a>{% endif %}
+        {% if "lastlight" not in hidden_tabs %}<a href="/lastlight" class="tab-link {{ 'active' if active_tab == 'lastlight' else '' }}">LastLight</a>{% endif %}
+        {% if "terminal" not in hidden_tabs %}<a href="/terminal" class="tab-link {{ 'active' if active_tab == 'terminal' else '' }}">Terminal</a>{% endif %}
+        {% if "portal" not in hidden_tabs %}<a href="/portal" class="tab-link {{ 'active' if active_tab == 'portal' else '' }}">Portal</a>{% endif %}
+        {% if "media" not in hidden_tabs %}<a href="/media" class="tab-link {{ 'active' if active_tab == 'media' else '' }}">Media</a>{% endif %}
+        {% if "stream" not in hidden_tabs %}<a href="/stream" class="tab-link {{ 'active' if active_tab == 'stream' else '' }}">Stream</a>{% endif %}
+        {% if "marketing" not in hidden_tabs %}<a href="/marketing" class="tab-link {{ 'active' if active_tab == 'marketing' else '' }}">Create</a>{% endif %}
+        {% if "security" not in hidden_tabs %}<a href="/arcade" class="tab-link {{ 'active' if active_tab == 'arcade' else '' }}">Arcade</a>{% endif %}{% if "nft" not in hidden_tabs %}
+        <a href="/nft" class="tab-link {{ 'active' if active_tab == 'nft' else '' }}">NFT</a>{% endif %}{% if "memorabilia" not in hidden_tabs %}
+        <a href="/memorabilia" class="tab-link {{ 'active' if active_tab == 'memorabilia' else '' }}">Memorabilia</a>{% endif %}{% if "security" not in hidden_tabs %}
+        <a href="/security" class="tab-link {{ 'active' if active_tab == 'security' else '' }}">Security</a>{% endif %}
+        {% if "sales" not in hidden_tabs %}<a href="/sales" class="tab-link {{ 'active' if active_tab == 'sales' else '' }}">Sales</a>{% endif %}
+        {% endif %}
+        {% if "messages" not in hidden_tabs %}<a href="/messages" class="tab-link {{ 'active' if active_tab == 'messages' else '' }}">
+            Messages <span id="msg-badge" class="tab-badge hidden"></span>
+        </a>{% endif %}
+        {% if "comms" not in hidden_tabs %}<a href="/comms" class="tab-link arena-tab paulie {{ 'active' if active_tab == 'comms' else '' }}">
+            COMS <span id="comms-badge" class="tab-badge hidden"></span>
+        </a>{% endif %}
+        {% if not demo_mode %}
+        {% if "solsurfer" not in hidden_tabs %}<a href="/solsurfer" class="tab-link arena-tab {{ 'active' if active_tab == 'solsurfer' else '' }}">SolSurfer</a>{% endif %}
+        {% if "legacy" not in hidden_tabs %}<a href="/legacy" class="tab-link {{ 'active' if active_tab == 'legacy' else '' }}">Legacy</a>{% endif %}
+        {% if "helm" not in hidden_tabs %}<a href="/helm" class="tab-link {{ 'active' if active_tab == 'helm' else '' }}">Helm</a>{% endif %}
+        {% if "ethos" not in hidden_tabs %}<a href="/ethos" class="tab-link {{ 'active' if active_tab == 'ethos' else '' }}">Ethos</a>{% endif %}
+        {% if "settings" not in hidden_tabs %}<a href="/settings" class="tab-link {{ 'active' if active_tab == 'settings' else '' }}">Settings</a>{% endif %}
+        {% endif %}
+        <a href="#" class="tab-link" onclick="lockOffice(event)" style="margin-left: auto; color: #c97979;">
+            🔒 Lock UI
+        </a>
+    <span id="hom3-moon-slot" class="ce-moonslot" title=""><!-- hom3-moon-slot-v4q --></span></nav>
+    <script>
+        async function lockOffice(event) {
+            event.preventDefault();
+            try {
+                await fetch('/api/office/lock', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                });
+            } catch (e) { /* ignore */ }
+            window.location.href = '/login';
+        }
+    </script>
+
+    {% block content %}{% endblock %}
+
+    {% if demo_mode %}
+    <div class="demo-footer">TradeOps Demo by Foundry &middot; alpha</div>
+    {% endif %}
+
+    <!-- Vault value modal -->
+    <div id="vault-modal" class="revenue-modal-overlay hidden" onclick="closeVaultModal(event)">
+        <div class="revenue-modal" onclick="event.stopPropagation()">
+            <h3>▸ SET VAULT VALUE</h3>
+            <form onsubmit="submitVault(event)">
+                <label for="vault-input">CURRENT VAULT VALUE (USD)</label>
+                <input type="number" step="0.01" id="vault-input" required placeholder="0.00">
+                <label style="margin-top:10px; font-size:9px;">
+                    Tracked in local storage. Updates the header pill and persists across sessions.
+                </label>
+                <div class="revenue-modal-actions">
+                    <button type="button" onclick="closeVaultModal()">CANCEL</button>
+                    <button type="submit" class="primary">▸ SAVE</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- run detail modal (shared across pages) -->
+    <div id="run-modal" class="modal hidden" onclick="closeRunModal(event)">
+        <div class="modal-body" onclick="event.stopPropagation()">
+            <div class="modal-head">
+                <h3 id="modal-title">RUN DETAIL</h3>
+                <button onclick="closeRunModal()">✕</button>
+            </div>
+            <div id="modal-content"></div>
+        </div>
+    </div>
+
+    <!-- Revenue entry modal -->
+    <div id="revenue-modal" class="revenue-modal-overlay hidden" onclick="closeRevenueModal(event)">
+        <div class="revenue-modal" onclick="event.stopPropagation()">
+            <h3 id="revenue-modal-title">▸ ADD REVENUE ENTRY</h3>
+            <form onsubmit="submitRevenue(event)">
+                <input type="hidden" id="revenue-project-id" name="project_id" value="">
+                <label for="revenue-amount">AMOUNT (USD)</label>
+                <input type="number" step="0.01" id="revenue-amount" name="amount_usd" required placeholder="0.00">
+                <label for="revenue-note">NOTE (optional)</label>
+                <input type="text" id="revenue-note" name="note" placeholder="source / description">
+                <div class="revenue-modal-actions">
+                    <button type="button" onclick="closeRevenueModal()">CANCEL</button>
+                    <button type="submit" class="primary">▸ SAVE</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if not demo_mode %}
+    <!-- v20c: Master power controls (bottom-right of every page) -->
+    <!-- home1g: dropped the middle "KILL" button — was redundant with FORCE.
+         Two buttons cover the two real scenarios:
+           PWR   = clean shutdown (emits killswitch/v1, exits in ~600ms)
+           FORCE = nuclear kill (thread-based, works even when app is hung) -->
+    <div id="power-controls">
+        <button id="pwr-btn" title="Clean shutdown (emits chain event, exits in ~1s)"
+                onclick="powerShutdown()">PWR</button>
+        <button id="force-kill-btn" title="FORCE KILL — works even when app is hung"
+                onclick="powerForceKill()"
+                style="background:#5a0a0a; color:#ffcccc; border:1px solid #8a1a1a;">FORCE</button>
+    </div>
+    {% endif %}
+
+    <!-- home3q: live-listening bottom glow — a SECURITY indicator (mic hot) -->
+    <div id="listen-glow" style="position:fixed; left:0; right:0; bottom:0; height:90px;
+        pointer-events:none; z-index:9999; opacity:0; transition:opacity 0.6s ease;
+        background:radial-gradient(ellipse at 50% 130%, rgba(90,220,160,0.55) 0%, rgba(90,220,160,0.18) 40%, transparent 72%);"></div>
+    <style>
+    @keyframes listenPulse { 0%,100%{opacity:0.55;} 50%{opacity:0.9;} }
+    #listen-glow.on { opacity:1; animation:listenPulse 2.4s ease-in-out infinite; }
+    #listen-toggle.on { border-color:#5adca0 !important; color:#5adca0 !important; }
+    </style>
+    <script>
+    async function refreshListening(){
+        try {
+            const r = await fetch('/api/listening/state', { credentials:'same-origin' });
+            const d = await r.json();
+            applyListening(d.listening_enabled, d.capturing);
+        } catch(e){}
+    }
+    function applyListening(enabled, capturing){
+        const glow = document.getElementById('listen-glow');
+        const tog = document.getElementById('listen-toggle');
+        // GLOW = the mic is genuinely hot (real capture from the parlor
+        // heartbeat). TOGGLE label = the operator's on/off intent. So the
+        // glow can't lie "hot" when the mic is actually closed.
+        if (glow) glow.classList.toggle('on', !!capturing);
+        if (tog) {
+            tog.classList.toggle('on', !!enabled);
+            tog.textContent = '🎙 listening: ' + (enabled ? (capturing ? 'LIVE' : 'on') : 'off');
+        }
+    }
+    async function toggleListening(){
+        const tog = document.getElementById('listen-toggle');
+        const currentlyOn = tog && tog.classList.contains('on');
+        try {
+            const r = await fetch('/api/listening/toggle', {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({ on: !currentlyOn }), credentials:'same-origin' });
+            const d = await r.json();
+            applyListening(d.listening_enabled, false);
+        } catch(e){}
+    }
+    refreshListening();
+    setInterval(refreshListening, 5000);
+    </script>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/uiux.js"></script>
+
+    <!-- homev1y: persistent dock — First Mate + Settings are ALWAYS reachable,
+         every tab, no matter how buried or how many tabs. Bottom-left, like power. -->
+    <div id="home-dock" style="position:fixed;left:14px;bottom:14px;z-index:950;display:flex;gap:8px;align-items:center;">
+      <button onclick="toggleLitePanel()" title="First Mate — talk to your avatar (Space to talk)"
+              style="display:flex;align-items:center;gap:7px;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;border-radius:22px;padding:8px 16px 8px 12px;cursor:pointer;font:12px 'Space Grotesk',monospace;letter-spacing:.05em;box-shadow:0 3px 14px rgba(0,0,0,.45);">
+        <span style="font-size:16px;">◉</span> FIRST MATE
+      </button>
+      <span id="license-chip" style="display:none;align-items:center;font:10px monospace;color:#5d7a6b;letter-spacing:.05em;padding:0 4px;"></span>
+      <a href="/settings" title="Settings (PIN-gated)"
+         style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;border-radius:50%;cursor:pointer;text-decoration:none;font-size:17px;box-shadow:0 3px 14px rgba(0,0,0,.45);">⚙</a>
+    </div>
+    <script>
+    // v19: Messages badge poller
+    async function refreshMessagesBadge() {
+        try {
+            const r = await fetch('/api/messages/unread_count');
+            const data = await r.json();
+            const badge = document.getElementById('msg-badge');
+            if (!badge) return;
+            const n = data.unread || 0;
+            if (n > 0) {
+                badge.textContent = n > 99 ? '99+' : String(n);
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        } catch (e) {}
+    }
+    refreshMessagesBadge();
+    setInterval(refreshMessagesBadge, 60000);
+
+    // home0g: fire-and-don't-wait pattern for power/kill buttons.
+    // Previous version awaited the response, but the server os._exit()s
+    // ~200-600ms after the response flush — and on some browsers the
+    // fetch promise never resolves cleanly when the server dies mid-response.
+    // New pattern: swap the UI immediately, fire the request, ignore the result.
+    function powerShutdown() {
+        if (!confirm('Power down HOME? The app will exit cleanly within 1 second.')) return;
+        document.body.innerHTML = '<div style="padding:40px; font-family:monospace; color:#9AA8B5;">' +
+            'Power down initiated. The app is exiting now.<br>' +
+            'You can close this tab. To restart: <code>{{ restart_cmd }}</code></div>';
+        // Fire after swap — we don't await, response may never complete
+        fetch('/api/system/shutdown', {
+            method: 'POST',
+            credentials: 'same-origin',
+        }).catch(() => { /* expected — server is exiting */ });
+    }
+    function powerKill() {
+        if (!confirm('HARD KILL? Immediate process termination, no cleanup.\n\nProceed?')) return;
+        document.body.innerHTML = '<div style="padding:40px; font-family:monospace; color:#FF5C7A;">' +
+            'HARD KILL initiated. Process terminated.<br>' +
+            'You can close this tab. To restart: <code>{{ restart_cmd }}</code></div>';
+        fetch('/api/system/kill', {
+            method: 'POST',
+            credentials: 'same-origin',
+        }).catch(() => { /* expected — server is dying */ });
+    }
+    function powerForceKill() {
+        // home1f: maximally robust kill path. Works even when the app is
+        // hung on something. Spawns a thread on the server side that calls
+        // os._exit(137) — bypasses event loop, in-flight requests, signal
+        // handlers, everything. The sovereignty floor for UI termination.
+        if (!confirm('FORCE KILL? Process terminated immediately by OS signal.\n\nUse this when PWR/KILL buttons don\'t work.\n\nProceed?')) return;
+        document.body.innerHTML = '<div style="padding:40px; font-family:monospace; color:#FFB0B0;">' +
+            'FORCE KILL initiated.<br>' +
+            'Process terminated by force. You can close this tab.<br>' +
+            'To restart: <code>{{ restart_cmd }}</code></div>';
+        fetch('/api/system/force_kill', {
+            method: 'POST',
+            credentials: 'same-origin',
+        }).catch(() => { /* expected — server is dying */ });
+    }
+
+    // home0g: hmUnlockPrompt now lives in _logbook_shelf.html with a
+    // hidden-input modal. The previous prompt() version is removed —
+    // it leaked the PIN in plaintext on the screen.
+
+    async function hmLockSession() {
+        try {
+            await fetch('/api/session/lock', {method: 'POST'});
+            if (window.htmx) {
+                document.querySelectorAll('.logbook')
+                    .forEach(el => window.htmx.trigger(el, 'load'));
+            }
+        } catch (e) {}
+    }
+    </script>
+
+<script>
+(function () {
+  "use strict";
+  var nav = document.querySelector(".tab-nav");
+  if (!nav) return;
+  function links() {
+    var out = [], as = nav.querySelectorAll("a.tab-link");
+    for (var i = 0; i < as.length; i++) {
+      var h = as[i].getAttribute("href");
+      if (h && h !== "#") out.push(as[i]);
+    }
+    return out;
+  }
+  var lockLink = null, allA = nav.querySelectorAll("a.tab-link");
+  for (var li = 0; li < allA.length; li++) if (allA[li].getAttribute("href") === "#") lockLink = allA[li];
+
+  // apply the saved order (unknown hrefs keep template order, appended)
+  try {
+    var saved = JSON.parse(nav.getAttribute("data-taborder") || "[]");
+    if (saved && saved.length) {
+      var byHref = {}, cur = links();
+      for (var j = 0; j < cur.length; j++) byHref[cur[j].getAttribute("href")] = cur[j];
+      for (var k = 0; k < saved.length; k++) {
+        var el = byHref[saved[k]];
+        if (el) nav.insertBefore(el, lockLink);
+      }
+    }
+  } catch (e) { /* bad prefs never break the nav */ }
+
+  // hold-to-drag reorder (mouse + touch), click still navigates
+  var drag = null, armTimer = 0, sx = 0, sy = 0, armed = false, suppress = false;
+  function arm(a) { armed = true; a.style.opacity = "0.55"; a.style.outline = "1px dashed var(--accent)"; }
+  function disarm(a) { if (a) { a.style.opacity = ""; a.style.outline = ""; } armed = false; }
+  nav.addEventListener("pointerdown", function (e) {
+    var a = e.target.closest ? e.target.closest("a.tab-link") : null;
+    if (!a || a.getAttribute("href") === "#") return;
+    drag = a; sx = e.clientX; sy = e.clientY; armed = false; suppress = false;
+    clearTimeout(armTimer);
+    armTimer = setTimeout(function () { if (drag === a) arm(a); }, 260);
+  });
+  window.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    if (!armed) {
+      if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 8) { clearTimeout(armTimer); drag = null; }
+      return;
+    }
+    e.preventDefault();
+    suppress = true;
+    var ls = links(), placed = false;
+    for (var i = 0; i < ls.length; i++) {
+      if (ls[i] === drag) continue;
+      var r = ls[i].getBoundingClientRect();
+      if (e.clientX < r.left + r.width / 2) { nav.insertBefore(drag, ls[i]); placed = true; break; }
+    }
+    if (!placed) nav.insertBefore(drag, lockLink);
+  });
+  window.addEventListener("pointerup", function () {
+    clearTimeout(armTimer);
+    if (drag && armed) {
+      var order = [], ls = links();
+      for (var i = 0; i < ls.length; i++) order.push(ls[i].getAttribute("href"));
+      try {
+        fetch("/api/ui/tabs", { method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order: order }) });
+      } catch (e) { }
+    }
+    disarm(drag); drag = null;
+  });
+  nav.addEventListener("click", function (e) {
+    if (suppress) { e.preventDefault(); e.stopPropagation(); suppress = false; }
+  }, true);
+})();
+
+// v6q: tab carousel arrows. Desktop mouse users (no horizontal wheel) get
+// clickable left/right controls when the tab bar overflows; they also signal
+// "there is more" that an invisible scrollbar never did. Touch swipe still
+// works; this only ADDS affordances.
+(function () {
+  "use strict";
+  var nav = document.querySelector(".tab-nav");
+  if (!nav || nav.__carousel) return;
+  nav.__carousel = true;
+
+  // wrap the nav so absolutely-positioned arrows anchor to it
+  var wrap = document.createElement("div");
+  wrap.className = "tab-nav-wrap";
+  nav.parentNode.insertBefore(wrap, nav);
+  wrap.appendChild(nav);
+
+  var left = document.createElement("button");
+  left.className = "tab-arrow tab-arrow-left";
+  left.setAttribute("aria-label", "scroll tabs left");
+  left.innerHTML = "\u2039";           // single left angle
+  var right = document.createElement("button");
+  right.className = "tab-arrow tab-arrow-right";
+  right.setAttribute("aria-label", "scroll tabs right");
+  right.innerHTML = "\u203A";          // single right angle
+  wrap.appendChild(left);
+  wrap.appendChild(right);
+
+  function step() { return Math.max(120, nav.clientWidth * 0.6); }
+  left.addEventListener("click", function () {
+    nav.scrollBy({ left: -step(), behavior: "smooth" });
+  });
+  right.addEventListener("click", function () {
+    nav.scrollBy({ left: step(), behavior: "smooth" });
+  });
+
+  function update() {
+    var overflow = nav.scrollWidth - nav.clientWidth;
+    if (overflow <= 2) {                 // fits: no arrows at all
+      left.classList.remove("show");
+      right.classList.remove("show");
+      return;
+    }
+    // show each arrow only when there is room to scroll that way
+    if (nav.scrollLeft > 2) left.classList.add("show");
+    else left.classList.remove("show");
+    if (nav.scrollLeft < overflow - 2) right.classList.add("show");
+    else right.classList.remove("show");
+  }
+
+  nav.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(update).observe(nav); } catch (e) {}
+  }
+  // keep the active tab in view on load
+  try {
+    var act = nav.querySelector("a.tab-link.active");
+    if (act && act.scrollIntoView)
+      act.scrollIntoView({ inline: "center", block: "nearest" });
+  } catch (e) {}
+  update();
+  setTimeout(update, 300);              // after fonts/layout settle
+})();
+</script>
+  <script src="/static/js/hom3_gamer_fx.js"></script>
+  <script src="/static/js/hom3_celestial_fx.js"></script>
+</body>
+</html>

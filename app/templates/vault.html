@@ -1,0 +1,344 @@
+{% extends "_base.html" %}
+{% block title %}VAULT{% endblock %}
+{% block content %}
+{% include "_charthouse.html" %}
+<main class="grid">
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>VAULT · WATCH-ONLY HOLDINGS
+                <span class="info-icon" onclick="toggleInfo('vault')">i</span></h2>
+            <span class="tile-sub">this field cannot accept a private key</span>
+        </div>
+        <div id="info-vault" class="info-pop" style="margin:0 4px 8px;">
+            Public addresses across chains; balances via known public endpoints (Bitcoin
+            reads via the Neutrino watch-only client). Watch-only by construction — the
+            input physically rejects any private key or seed phrase. Keep secrets cold,
+            off this machine.
+        </div>
+
+        <!-- home2s: Neutrino (Bitcoin watch-only light client) status panel -->
+        <div id="neutrino-panel" style="margin:6px 4px 12px; padding:10px 12px; border:1px solid #2a3a4a; background:#14191e; border-radius:5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-weight:600; font-size:13px;">⛓ Bitcoin · Neutrino watch-only
+                    <span class="info-icon" onclick="toggleInfo('neutrino')">i</span></span>
+                <span id="neutrino-mode-chip" style="font-size:10px; padding:2px 8px; border-radius:3px; background:#2a3a4a; color:#9ac;">checking…</span>
+            </div>
+            <div id="neutrino-status-line" style="font-size:11px; color:var(--ink-dim); margin-top:6px;">…</div>
+            <div style="font-size:10px; color:var(--ink-dim); margin-top:4px;">
+                <b>Trust-minimized</b>, watch-only — holds no keys. Add a Bitcoin
+                address or xpub below to track it.
+            </div>
+            <div id="info-neutrino" class="info-pop">
+                Reads the Bitcoin chain by peering with nodes and verifying locally
+                (PoW headers + filter commitments + cross-peer agreement) — no
+                block-explorer to trust, no 600GB chain (headers only, ~65MB).
+                Filters are matched on this machine, so peers never learn which
+                addresses you watch.
+            </div>
+        </div>
+
+        <!-- Add a watch address -->
+        <div style="padding:10px 4px; border-bottom:1px solid var(--rule);">
+            <div style="font-size:12px; color:var(--ink-dim); margin-bottom:8px;">
+                Add a WATCH-ONLY public address or xpub — never a private key or seed phrase.
+                <span class="info-icon" onclick="toggleInfo('vaddr')">i</span>
+            </div>
+            <div id="info-vaddr" class="info-pop">
+                Supported: <b>Bitcoin</b> (1.../3.../bc1.../xpub, read via Neutrino above),
+                Ethereum, and the EVM L2s (Polygon, Arbitrum, Base, Optimism — one 0x address
+                checked across all), plus Solana. Secrets stay cold, off this machine — the
+                field structurally rejects a private key or seed.
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input id="va-input" type="text" autocomplete="off" spellcheck="false"
+                    placeholder="public address or xpub" oninput="vaValidate()"
+                    style="flex:1; min-width:260px; padding:8px 10px; background:var(--bg-raised);
+                           border:1px solid var(--border); color:var(--ink); border-radius:3px;
+                           font-family:monospace; font-size:12px;">
+                <input id="va-label" type="text" placeholder="label (optional)"
+                    style="width:160px; padding:8px 10px; background:var(--bg-raised);
+                           border:1px solid var(--border); color:var(--ink); border-radius:3px;
+                           font-family:inherit; font-size:12px;">
+                <button id="va-btn" class="lb-btn" onclick="vaAdd()" disabled
+                    style="padding:8px 16px; cursor:pointer;">ADD WATCH</button>
+            </div>
+            <div id="va-status" style="font-size:12px; margin-top:8px; min-height:16px;"></div>
+        </div>
+
+        <!-- Holdings display -->
+        <!-- home2j: sovereignty posture banner. No-fetch is the DEFAULT --
+             the viewer is your own ledger, querying nothing, zero egress.
+             Balance fetch is an explicit opt-in that reveals which
+             addresses are yours to the RPC. -->
+        <div style="margin:10px 4px; padding:10px 12px; border:1px solid #3a3a2a;
+                    background:#1e1e14; border-radius:5px; font-size:11px; color:#cabf8a;">
+            <b>Sovereign by default:</b> this viewer stores + displays your
+            addresses as your own ledger and <b>queries nothing</b> — zero egress.
+            Fetching live balances calls a public block-explorer/RPC, which
+            <b>logs which addresses you asked about</b> (linking holdings to you).
+            That's an explicit opt-in below. The fully-sovereign live path
+            (Neutrino/BIP158 for Bitcoin, a verifying client + Tor for EVM) is a
+            separate build — it reads from the chain's peer network with local
+            verification, so no single service learns what you hold.
+        </div>
+
+        <div id="va-holdings" style="padding:12px 4px;">
+            {% if wallets %}
+                <div style="color:var(--ink-dim); font-size:12px;">your ledger…</div>
+            {% else %}
+                <div style="color:var(--ink-dim); font-size:13px; padding:12px 0;">
+                    No watched addresses yet. Add a public address above to start
+                    tracking holdings across chains.
+                </div>
+            {% endif %}
+        </div>
+    </section>
+
+</main>
+
+<script>
+let _vaValid = false, _vaChain = null;
+
+async function vaValidate() {
+    const input = document.getElementById('va-input');
+    const status = document.getElementById('va-status');
+    const btn = document.getElementById('va-btn');
+    const val = input.value.trim();
+    _vaValid = false; _vaChain = null; btn.disabled = true;
+    if (!val) { status.textContent = ''; return; }
+    try {
+        const r = await fetch('/api/vault/validate_address', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ address: val }), credentials: 'same-origin' });
+        const d = await r.json();
+        if (d.ok) {
+            _vaValid = true; _vaChain = d.chain; btn.disabled = false;
+            const note = d.chain === 'ethereum'
+                ? 'EVM — will check Ethereum + Polygon + Arbitrum + Base + Optimism'
+                : d.chain;
+            status.innerHTML = `<span style="color:#5a9;">✓ ${note} · watch-only</span>`;
+        } else if (d.private_key_rejected) {
+            status.innerHTML = `<span style="color:#e55; font-weight:600;">⛔ REJECTED — that looks like a PRIVATE KEY or seed phrase. This field is watch-only and will never accept one. Keep secrets cold, off this machine.</span>`;
+        } else {
+            status.innerHTML = `<span style="color:var(--ink-dim);">${d.reason || 'not a recognized address'}</span>`;
+        }
+    } catch (e) { status.textContent = 'validation error: ' + e.message; }
+}
+
+async function vaAdd() {
+    if (!_vaValid) return;
+    const input = document.getElementById('va-input');
+    const label = document.getElementById('va-label').value.trim();
+    const status = document.getElementById('va-status');
+    const val = input.value.trim();
+    status.textContent = 'adding…';
+    try {
+        const wlResp = await fetch('/api/vault/wallets', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ label: label || (_vaChain + ' watch'),
+                chain: _vaChain, wallet_type: 'watch-only-addresses' }),
+            credentials: 'same-origin' });
+        if (!wlResp.ok) {
+            const e = await wlResp.json().catch(() => ({}));
+            status.textContent = 'could not create wallet: ' + (e.detail || wlResp.status);
+            return;
+        }
+        const wl = await wlResp.json();
+        const wid = wl.wallet_id || wl.id;
+        if (!wid) { status.textContent = 'wallet create returned no id'; return; }
+        const r = await fetch(`/api/vault/wallets/${wid}/addresses`, {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ address: val }), credentials: 'same-origin' });
+        if (r.ok) {
+            status.innerHTML = '<span style="color:#5a9;">✓ added (watch-only)</span>';
+            input.value = ''; document.getElementById('va-label').value = '';
+            document.getElementById('va-btn').disabled = true;
+            setTimeout(loadHoldings, 400);
+        } else {
+            const d = await r.json().catch(() => ({}));
+            if (r.status === 422) {
+                status.innerHTML = `<span style="color:#e55; font-weight:600;">⛔ ${d.detail}</span>`;
+            } else { status.textContent = 'failed: ' + (d.detail || r.status); }
+        }
+    } catch (e) { status.textContent = 'error: ' + e.message; }
+}
+
+const CHAIN_LABEL = { bitcoin:'Bitcoin', ethereum:'Ethereum', polygon:'Polygon',
+                      arbitrum:'Arbitrum', base:'Base', optimism:'Optimism', solana:'Solana' };
+
+async function loadWalletAddresses(walletId) {
+    const slot = document.querySelector(`.va-addrs[data-wallet="${walletId}"]`);
+    if (!slot) return;
+    try {
+        const r = await fetch(`/api/vault/wallets/${walletId}/addresses`, { credentials:'same-origin' });
+        const d = await r.json();
+        const addrs = d.addresses || d || [];
+        if (!addrs.length) { slot.innerHTML = '<span style="color:var(--ink-dim); font-size:11px;">no addresses</span>'; return; }
+        slot.innerHTML = '';
+        for (const a of addrs) {
+            const addr = a.address || a;
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; align-items:center; gap:6px; margin:3px 0;';
+            // full address visible + selectable (monospace, wraps on small screens)
+            row.innerHTML = `
+                <code style="font-size:11px; color:var(--ink); word-break:break-all; flex:1; user-select:all;">${addr}</code>
+                <button class="va-copy" title="copy address" style="padding:2px 8px; cursor:pointer; font-size:10px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); border-radius:3px;">copy</button>`;
+            const btn = row.querySelector('.va-copy');
+            btn.onclick = () => copyAddr(addr, btn);
+            slot.appendChild(row);
+        }
+    } catch (e) {
+        slot.innerHTML = '<span style="color:#c77; font-size:11px;">could not load addresses</span>';
+    }
+}
+
+async function copyAddr(addr, btn) {
+    try {
+        await navigator.clipboard.writeText(addr);
+        const old = btn.textContent; btn.textContent = '✓ copied';
+        setTimeout(() => { btn.textContent = old; }, 1200);
+    } catch (e) {
+        // clipboard API can be blocked; fall back to selection
+        const r = document.createRange();
+        r.selectNodeContents(btn.previousElementSibling);
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        btn.textContent = 'selected';
+        setTimeout(() => { btn.textContent = 'copy'; }, 1200);
+    }
+}
+
+async function loadHoldings() {
+    const el = document.getElementById('va-holdings');
+    let wallets;
+    try {
+        const r = await fetch('/api/vault/wallets', { credentials:'same-origin' });
+        const d = await r.json();
+        wallets = d.wallets || d || [];
+    } catch (e) { el.innerHTML = '<span style="color:#c55;">could not load wallets</span>'; return; }
+    if (!wallets.length) {
+        el.innerHTML = '<div style="color:var(--ink-dim); padding:12px 0;">No watched addresses yet.</div>';
+        return;
+    }
+    // Render per-wallet cards; show the actual ADDRESSES (copyable), then
+    // balances on refresh.
+    el.innerHTML = '';
+    for (const w of wallets) {
+        const card = document.createElement('div');
+        card.style.cssText = 'border:1px solid var(--border); border-radius:5px; padding:12px; margin-bottom:10px;';
+        card.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-weight:600;">${w.label || w.id}</span>
+            <span style="font-size:11px; color:var(--ink-dim);">${CHAIN_LABEL[w.chain]||w.chain} · ${w.address_count||0} addr</span>
+        </div>
+        <div class="va-addrs" data-wallet="${w.id}" style="margin-top:8px;">loading addresses…</div>
+        <div class="va-bal" data-wallet="${w.id}" data-chain="${w.chain}" style="margin-top:8px; font-size:12px; color:var(--ink-dim);">balances on refresh…</div>`;
+        el.appendChild(card);
+        loadWalletAddresses(w.id);
+    }
+    // Add a single refresh-all button (EXPLICIT EGRESS -- off by default).
+    const refresh = document.createElement('button');
+    refresh.className = 'lb-btn';
+    refresh.textContent = '↻ FETCH LIVE BALANCES (reveals addresses to public RPCs)';
+    refresh.style.cssText = 'padding:8px 14px; cursor:pointer; margin-top:4px; border-color:#7a6a2a;';
+    refresh.onclick = confirmAndRefresh;
+    el.appendChild(refresh);
+    // stash wallets for refresh
+    window._vaWallets = wallets;
+}
+
+let _egressAcknowledged = false;
+function confirmAndRefresh() {
+    if (!_egressAcknowledged) {
+        const ok = window.confirm(
+            "Fetch live balances?\n\n" +
+            "This calls public block-explorer / RPC endpoints, which LOG which " +
+            "addresses you asked about — linking these holdings to you.\n\n" +
+            "The sovereign-by-default mode queries nothing. Proceed with the " +
+            "egress only if you accept that tradeoff (same as the weather / " +
+            "mesh-broadcast opt-ins). The fully-private live path is the " +
+            "light-client build (Neutrino / verifying-client + Tor), coming later."
+        );
+        if (!ok) return;
+        _egressAcknowledged = true;  // per-session; resets on reload
+    }
+    refreshAllBalances();
+}
+
+async function refreshAllBalances() {
+    const wallets = window._vaWallets || [];
+    for (const w of wallets) {
+        const slot = document.querySelector(`.va-bal[data-wallet="${w.id}"]`);
+        if (!slot) continue;
+        slot.textContent = 'checking…';
+        try {
+            // get addresses for this wallet
+            const ar = await fetch(`/api/vault/wallets/${w.id}/addresses`, { credentials:'same-origin' }).catch(()=>null);
+            let addrs = [];
+            if (ar && ar.ok) { const ad = await ar.json(); addrs = ad.addresses || ad || []; }
+            const lines = [];
+            for (const a of addrs) {
+                const addr = a.address || a;
+                if (w.chain === 'ethereum') {
+                    const r = await fetch(`/api/vault/evm_balances?address=${encodeURIComponent(addr)}`, { credentials:'same-origin' });
+                    const d = await r.json();
+                    if (d.ok) {
+                        // home2m: show EVERY EVM chain checked (incl. zero), so a
+                        // watched receiving address on Base/Polygon is visibly
+                        // tracked even before funds arrive. Non-zero highlighted.
+                        const order = ['ethereum','base','polygon','arbitrum','optimism'];
+                        for (const cn of order) {
+                            const res = d.chains[cn];
+                            if (!res) continue;
+                            if (res.ok) {
+                                const bal = res.balance || 0;
+                                const style = bal > 0 ? 'color:#5a9;font-weight:600;' : 'color:var(--ink-dim);';
+                                let line = `<span style="${style}">${CHAIN_LABEL[cn]}: ${bal} ${res.unit}</span>`;
+                                if (res.usdc !== undefined && res.usdc > 0) {
+                                    line += ` <span style="color:#5a9;font-weight:600;">+ ${res.usdc} USDC</span>`;
+                                }
+                                lines.push(line);
+                            } else {
+                                lines.push(`<span style="color:#c77;">${CHAIN_LABEL[cn]}: \u26a0 ${res.error || 'rpc error'}</span>`);
+                            }
+                        }
+                    } else {
+                        lines.push(`<span style="color:#c77;">\u26a0 ${d.error || 'evm fetch failed'}</span>`);
+                    }
+                } else {
+                    const r = await fetch(`/api/vault/addresses/${encodeURIComponent(addr)}/refresh?chain=${encodeURIComponent(w.chain)}`, { method:'POST', credentials:'same-origin' });
+                    const d = await r.json();
+                    if (d.ok) {
+                        const amt = (d.balance !== undefined ? d.balance : (d.balance_sat/1e8));
+                        lines.push(`${amt} ${d.unit || (w.chain==='solana'?'SOL':'BTC')}`);
+                    } else {
+                        lines.push(`⚠ ${d.error || 'fetch failed'}`);
+                    }
+                }
+            }
+            slot.innerHTML = lines.length ? lines.map(l=>`<div>${l}</div>`).join('') : '<span style="color:var(--ink-dim);">no balance / empty</span>';
+        } catch (e) { slot.textContent = 'error: ' + e.message; }
+    }
+}
+
+async function loadNeutrinoStatus() {
+    try {
+        const r = await fetch('/api/vault/neutrino_status', { credentials:'same-origin' });
+        const d = await r.json();
+        const chip = document.getElementById('neutrino-mode-chip');
+        const line = document.getElementById('neutrino-status-line');
+        chip.textContent = (d.mode || 'lite').toUpperCase() + ' · ' + (d.trust_model || '');
+        if (d.headers_synced) {
+            line.innerHTML = 'Headers synced: <b>' + d.headers_synced.toLocaleString() + '</b>'
+                + ' · checkpoint height ' + (d.checkpoint_height||'').toLocaleString()
+                + ' · ' + (d.header_chain_verified ? 'chain verified' : 'not yet synced');
+        } else {
+            line.innerHTML = '<span style="color:var(--ink-dim);">Not yet synced. On first Bitcoin refresh the client peers with nodes and verifies the header chain (one-time, then incremental).</span>';
+        }
+    } catch (e) {
+        document.getElementById('neutrino-status-line').textContent = 'status unavailable';
+    }
+}
+loadNeutrinoStatus();
+loadHoldings();
+</script>
+{% endblock %}

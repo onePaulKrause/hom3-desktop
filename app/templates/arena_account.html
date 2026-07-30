@@ -1,0 +1,511 @@
+{% extends "_base.html" %}
+{% block title %}{{ account_name|upper }}{% endblock %}
+{% block content %}
+<main class="grid">
+
+    <!-- Header / bankroll -->
+    <section class="tile span-12 arena-page-head" id="arena-head"
+             hx-get="/api/arena/{{ account_id }}"
+             hx-trigger="load, every 30s"
+             hx-swap="none"
+             onload="loadArena('{{ account_id }}')">
+        <div class="tile-head">
+            <h2>{{ account_name|upper }}</h2>
+            <span class="tile-sub">
+                {% if is_auto %}autonomous · auto-picks every 6h · cheap mode{% else %}manual · your judgment, no rules{% endif %}
+            </span>
+        </div>
+        <div id="arena-stats" class="arena-stats">loading...</div>
+    </section>
+
+    <!-- RECORD FILL form -->
+    <section class="tile span-12 arena-record">
+        <div class="tile-head">
+            <h2>{% if is_auto %}MANUAL OVERRIDE: ADD ARBIE PICK{% else %}RECORD FILL{% endif %}</h2>
+            <span class="tile-sub">paste a polymarket URL or slug · price auto-fetched at click time</span>
+        </div>
+        <form id="arena-fill-form" onsubmit="submitFill(event, '{{ account_id }}')">
+            <div class="arena-form-row">
+                <input type="text" name="market_slug" placeholder="market slug or full polymarket URL" required>
+                <select name="side" required>
+                    <option value="YES">YES</option>
+                    <option value="NO">NO</option>
+                </select>
+                <input type="number" name="stake" placeholder="stake $" step="0.01" min="0.01" required>
+            </div>
+            <div class="arena-form-row">
+                <input type="text" name="thesis" placeholder="thesis / reason (optional)">
+                <input type="number" name="override_price" placeholder="override price (optional)" step="0.0001" min="0">
+                <button type="submit">▸ RECORD FILL</button>
+            </div>
+        </form>
+        {% if is_auto %}
+        <div style="margin-top: 10px;">
+            <button onclick="triggerPauliePick()" class="arena-trigger-btn">⚡ TRIGGER AUTO-PICK NOW</button>
+            <span id="paulie-trigger-result" class="arena-trigger-result"></span>
+        </div>
+        {% endif %}
+    </section>
+
+    {% if is_auto %}
+    <!-- v16: Strategy Ledger -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>STRATEGY LEDGER</h2>
+            <span class="tile-sub">5 strategies competing · phase-based capital allocation · auto-pause at -20% ROI / 10 picks</span>
+        </div>
+        <div id="strategy-ledger">loading…</div>
+    </section>
+
+    <!-- v19: Strategy Diagnostics -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>STRATEGY DIAGNOSTICS</h2>
+            <span class="tile-sub">what would each strategy pick RIGHT NOW · use to find why silent strategies aren't picking</span>
+        </div>
+        <div class="research-controls">
+            <button onclick="loadStrategyDiagnostics()">▸ RUN DIAGNOSTICS</button>
+            <span id="diag-snap-info" style="margin-left:auto; font-size:10px; color:var(--ink-faint);"></span>
+        </div>
+        <div id="strategy-diagnostics">click ▸ RUN DIAGNOSTICS to scan candidates per strategy</div>
+    </section>
+    {% endif %}
+
+    <!-- Open positions -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>OPEN POSITIONS</h2>
+            <span class="tile-sub">mark-to-market every 30s</span>
+        </div>
+        <div id="arena-open">loading...</div>
+    </section>
+
+    <!-- Resolved positions -->
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>RESOLVED POSITIONS</h2>
+            <span class="tile-sub">locked P&amp;L</span>
+        </div>
+        <div id="arena-resolved">loading...</div>
+    </section>
+
+</main>
+
+<script>
+const ACCOUNT_ID = "{{ account_id }}";
+const IS_AUTO = {{ 'true' if is_auto else 'false' }};
+
+async function loadArena(accountId) {
+    try {
+        const r = await fetch('/api/arena/' + accountId);
+        const data = await r.json();
+        renderStats(data);
+        renderOpen(data);
+        renderResolved(data);
+    } catch (err) {
+        console.error('loadArena err', err);
+    }
+}
+
+function renderStats(d) {
+    const el = document.getElementById('arena-stats');
+    if (!el) return;
+    const roiClass = d.roi_pct >= 0 ? 'pos' : 'neg';
+    const roiSign = d.roi_pct >= 0 ? '+' : '';
+    el.innerHTML = `
+        <div class="arena-stat">
+            <div class="lbl">CURRENT VALUE</div>
+            <b class="big">$${d.current_value.toFixed(2)}</b>
+        </div>
+        <div class="arena-stat">
+            <div class="lbl">ROI</div>
+            <b class="${roiClass}">${roiSign}${d.roi_pct.toFixed(2)}%</b>
+        </div>
+        <div class="arena-stat">
+            <div class="lbl">CASH</div>
+            <b>$${d.cash.toFixed(2)}</b>
+        </div>
+        <div class="arena-stat">
+            <div class="lbl">IN POSITIONS</div>
+            <b>$${d.open_stake.toFixed(2)}</b>
+        </div>
+        <div class="arena-stat">
+            <div class="lbl">UNREALIZED</div>
+            <b class="${d.open_pnl >= 0 ? 'pos' : 'neg'}">${d.open_pnl >= 0 ? '+' : ''}$${d.open_pnl.toFixed(2)}</b>
+        </div>
+        <div class="arena-stat">
+            <div class="lbl">OPEN / CLOSED</div>
+            <b>${d.open_count} / ${d.resolved_count}</b>
+        </div>
+        <div class="arena-stat">
+            <div class="lbl">HIT RATE</div>
+            <b>${(d.wins + d.losses) > 0 ? d.hit_rate.toFixed(1) + '%' : '--'}</b>
+        </div>
+    `;
+}
+
+function renderOpen(d) {
+    const el = document.getElementById('arena-open');
+    if (!el) return;
+    const picks = d.open_picks || [];
+    if (!picks.length) {
+        el.innerHTML = '<div class="empty">no open positions</div>';
+        return;
+    }
+    el.innerHTML = picks.map(p => {
+        const pnlCls = (p.mark_pnl || 0) >= 0 ? 'pos' : 'neg';
+        const pnlSign = (p.mark_pnl || 0) >= 0 ? '+' : '';
+        const sideClass = p.side === 'YES' ? 'side-yes' : 'side-no';
+        const reasoningHtml = p.reasoning
+            ? `<div class="pick-reason">${esc(p.reasoning)}</div>` : '';
+        const thesisHtml = p.thesis
+            ? `<div class="pick-thesis">▸ ${esc(p.thesis)}</div>` : '';
+        return `
+        <div class="arena-pick-row open">
+            <div class="pick-main">
+                <a href="${esc(p.market_url)}" target="_blank">${esc(p.market_question)}</a>
+            </div>
+            <div class="pick-meta">
+                <span class="${sideClass}"><b>${p.side}</b></span> ·
+                stake $${p.stake.toFixed(2)} ·
+                entry ${p.entry_price.toFixed(3)} →
+                now ${p.current_price !== null ? p.current_price.toFixed(3) : '--'} ·
+                <span class="${pnlCls}">${pnlSign}$${(p.mark_pnl || 0).toFixed(2)}
+                (${pnlSign}${(p.mark_pnl_pct || 0).toFixed(1)}%)</span>
+                ${p.end_date ? '· ends ' + p.end_date.substring(0, 10) : ''}
+                <button class="cancel-btn" onclick="cancelPick('${ACCOUNT_ID}', '${p.id}')">✕ cancel</button>
+                <button class="cancel-btn" style="border-color:var(--ok); color:var(--ok); margin-left:4px;" onclick="sellPick('${p.id}', ${(p.mark_pnl_pct || 0).toFixed(1)})">▸ SELL</button>
+                <button class="cancel-btn" style="border-color:#9580d8; color:#9580d8; margin-left:4px;" onclick="forceResolvePrompt('${p.id}', '${esc(p.side)}', '${esc(p.market_question)}')" title="Force resolve this pick (use when market clearly resolved but auto-detector missed it)">▸ FORCE</button>
+            </div>
+            ${thesisHtml}
+            ${reasoningHtml}
+        </div>`;
+    }).join('');
+}
+
+function renderResolved(d) {
+    const el = document.getElementById('arena-resolved');
+    if (!el) return;
+    const picks = d.resolved_picks || [];
+    if (!picks.length) {
+        el.innerHTML = '<div class="empty">no resolved positions yet</div>';
+        return;
+    }
+    el.innerHTML = picks.map(p => {
+        const pnl = p.pnl !== null ? p.pnl : 0;
+        const pnlCls = pnl >= 0 ? 'pos' : 'neg';
+        const pnlSign = pnl >= 0 ? '+' : '';
+        const sideClass = p.side === 'YES' ? 'side-yes' : 'side-no';
+        return `
+        <div class="arena-pick-row resolved">
+            <div class="pick-main">
+                <a href="${esc(p.market_url)}" target="_blank">${esc(p.market_question)}</a>
+            </div>
+            <div class="pick-meta">
+                <span class="${sideClass}"><b>${p.side}</b></span> ·
+                stake $${p.stake.toFixed(2)} ·
+                entry ${p.entry_price.toFixed(3)} →
+                exit ${p.exit_price !== null ? p.exit_price.toFixed(3) : '--'} ·
+                <span class="${pnlCls}">${pnlSign}$${pnl.toFixed(2)}
+                (${pnlSign}${(pnl / p.stake * 100).toFixed(1)}%)</span>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function submitFill(event, accountId) {
+    event.preventDefault();
+    const form = event.target;
+    const fd = new FormData(form);
+    // Allow URL paste -- auto-extract slug
+    let slug = fd.get('market_slug').trim();
+    const m = slug.match(/polymarket\.com\/event\/([^?\/]+)/i);
+    if (m) { slug = m[1]; fd.set('market_slug', slug); }
+    try {
+        const r = await fetch('/api/arena/' + accountId + '/record_fill', {
+            method: 'POST', body: fd,
+        });
+        const data = await r.json();
+        if (!data.ok) {
+            alert('record fill failed: ' + (data.error || 'unknown'));
+            return;
+        }
+        form.reset();
+        await loadArena(accountId);
+    } catch (err) {
+        alert('error: ' + err);
+    }
+}
+
+async function cancelPick(accountId, pickId) {
+    if (!confirm('Cancel this pick? Stake returns to cash, no P&L recorded.')) return;
+    try {
+        await fetch('/api/arena/' + accountId + '/cancel/' + pickId, { method: 'POST' });
+        await loadArena(accountId);
+    } catch (err) { alert('error: ' + err); }
+}
+
+// v20: Manual sell at current Polymarket mark (v22: enhanced error reporting)
+async function sellPick(pickId, currentPnlPct) {
+    const pnlStr = currentPnlPct >= 0 ? '+' + currentPnlPct.toFixed(1) + '%' : currentPnlPct.toFixed(1) + '%';
+    if (!confirm(
+        'Sell this position at current mark?\n\n' +
+        'Current P&L: ' + pnlStr + '\n\n' +
+        'Note: Polymarket has thin liquidity. Actual fill may be worse than the displayed mark. ' +
+        'For positions <14 days from resolution, holding to settlement is usually better.'
+    )) return;
+    try {
+        const fd = new FormData();
+        const data = await safeJsonFetch(
+            '/api/arena/picks/' + encodeURIComponent(pickId) + '/sell',
+            { method: 'POST', body: fd }
+        );
+        if (data.ok) {
+            const src = data.price_source ? ' [via ' + data.price_source + ']' : '';
+            alert(`Sold at ${data.exit_price.toFixed(3)}${src}\nP&L: $${data.pnl.toFixed(2)} (${data.pnl_pct >= 0 ? '+' : ''}${data.pnl_pct}%)`);
+            await loadArena('paulie');
+        } else {
+            const diag = data.diagnostic ? ' (' + data.diagnostic + ')' : '';
+            alert('Sell failed: ' + (data.error || 'unknown') + diag +
+                  '\n\nTry ▸ FORCE if the market has clearly resolved.');
+        }
+    } catch (err) { alert('error: ' + err); }
+}
+
+// v22: Force-resolve a pick whose market clearly resolved but the auto-detector missed
+async function forceResolvePrompt(pickId, side, question) {
+    const msg = `Force-resolve this pick?\n\nMarket: ${question}\nYour side: ${side}\n\n` +
+                'Enter outcome:\n' +
+                '  YES  -> market resolved YES (you win if you bet YES)\n' +
+                '  NO   -> market resolved NO (you win if you bet NO)\n' +
+                '  CANCEL -> market voided, stake refunded\n\n' +
+                'Type one: YES, NO, or CANCEL';
+    const outcome = prompt(msg, '');
+    if (!outcome) return;
+    const cleaned = outcome.trim().toUpperCase();
+    if (!['YES', 'NO', 'CANCEL'].includes(cleaned)) {
+        alert('Invalid outcome. Must be YES, NO, or CANCEL.');
+        return;
+    }
+    try {
+        const fd = new FormData();
+        fd.append('outcome', cleaned);
+        const data = await safeJsonFetch(
+            '/api/arena/picks/' + encodeURIComponent(pickId) + '/force_resolve',
+            { method: 'POST', body: fd }
+        );
+        if (data.ok) {
+            if (data.outcome === 'cancelled') {
+                alert('Pick force-resolved as CANCEL (stake refunded, $0 P&L)');
+            } else {
+                alert(`Force-resolved as ${data.outcome}\n` +
+                      `Settle price: ${data.settle_price.toFixed(1)}\n` +
+                      `P&L: $${data.pnl.toFixed(2)} (${data.pnl_pct >= 0 ? '+' : ''}${data.pnl_pct}%)`);
+            }
+            await loadArena('paulie');
+        } else {
+            alert('Force-resolve failed: ' + (data.error || 'unknown'));
+        }
+    } catch (err) { alert('error: ' + err); }
+}
+
+async function triggerPauliePick() {
+    const resultEl = document.getElementById('paulie-trigger-result');
+    if (resultEl) resultEl.textContent = '...running...';
+    try {
+        const r = await fetch('/api/arena/paulie/auto_pick', { method: 'POST' });
+        const data = await r.json();
+        if (resultEl) {
+            resultEl.textContent = data.ok
+                ? `made ${data.picks_made} pick(s)${data.note ? ' -- ' + data.note : ''}`
+                : 'error: ' + (data.error || 'unknown');
+        }
+        await loadArena('paulie');
+    } catch (err) {
+        if (resultEl) resultEl.textContent = 'error: ' + err;
+    }
+}
+
+// v16: Strategy Ledger - shows each strategy's track record, allows pause/revive
+async function loadStrategyLedger() {
+    const el = document.getElementById('strategy-ledger');
+    if (!el) return;
+    try {
+        const r = await fetch('/api/arena/strategy_summary');
+        const data = await r.json();
+        const rows = data.strategies || [];
+        if (!rows.length) {
+            el.innerHTML = '<div class="empty">no strategies registered yet · trigger a pick to bootstrap</div>';
+            return;
+        }
+        const phaseColor = { seed: '#5BA3F5', probation: '#FCEE52', conviction: '#6BE680' };
+        el.innerHTML = `
+            <table class="research-table strategy-table">
+              <thead><tr>
+                <th>Strategy</th>
+                <th>Status</th>
+                <th>Phase</th>
+                <th>Picks (R/T)</th>
+                <th>Hit Rate</th>
+                <th>ROI</th>
+                <th>P&amp;L</th>
+                <th>Stake Mult</th>
+                <th>Action</th>
+              </tr></thead>
+              <tbody>
+              ${rows.map(s => {
+                const enabled = s.enabled ? true : false;
+                const roiClass = (s.roi_pct || 0) > 0 ? 'pos' : (s.roi_pct || 0) < 0 ? 'neg' : '';
+                const pcolor = phaseColor[s.phase] || '#9AA8B5';
+                const tooltip = s.paused_reason ? esc(s.paused_reason) : '';
+                return `
+                  <tr ${tooltip ? 'title="' + tooltip + '"' : ''}>
+                    <td><strong>${esc(s.strategy_name)}</strong></td>
+                    <td>${enabled ? '<span style="color:#6BE680">ACTIVE</span>'
+                                  : '<span style="color:#FF5C7A">PAUSED</span>'}</td>
+                    <td><span style="color:${pcolor}">${esc(s.phase)}</span></td>
+                    <td>${s.n_picks_resolved}/${s.n_picks_total}</td>
+                    <td>${s.n_picks_resolved > 0 ? (s.hit_rate * 100).toFixed(1) + '%' : '--'}</td>
+                    <td class="${roiClass}">${s.n_picks_resolved > 0 ? (s.roi_pct).toFixed(1) + '%' : '--'}</td>
+                    <td class="${roiClass}">${s.n_picks_resolved > 0 ? '$' + (s.total_pnl).toFixed(2) : '--'}</td>
+                    <td>${(s.current_stake_mult || 1).toFixed(2)}x</td>
+                    <td>
+                      <button class="strategy-toggle-btn" onclick="toggleStrategy('${esc(s.strategy_name)}', ${enabled ? 'false' : 'true'})">
+                        ${enabled ? 'PAUSE' : 'REVIVE'}
+                      </button>
+                    </td>
+                  </tr>`;
+              }).join('')}
+              </tbody>
+            </table>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 8px;">
+              R/T = resolved / total · stake mult: 1.0x = 5% bankroll baseline · range 2-15% based on track record
+            </div>
+        `;
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function toggleStrategy(name, enable) {
+    const fd = new FormData();
+    fd.append('enabled', enable ? 'true' : 'false');
+    try {
+        const r = await fetch('/api/arena/strategies/' + encodeURIComponent(name) + '/toggle',
+                              { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) {
+            await loadStrategyLedger();
+        } else {
+            alert('toggle failed');
+        }
+    } catch (err) { alert('error: ' + err); }
+}
+
+// v19: Strategy diagnostics - what would each strategy pick right now
+async function loadStrategyDiagnostics() {
+    const el = document.getElementById('strategy-diagnostics');
+    el.innerHTML = '<span class="dim">scanning all strategies…</span>';
+    try {
+        const r = await fetch('/api/arena/strategies/diagnostics');
+        const data = await r.json();
+        if (!data.ok) {
+            el.innerHTML = '<div class="empty">' + esc(data.error || 'failed') + '</div>';
+            return;
+        }
+        document.getElementById('diag-snap-info').textContent =
+            `evaluated ${data.snapshot_market_count} markets`;
+        el.innerHTML = Object.entries(data.diagnostics).map(([name, d]) => {
+            if (d.error) {
+                return `<div class="diag-strategy"><h4>${esc(name)}</h4><div class="empty">error: ${esc(d.error)}</div></div>`;
+            }
+            const found = d.candidates_found || 0;
+            const color = found === 0 ? '#FF5C7A' : found < 3 ? '#FCEE52' : '#6BE680';
+            const candidatesHtml = d.top_3 && d.top_3.length
+                ? `<table class="research-table" style="margin-top:6px;">
+                     <thead><tr><th>Score</th><th>Side</th><th>Market</th><th>Reasoning</th></tr></thead>
+                     <tbody>${d.top_3.map(c => `
+                       <tr>
+                         <td><strong>${c.score.toFixed(0)}</strong></td>
+                         <td>${esc(c.side)}</td>
+                         <td><span style="font-size:10px;">${esc(c.market_question)}</span></td>
+                         <td><span style="font-size:10px; color:var(--ink-dim);">${esc(c.reasoning.substring(0, 80))}</span></td>
+                       </tr>
+                     `).join('')}</tbody>
+                   </table>`
+                : `<div class="brief-empty">no candidates match this strategy's filters · params may be too strict for current market conditions</div>`;
+            const params = JSON.stringify(d.default_params, null, 2);
+            return `
+                <div class="diag-strategy">
+                  <div class="diag-strategy-head">
+                    <h4>${esc(name)}</h4>
+                    <span style="color:${color}; font-weight:700; margin-left:auto;">${found} candidates</span>
+                  </div>
+                  <div style="font-size:11px; color:var(--ink-dim); margin-bottom:6px;">${esc(d.description || '')}</div>
+                  ${candidatesHtml}
+                  <details style="margin-top:6px;">
+                    <summary style="cursor:pointer; font-size:10px; color:var(--ink-faint);">current params (click to view/edit)</summary>
+                    <textarea id="params-${esc(name)}" style="width:100%; min-height:140px; background:var(--bg); color:var(--ink); border:1px solid var(--border-lit); font-family:'JetBrains Mono', monospace; font-size:10px; padding:6px; margin-top:6px;">${esc(params)}</textarea>
+                    <div style="display:flex; gap:6px; margin-top:6px;">
+                      <button class="strategy-toggle-btn" onclick="previewParams('${esc(name)}')">▸ PREVIEW (count candidates)</button>
+                      <button class="strategy-toggle-btn" onclick="saveParams('${esc(name)}')" style="border-color:var(--ok); color:var(--ok);">▸ SAVE PARAMS</button>
+                      <span id="preview-result-${esc(name)}" style="font-size:10px; color:var(--ink-dim); align-self:center;"></span>
+                    </div>
+                  </details>
+                </div>
+            `;
+        }).join('');
+    } catch (err) {
+        el.innerHTML = '<div class="empty">error: ' + esc(String(err)) + '</div>';
+    }
+}
+
+async function previewParams(name) {
+    const ta = document.getElementById('params-' + name);
+    const result = document.getElementById('preview-result-' + name);
+    if (!ta) return;
+    const fd = new FormData();
+    fd.append('params_json', ta.value);
+    result.textContent = 'previewing…';
+    try {
+        const r = await fetch('/api/arena/strategies/' + encodeURIComponent(name) + '/preview',
+                              { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.ok) {
+            result.textContent = `→ would find ${data.candidates_found} candidates`;
+            result.style.color = data.candidates_found > 0 ? '#6BE680' : '#FF5C7A';
+        } else {
+            result.textContent = 'error: ' + (data.error || 'failed');
+            result.style.color = '#FF5C7A';
+        }
+    } catch (e) { result.textContent = 'error: ' + e; }
+}
+
+async function saveParams(name) {
+    const ta = document.getElementById('params-' + name);
+    if (!ta) return;
+    const fd = new FormData();
+    fd.append('params_json', ta.value);
+    try {
+        const r = await fetch('/api/arena/strategies/' + encodeURIComponent(name) + '/params',
+                              { method: 'POST', body: fd });
+        const data = await r.json();
+        alert(data.ok ? 'Saved. New params take effect on next pick cycle.' : 'save failed');
+        if (data.ok) {
+            loadStrategyLedger();
+            loadStrategyDiagnostics();
+        }
+    } catch (e) { alert('error: ' + e); }
+}
+
+// Initial load + refresh loop
+document.addEventListener('DOMContentLoaded', () => {
+    loadArena(ACCOUNT_ID);
+    if (document.getElementById('strategy-ledger')) loadStrategyLedger();
+    setInterval(() => {
+        loadArena(ACCOUNT_ID);
+        if (document.getElementById('strategy-ledger')) loadStrategyLedger();
+    }, 30000);
+});
+</script>
+{% endblock %}

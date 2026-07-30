@@ -1,0 +1,589 @@
+{% extends "_base.html" %}
+
+{% block content %}
+<style>
+  #r3-vp{ --r3-ink:#05080a; --r3-plaq:rgba(6,14,11,0.95); --r3-panel:#03090d;
+          --r3-vig:radial-gradient(ellipse at 50% 55%, transparent 42%, rgba(2,5,7,0.75) 100%);
+          position:relative; height:78vh; min-height:520px; overflow:hidden; background:var(--r3-ink);
+          perspective:950px; perspective-origin:50% 50%; border:2px solid var(--border); touch-action:none;
+          -webkit-user-select:none; user-select:none; cursor:grab; }
+  body[data-theme="corporate"] #r3-vp{ --r3-ink:#eef4fa; --r3-plaq:rgba(255,255,255,0.96);
+          --r3-panel:#ffffff;
+          --r3-vig:radial-gradient(ellipse at 50% 55%, transparent 48%, rgba(160,185,210,0.5) 100%); }
+  body[data-theme="nautical"] #r3-vp{ --r3-ink:#061423; --r3-plaq:rgba(9,26,42,0.95);
+          --r3-panel:#04101c;
+          --r3-vig:radial-gradient(ellipse at 50% 60%, transparent 38%, rgba(3,12,22,0.85) 100%); }
+  #r3-world{ position:absolute; left:50%; top:50%; width:0; height:0; transform-style:preserve-3d; }
+  .r3-face{ position:absolute; transform-style:preserve-3d; backface-visibility:hidden; }
+  .r3-grid{ background-color:var(--r3-ink);
+            background-image:
+              linear-gradient(rgba(124,255,176,0.10) 1px, transparent 1px),
+              linear-gradient(90deg, rgba(124,255,176,0.10) 1px, transparent 1px);
+            background-size:100px 100px; }
+  .r3-paint{ position:absolute; transform-style:preserve-3d; cursor:pointer; transition:transform 0.22s ease; }
+  .r3-plaque{ height:30px; display:flex; align-items:center; gap:8px; padding:0 10px;
+              background:var(--r3-plaq); border:1px solid rgba(124,255,176,0.35);
+              border-bottom:none; font-size:12px; color:var(--ink); letter-spacing:0.06em; }
+  .r3-plaque .k{ margin-left:auto; font-size:9px; opacity:0.6; letter-spacing:0.15em; }
+  .r3-body{ position:relative; overflow:hidden; background:var(--r3-panel);
+            border:1px solid rgba(124,255,176,0.35); box-shadow:0 0 24px rgba(124,255,176,0.15); }
+  .r3-body iframe{ width:1200px; height:760px; border:0;
+                   transform-origin:0 0; pointer-events:none; background:var(--r3-ink); }
+  .r3-door{ position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center;
+            gap:10px; background:linear-gradient(rgba(124,255,176,0.08), rgba(6,12,10,0.95));
+            border:2px solid rgba(124,255,176,0.4); box-shadow:0 0 26px rgba(124,255,176,0.2);
+            color:#7CFFB0; cursor:pointer; }
+  .r3-door .t{ font-size:16px; font-weight:700; color:#eafff3; }
+  .r3-door .s{ font-size:10px; opacity:0.6; }
+  #r3-hud{ position:absolute; inset:0; pointer-events:none; z-index:5; }
+  #r3-cross{ position:absolute; left:50%; top:50%; width:7px; height:7px; margin:-3.5px 0 0 -3.5px;
+             border:1px solid rgba(124,255,176,0.55); border-radius:50%; }
+  #r3-hint{ position:absolute; left:50%; bottom:12px; transform:translateX(-50%);
+            font-size:10px; letter-spacing:0.05em; opacity:0.6; white-space:nowrap; color:var(--ink-dim); }
+  #r3-label{ position:absolute; left:50%; top:50%; transform:translate(-50%,30px); font-size:12px;
+             letter-spacing:0.1em; color:#7CFFB0; opacity:0; transition:opacity 0.15s;
+             text-shadow:0 0 12px rgba(124,255,176,0.6); }
+  #r3-pad{ position:absolute; right:14px; bottom:14px; z-index:6; display:grid;
+           grid-template-columns:repeat(3,44px); grid-template-rows:repeat(2,44px); gap:6px; }
+  .r3-pb{ display:grid; place-items:center; background:rgba(124,255,176,0.07);
+          border:1px solid rgba(124,255,176,0.25); border-radius:10px; color:#7CFFB0;
+          font-size:16px; cursor:pointer; pointer-events:auto; -webkit-tap-highlight-color:transparent; }
+  .r3-pb:active{ background:rgba(124,255,176,0.2); }
+  #r3-bar{ position:absolute; top:0; left:0; right:0; height:44px; z-index:6; display:flex;
+           align-items:center; gap:12px; padding:0 12px;
+           background:linear-gradient(180deg, color-mix(in srgb, var(--r3-ink) 92%, transparent), transparent); pointer-events:none; }
+  #r3-bar > *{ pointer-events:auto; }
+  #r3-search{ flex:0 1 380px; display:flex; align-items:center; gap:8px; background:rgba(124,255,176,0.06);
+              border:1px solid rgba(124,255,176,0.25); border-radius:9px; padding:6px 10px; }
+  #r3-search input{ background:transparent; border:0; outline:0; color:#dff7ea; width:100%;
+                    font-family:inherit; font-size:12px; }
+  #r3-roomname{ margin-left:auto; font-size:11px; letter-spacing:0.2em; text-transform:uppercase;
+                opacity:0.8; color:var(--ink); }
+  .r3-btn{ padding:6px 12px; background:rgba(124,255,176,0.08); border:1px solid rgba(124,255,176,0.3);
+           border-radius:8px; color:#7CFFB0; font-family:inherit; font-size:11px; cursor:pointer; }
+  #r3-vign{ position:absolute; inset:0; pointer-events:none; z-index:4; background:var(--r3-vig); }
+  #r3-dock{ display:none; position:fixed; inset:0; z-index:60; background:var(--bg); flex-direction:column; }
+  #r3-dock-head{ height:46px; display:flex; align-items:center; gap:12px; padding:0 14px;
+                 background:var(--bg-raised); border-bottom:2px solid var(--border); color:var(--ink); font-size:13px; }
+  #r3-dock-body{ flex:1; position:relative; }
+  #r3-dock-body iframe{ position:absolute; inset:0; width:100%; height:100%; border:0;
+                        transform:none; pointer-events:auto; }
+  #r3-curate{ display:none; position:fixed; inset:0; z-index:70; background:var(--bg);
+              overflow-y:auto; padding:22px; }
+  .r3-cw{ max-width:860px; margin:0 auto; }
+  .r3-row{ margin-bottom:14px; }
+  .r3-rowt{ font-size:11px; letter-spacing:0.2em; color:#7dd3fc; margin-bottom:6px; }
+  .r3-slots{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .r3-shelf{ display:flex; flex-wrap:wrap; gap:8px; min-height:52px; }
+  .r3-slot{ min-height:52px; border:1px dashed rgba(124,255,176,0.3); border-radius:9px;
+            display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .r3-chip{ padding:8px 12px; background:rgba(124,255,176,0.08); border:1px solid rgba(124,255,176,0.4);
+            border-radius:8px; color:#dff7ea; font-size:12px; cursor:pointer; }
+  .r3-chip.sel{ background:rgba(124,255,176,0.25); box-shadow:0 0 14px rgba(124,255,176,0.5); }
+</style>
+
+<div id="r3-vp">
+  <div id="r3-world"></div>
+  <div id="r3-vign"></div>
+  <div id="r3-fade" style="position:absolute;inset:0;background:var(--r3-ink);z-index:7;opacity:0;transition:opacity 0.32s;pointer-events:none;"></div>
+  <div id="r3-hud">
+    <div id="r3-cross"></div>
+    <div id="r3-label"></div>
+    <div id="r3-hint">drag to look &middot; WASD / arrows / pad to move &middot; tap a painting to use it &middot; curate to rearrange</div>
+  </div>
+  <div id="r3-bar">
+    <svg width="24" height="24" viewBox="0 0 100 100" aria-hidden="true"><g fill="#7CFFB0">
+      <rect x="36" y="12" width="28" height="28" rx="2"/><rect x="8" y="40" width="28" height="28" rx="2"/><rect x="64" y="40" width="28" height="28" rx="2"/>
+    </g></svg>
+    <div id="r3-search"><span style="color:#7CFFB0;opacity:.8;">&#8981;</span><input id="r3-q" placeholder="Search the walls..." autocomplete="off" spellcheck="false"></div>
+    <button class="r3-btn" id="r3-curate-btn">CURATE</button>
+    <div id="r3-roomname">Parlor</div>
+  </div>
+  <div id="r3-pad">
+    <div class="r3-pb" id="r3-pf" style="grid-column:2;grid-row:1;">&#9650;</div>
+    <div class="r3-pb" id="r3-pl" style="grid-column:1;grid-row:2;">&#9664;</div>
+    <div class="r3-pb" id="r3-pb2" style="grid-column:2;grid-row:2;">&#9660;</div>
+    <div class="r3-pb" id="r3-pr" style="grid-column:3;grid-row:2;">&#9654;</div>
+  </div>
+</div>
+
+<div id="r3-dock">
+  <div id="r3-dock-head">
+    <button class="r3-btn" id="r3-back">&larr; BACK TO ROOM</button>
+    <div id="r3-dock-title"></div>
+  </div>
+  <div id="r3-dock-body"></div>
+</div>
+
+<div id="r3-curate"><div class="r3-cw">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+    <div id="r3-ctitle" style="font-size:14px;font-weight:700;color:#7CFFB0;letter-spacing:0.1em;">CURATE THE PARLOR</div>
+    <div style="font-size:10px;color:#5f7d86;">tap a painting, then tap a hook &middot; tap the shelf to take one down</div>
+    <button class="r3-btn" id="r3-save" style="margin-left:auto;">SAVE</button>
+    <button class="r3-btn" id="r3-resetbtn">RESET</button>
+    <button class="r3-btn" id="r3-closec">CLOSE</button>
+  </div>
+  <div class="r3-row"><div class="r3-rowt">LEFT WALL</div><div class="r3-slots" id="r3-w-left"></div></div>
+  <div class="r3-row"><div class="r3-rowt">BACK WALL</div><div class="r3-slots" id="r3-w-back"></div></div>
+  <div class="r3-row"><div class="r3-rowt">RIGHT WALL</div><div class="r3-slots" id="r3-w-right"></div></div>
+  <div class="r3-row"><div class="r3-rowt">SHELF (not hung)</div><div class="r3-shelf" id="r3-w-shelf"></div></div>
+  <div id="r3-cmsg" style="font-size:11px;color:#f87171;min-height:14px;"></div>
+</div></div>
+
+<script>
+(function () {
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // ---- room geometry (1m = 100px). Origin = room center at eye height. ----
+  var W = 1400, H = 420, D = 1700, EYE_FLOOR_Y = 162;   // floor at +162 (css y grows down)
+  var PW = 380, PH = 240, PLAQ = 30;                     // painting body 300x190 + plaque
+  var yaw = 0, pitch = 0, cx = 0, cz = D / 2 - 140, vx = 0, vz = 0;
+  var move = { f: 0, b: 0, l: 0, r: 0 };
+  var layout = null, focused = null, homes = {};         // pid -> body element
+  var roomId = (location.hash || "").replace("#", "") || "parlor";
+  var ACC = "#7CFFB0", GRGB = "124,255,176";
+
+  function ga(a) { return "rgba(" + GRGB + "," + a + ")"; }
+
+  var world = $("r3-world"), vp = $("r3-vp");
+
+  function face(w, h, x, y, z, rot, cls, extra) {
+    var d = document.createElement("div");
+    d.className = "r3-face " + (cls || "");
+    d.style.width = w + "px"; d.style.height = h + "px";
+    d.style.left = (-w / 2) + "px"; d.style.top = (-h / 2) + "px";
+    d.style.transform = "translate3d(" + x + "px," + y + "px," + z + "px) " + rot;
+    if (extra) d.style.cssText += extra;
+    world.appendChild(d);
+    return d;
+  }
+
+  function slotCenter(wall, slot) {
+    if (wall === "back") return (slot - 1.5) * 330;      // along x
+    return (slot - 1.5) * 400;                            // along z (left/right)
+  }
+
+  function buildRoom() {
+    world.innerHTML = ""; homes = {};
+    ACC = layout.accent || "#7CFFB0";
+    GRGB = layout.grid || "124,255,176";
+    $("r3-roomname").textContent = layout.name || "Parlor";
+    var gridImg = "linear-gradient(" + ga(0.10) + " 1px, transparent 1px)," +
+                  "linear-gradient(90deg, " + ga(0.10) + " 1px, transparent 1px)";
+    var wallY = EYE_FLOOR_Y - H / 2;                      // vertical center of walls
+    var faces = [
+      face(W, D, 0, EYE_FLOOR_Y, 0, "rotateX(-90deg)", "r3-grid"),               // floor
+      face(W, D, 0, EYE_FLOOR_Y - H, 0, "rotateX(90deg)", "r3-grid",
+           "opacity:0.55;"),                                                      // ceiling
+      face(W, H, 0, wallY, -D / 2, "rotateY(0deg)", "r3-grid"),                   // back
+      face(W, H, 0, wallY, D / 2, "rotateY(180deg)", "r3-grid"),                  // front
+      face(D, H, -W / 2, wallY, 0, "rotateY(90deg)", "r3-grid"),                  // left
+      face(D, H, W / 2, wallY, 0, "rotateY(-90deg)", "r3-grid")                   // right
+    ];
+    for (var fi = 0; fi < faces.length; fi++) faces[fi].style.backgroundImage = gridImg;
+
+    // glow pool on the floor
+    face(500, 500, 0, EYE_FLOOR_Y - 1, 0, "rotateX(-90deg)", "",
+         "background:radial-gradient(circle, " + ga(0.10) + ", transparent 70%);");
+
+    // the HOM3 mark, high on the back wall (takes the room's paint)
+    var mk = face(120, 120, 0, wallY - 120, -D / 2 + 2, "rotateY(0deg)", "",
+      "display:grid;place-items:center;");
+    mk.innerHTML = "<svg width='90' height='90' viewBox='0 0 100 100'><g fill='" + ACC + "'>" +
+      "<rect x='36' y='12' width='28' height='28' rx='2'/><rect x='8' y='40' width='28' height='28' rx='2'/>" +
+      "<rect x='64' y='40' width='28' height='28' rx='2'/></g></svg>";
+    mk.style.filter = "drop-shadow(0 0 16px " + ga(0.7) + ")";
+    mk.id = "r3-mark";
+
+    // doors on the FRONT wall (turn around to leave) -- real travel now
+    var doors = layout.doors || [];
+    for (var di = 0; di < doors.length; di++) {
+      var dx = (doors.length === 1) ? 0 : (di === 0 ? -300 : 300);
+      doorEl(doors[di].title, dx, wallY, doors[di].to);
+    }
+
+    // the status totem: bespoke furniture, painted in the room's accent,
+    // fed live from /api/status -- the first generative surface (not a tab)
+    totemFaces = [];
+    totemFace(0, wallY + 20, -D / 4, "rotateY(0deg)");
+    totemFace(0, wallY + 20, -D / 4 + 2, "rotateY(180deg)");
+    renderTotem(lastStatus);
+
+    // paintings
+    var placed = (layout.panels || []).filter(function (p) { return p.wall; });
+    for (var i = 0; i < placed.length; i++) hang(placed[i]);
+
+    applySearch();
+  }
+
+  var totemFaces = [], lastStatus = null;
+  function totemFace(x, y, z, rot) {
+    var d = document.createElement("div");
+    d.className = "r3-face";
+    d.style.width = "260px"; d.style.height = "330px";
+    d.style.left = "-130px"; d.style.top = "-165px";
+    d.style.transform = "translate3d(" + x + "px," + y + "px," + z + "px) " + rot;
+    d.style.background = "var(--r3-panel)";
+    d.style.border = "2px solid " + ACC;
+    d.style.boxShadow = "0 0 30px " + ga(0.25);
+    d.style.padding = "12px";
+    world.appendChild(d);
+    totemFaces.push(d);
+  }
+  function trow(k, v, col) {
+    return "<div style='display:flex;justify-content:space-between;border-bottom:1px solid " + ga(0.2) +
+      ";padding:6px 0;font-size:12px'><span style='color:var(--ink-dim)'>" + k +
+      "</span><span style='color:" + (col || "var(--ink)") + ";font-weight:700'>" + esc(v) + "</span></div>";
+  }
+  function renderTotem(d) {
+    var head = "<div style='font-size:11px;letter-spacing:0.25em;color:" + ACC + ";margin-bottom:8px'>STATUS TOTEM</div>";
+    var body;
+    if (!d) {
+      body = "<div style='font-size:11px;color:var(--ink-dim)'>listening to the house...</div>";
+    } else {
+      var chg = Number(d.btc_change || 0);
+      body = trow("BTC", d.btc_price ? ("$" + Math.round(d.btc_price).toLocaleString()) : "--",
+                  chg >= 0 ? "var(--ok)" : "var(--bad)") +
+        trow("CPU", Math.round(d.cpu_percent || 0) + "%") +
+        trow("RAM", Math.round(d.ram_percent || 0) + "%") +
+        trow("RUNS", String(d.running_runs || 0)) +
+        trow("MODEL", String(d.local_model || "--").slice(0, 18)) +
+        trow("COST 24H", "$" + Number(d.cost_24h || 0).toFixed(2));
+    }
+    for (var i = 0; i < totemFaces.length; i++) totemFaces[i].innerHTML = head + body;
+  }
+  async function pollStatus() {
+    try {
+      var r = await fetch("/api/status");
+      lastStatus = await r.json();
+      renderTotem(lastStatus);
+    } catch (e) { /* local blip */ }
+  }
+  setInterval(pollStatus, 10000);
+  pollStatus();
+
+  function doorEl(title, x, wallY, to) {
+    var d = document.createElement("div");
+    d.className = "r3-face r3-door";
+    d.style.width = "150px"; d.style.height = "250px";
+    d.style.left = "-75px"; d.style.top = "-125px";
+    d.style.transform = "translate3d(" + x + "px," + (wallY + 40) + "px," + (D / 2 - 2) + "px) rotateY(180deg)";
+    d.style.borderColor = ACC; d.style.color = ACC;
+    d.style.boxShadow = "0 0 26px " + ga(0.25);
+    d.innerHTML = "<div style='font-size:34px'>&#8982;</div><div class='t'>" + esc(title) + "</div><div class='s'>enter &rarr;</div>";
+    d.setAttribute("data-door", to);
+    world.appendChild(d);
+  }
+
+  function hang(p) {
+    var wallY = EYE_FLOOR_Y - H / 2;
+    var x = 0, z = 0, rot = "";
+    if (p.wall === "left") { x = -W / 2 + 2; z = slotCenter("left", p.slot); rot = "rotateY(90deg)"; }
+    else if (p.wall === "right") { x = W / 2 - 2; z = slotCenter("right", p.slot); rot = "rotateY(-90deg)"; }
+    else { x = slotCenter("back", p.slot); z = -D / 2 + 2; rot = "rotateY(0deg)"; }
+    var d = document.createElement("div");
+    d.className = "r3-face r3-paint";
+    var totalH = PH + PLAQ;
+    d.style.width = PW + "px"; d.style.height = totalH + "px";
+    d.style.left = (-PW / 2) + "px"; d.style.top = (-totalH / 2) + "px";
+    var baseT = "translate3d(" + x + "px," + (wallY - 10) + "px," + z + "px) " + rot;
+    d.style.transform = baseT;
+    d.setAttribute("data-base", baseT);
+    d.setAttribute("data-px", String(x));
+    d.setAttribute("data-pz", String(z));
+    d.setAttribute("data-pid", p.id);
+    d.setAttribute("data-title", p.title.toLowerCase());
+    if (p.sealed) d.setAttribute("data-sealed", "1");
+    var lockBadge = p.sealed ?
+      "<div class='r3-lock' style='position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(4,17,13,0.82);border:1px solid " + ACC + ";z-index:2;'>" +
+      "<div style='font-size:44px;line-height:1;'>&#128274;</div>" +
+      "<div style='font-size:11px;letter-spacing:0.15em;color:" + ACC + ";margin-top:8px;'>SEALED</div>" +
+      "<div style='font-size:9px;opacity:0.6;margin-top:4px;'>unlock the office to enter</div></div>" : "";
+    d.innerHTML = "<div class='r3-plaque' style='border-color:" + ACC + "'><span style='color:" + ACC + "'>" + esc(p.icon) + "</span>" + esc(p.title) +
+      "<span class='k'>" + esc(p.kind.toUpperCase()) + "</span></div>" +
+      "<div class='r3-body' style='position:relative;width:" + PW + "px;height:" + PH + "px;border-color:" + ACC + ";box-shadow:0 0 24px " + ga(0.18) + ";'>" + lockBadge + "</div>";
+    world.appendChild(d);
+    var body = d.getElementsByClassName("r3-body")[0];
+    if (!p.sealed) {
+      var f = document.createElement("iframe");
+      f.src = p.route + (p.route.indexOf("?") >= 0 ? "&" : "?") + "embed=1";
+      f.style.transform = "scale(" + (PW / 1200) + ")";
+      f.loading = "lazy";
+      body.appendChild(f);
+      homes[p.id] = { body: body, iframe: f, title: p.title, icon: p.icon };
+    } else {
+      homes[p.id] = { body: body, iframe: null, title: p.title, icon: p.icon, sealed: true };
+    }
+  }
+
+  // ---- focus mode: the painting becomes the real page (state preserved) ----
+  function focusPanel(pid) {
+    var h = homes[pid]; if (!h || focused) return;
+    if (h.sealed) { flash("\uD83D\uDD12 " + h.title + " is sealed -- unlock the office"); return; }
+    focused = pid;
+    $("r3-dock-title").textContent = h.icon + "  " + h.title;
+    $("r3-dock-body").appendChild(h.iframe);       // move the LIVE node
+    h.iframe.style.pointerEvents = "auto";
+    $("r3-dock").style.display = "flex";
+  }
+  function unfocus() {
+    if (!focused) return;
+    var h = homes[focused];
+    if (h) { h.iframe.style.pointerEvents = "none"; h.body.appendChild(h.iframe); }
+    $("r3-dock").style.display = "none";
+    focused = null;
+  }
+  $("r3-back").addEventListener("click", unfocus);
+
+  // ---- look + move ----
+  var dragging = false, lx = 0, ly = 0, movedPx = 0, downT = 0, downTarget = null;
+  function pev(e) { var t = e.touches && e.touches[0]; return { x: t ? t.clientX : e.clientX, y: t ? t.clientY : e.clientY }; }
+  function overUi(t) {
+    if (!t || !t.closest) return false;
+    return !!(t.closest("#r3-bar") || t.closest("#r3-pad") || t.closest(".r3-btn") || t.closest("#r3-search"));
+  }
+  var lastTap = 0;
+  vp.addEventListener("pointerdown", function (e) {
+    if (focused || overUi(e.target)) return;
+    dragging = true; var p = pev(e); lx = p.x; ly = p.y; movedPx = 0;
+    downT = Date.now(); downTarget = e.target;
+    vp.setPointerCapture && vp.setPointerCapture(e.pointerId);
+  });
+  vp.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var p = pev(e), dx = p.x - lx, dy = p.y - ly; lx = p.x; ly = p.y;
+    movedPx += Math.abs(dx) + Math.abs(dy);
+    yaw -= dx * 0.0032; pitch -= dy * 0.0032;
+    pitch = Math.max(-1.05, Math.min(1.05, pitch));
+  });
+  vp.addEventListener("pointerup", function () {
+    if (dragging && movedPx < 7 && Date.now() - downT < 400 && downTarget) {
+      var paint = downTarget.closest ? downTarget.closest(".r3-paint") : null;
+      var door = downTarget.closest ? downTarget.closest(".r3-door") : null;
+      if (paint) focusPanel(paint.getAttribute("data-pid"));
+      else if (door) travel(door.getAttribute("data-door"));
+      else {
+        var now = Date.now();
+        if (now - lastTap < 340) { pitch = 0; flash("view leveled"); }
+        lastTap = now;
+      }
+    }
+    dragging = false;
+  });
+  vp.addEventListener("pointercancel", function () { dragging = false; });
+  function allStop() { move.f = move.b = move.l = move.r = 0; dragging = false; }
+  window.addEventListener("blur", allStop);
+  window.addEventListener("pointercancel", allStop);
+  document.addEventListener("visibilitychange", allStop);
+
+  async function fetchRoom(id) {
+    var r = await fetch("/api/room3d/layout?room=" + encodeURIComponent(id));
+    var d = await r.json();
+    if (!d.ok) throw new Error(d.error || "no such room");
+    return d.layout;
+  }
+
+  var travelling = false;
+  async function travel(to) {
+    if (travelling || !to) return;
+    travelling = true;
+    var fadeEl = $("r3-fade");
+    fadeEl.style.opacity = "1";
+    try {
+      var L = await fetchRoom(to);
+      setTimeout(function () {
+        layout = L; roomId = to;
+        try { history.replaceState(null, "", "#" + to); } catch (e) { }
+        unfocus();
+        buildRoom();
+        cx = 0; cz = D / 2 - 120; yaw = 0; pitch = 0; vx = 0; vz = 0;
+        fadeEl.style.opacity = "0";
+        flash("you are in the " + (L.name || to));
+        travelling = false;
+      }, 320);
+    } catch (e) {
+      fadeEl.style.opacity = "0";
+      flash("that door is stuck");
+      travelling = false;
+    }
+  }
+
+  window.addEventListener("keydown", function (e) { setKey(e.code, 1); });
+  window.addEventListener("keyup", function (e) { setKey(e.code, 0); });
+  function setKey(c, v) {
+    if (document.activeElement === $("r3-q")) return;
+    if (c === "KeyW" || c === "ArrowUp") move.f = v;
+    if (c === "KeyS" || c === "ArrowDown") move.b = v;
+    if (c === "KeyA" || c === "ArrowLeft") move.l = v;
+    if (c === "KeyD" || c === "ArrowRight") move.r = v;
+    if (c === "Escape" && v) { unfocus(); }
+  }
+  function hold(id, k) {
+    var el = $(id);
+    var on = function (e) { e.preventDefault(); move[k] = 1; };
+    var off = function () { move[k] = 0; };
+    el.addEventListener("pointerdown", on);
+    window.addEventListener("pointerup", off);
+    window.addEventListener("pointercancel", off);
+    el.addEventListener("pointerleave", off);
+  }
+  hold("r3-pf", "f"); hold("r3-pb2", "b"); hold("r3-pl", "l"); hold("r3-pr", "r");
+
+  var label = $("r3-label");
+  function flash(t) {
+    label.textContent = t; label.style.opacity = "1";
+    clearTimeout(flash._t); flash._t = setTimeout(function () { label.style.opacity = "0"; }, 1300);
+  }
+
+  var last = Date.now();
+  function tick() {
+    var now = Date.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!focused) {
+      var sp = 420;
+      var fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      var rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      var ax = fx * (move.f - move.b) + rx * (move.r - move.l);
+      var az = fz * (move.f - move.b) + rz * (move.r - move.l);
+      var m = Math.hypot(ax, az);
+      if (m > 0) { ax /= m; az /= m; }
+      vx += (ax * sp - vx) * 0.18; vz += (az * sp - vz) * 0.18;
+      cx += vx * dt; cz += vz * dt;
+      var mg = 90;
+      cx = Math.max(-W / 2 + mg, Math.min(W / 2 - mg, cx));
+      cz = Math.max(-D / 2 + mg, Math.min(D / 2 - mg, cz));
+      // the totem is solid: push out of its radius
+      var tdx = cx - 0, tdz = cz - (-D / 4), td = Math.hypot(tdx, tdz);
+      if (td < 190 && td > 0.001) { cx = (tdx / td) * 190; cz = -D / 4 + (tdz / td) * 190; }
+      world.style.transform = "rotateX(" + (-pitch) + "rad) rotateY(" + (-yaw) + "rad) translate3d(" +
+        (-cx) + "px,0px," + (-cz) + "px)";
+      var mk = $("r3-mark");
+      if (mk) mk.style.opacity = String(0.85 + 0.15 * Math.sin(now * 0.003));
+      // lean-in: paintings pop toward you when you stand close
+      var ps = world.getElementsByClassName("r3-paint");
+      for (var i = 0; i < ps.length; i++) {
+        var px = parseFloat(ps[i].getAttribute("data-px")) || 0;
+        var pz = parseFloat(ps[i].getAttribute("data-pz")) || 0;
+        var near = Math.hypot(px - cx, pz - cz) < 360;
+        if (near && ps[i].getAttribute("data-near") !== "1") {
+          ps[i].setAttribute("data-near", "1");
+          ps[i].style.transform = ps[i].getAttribute("data-base") + " translateZ(48px) scale(1.06)";
+        } else if (!near && ps[i].getAttribute("data-near") === "1") {
+          ps[i].setAttribute("data-near", "0");
+          ps[i].style.transform = ps[i].getAttribute("data-base");
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ---- search dims non-matching paintings ----
+  $("r3-q").addEventListener("input", applySearch);
+  function applySearch() {
+    var q = $("r3-q").value.trim().toLowerCase();
+    var ps = world.getElementsByClassName("r3-paint");
+    for (var i = 0; i < ps.length; i++) {
+      var t = ps[i].getAttribute("data-title") || "";
+      ps[i].style.opacity = (!q || t.indexOf(q) >= 0) ? "1" : "0.22";
+    }
+  }
+
+  // ---- curation mode ----
+  var cur = null, sel = null;
+  $("r3-curate-btn").addEventListener("click", function () {
+    cur = {};
+    (layout.panels || []).forEach(function (p) { cur[p.id] = { wall: p.wall, slot: p.slot }; });
+    sel = null; renderCurate();
+    $("r3-ctitle").textContent = "CURATE THE " + (layout.name || "PARLOR").toUpperCase();
+    $("r3-curate").style.display = "block";
+  });
+  $("r3-closec").addEventListener("click", function () { $("r3-curate").style.display = "none"; });
+
+  function chip(p, placed) {
+    return "<div class='r3-chip" + (sel === p.id ? " sel" : "") + "' data-c='" + p.id + "'>" +
+      esc(p.icon) + " " + esc(p.title) + "</div>";
+  }
+  function renderCurate() {
+    var byId = {};
+    (layout.panels || []).forEach(function (p) { byId[p.id] = p; });
+    ["left", "back", "right"].forEach(function (w) {
+      var html = "";
+      for (var s = 0; s < 4; s++) {
+        var pid = null;
+        for (var id in cur) if (cur[id].wall === w && cur[id].slot === s) pid = id;
+        html += "<div class='r3-slot' data-w='" + w + "' data-s='" + s + "'>" +
+          (pid ? chip(byId[pid], true) : "<span style='font-size:10px;color:#3a4a52'>hook " + (s + 1) + "</span>") + "</div>";
+      }
+      $("r3-w-" + w).innerHTML = html;
+    });
+    var shelf = "";
+    (layout.panels || []).forEach(function (p) {
+      if (!cur[p.id] || !cur[p.id].wall) shelf += chip(p, false);
+    });
+    $("r3-w-shelf").innerHTML = shelf || "<span style='font-size:10px;color:#3a4a52'>everything is hung</span>";
+    bindCurate();
+  }
+  function bindCurate() {
+    var chips = $("r3-curate").getElementsByClassName("r3-chip");
+    for (var i = 0; i < chips.length; i++) chips[i].addEventListener("click", function (e) {
+      e.stopPropagation();
+      sel = (sel === this.getAttribute("data-c")) ? null : this.getAttribute("data-c");
+      renderCurate();
+    });
+    var slots = $("r3-curate").getElementsByClassName("r3-slot");
+    for (var j = 0; j < slots.length; j++) slots[j].addEventListener("click", function () {
+      if (!sel) return;
+      var w = this.getAttribute("data-w"), s = parseInt(this.getAttribute("data-s"), 10);
+      var occupant = null;
+      for (var id in cur) if (cur[id].wall === w && cur[id].slot === s) occupant = id;
+      var prev = cur[sel] && cur[sel].wall ? { wall: cur[sel].wall, slot: cur[sel].slot } : null;
+      if (occupant && occupant !== sel) cur[occupant] = prev;   // swap (or shelve if sel was shelved)
+      cur[sel] = { wall: w, slot: s };
+      sel = null; renderCurate();
+    });
+    $("r3-w-shelf").onclick = function () {
+      if (!sel) return;
+      cur[sel] = { wall: null, slot: null };
+      sel = null; renderCurate();
+    };
+  }
+  $("r3-save").addEventListener("click", async function () {
+    var placed = {};
+    for (var id in cur) if (cur[id].wall) placed[id] = cur[id];
+    try {
+      var r = await fetch("/api/room3d/layout", { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ room: roomId, panels: placed }) });
+      var d = await r.json();
+      if (!d.ok) { $("r3-cmsg").textContent = d.error || "refused"; return; }
+      layout = d.layout; $("r3-curate").style.display = "none"; buildRoom();
+      flash("the " + (layout.name || "room").toLowerCase() + " is rehung");
+    } catch (e) { $("r3-cmsg").textContent = "save failed"; }
+  });
+  $("r3-resetbtn").addEventListener("click", async function () {
+    try {
+      var r = await fetch("/api/room3d/reset", { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ room: roomId }) });
+      var d = await r.json();
+      if (d.ok) { layout = d.layout; $("r3-curate").style.display = "none"; buildRoom(); flash("hung to defaults"); }
+    } catch (e) { $("r3-cmsg").textContent = "reset failed"; }
+  });
+
+  // ---- boot ----
+  (async function () {
+    try {
+      layout = await fetchRoom(roomId);
+    } catch (e) {
+      roomId = "parlor";
+      try { layout = await fetchRoom(roomId); } catch (e2) { layout = { panels: [], doors: [] }; }
+    }
+    buildRoom();
+    tick();
+  })();
+})();
+</script>
+{% endblock %}

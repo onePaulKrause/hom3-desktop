@@ -1,0 +1,261 @@
+{# home0b — Logbook Shelf.
+   Lives under Vitals on the Dashboard. Shows recent signed events with
+   their kind, severity, payload preview, and anchor state.
+   HTMX-refreshable: hx-get="/partials/logbook_shelf" hx-trigger="every 30s" #}
+
+<div class="logbook-shelf" id="logbook-shelf">
+    <div class="logbook-header">
+        <div class="logbook-title">
+            LOGBOOK
+            {% if chain_ready %}
+                <span class="lb-chip lb-ok" title="Device sub-key {{ signer_short }}… loaded, chain emit-capable">● CHAIN LIVE</span>
+            {% elif key_provisioned %}
+                <span class="lb-chip lb-warn"
+                      title="Device key on disk but session locked. Enter home PIN to unlock.">
+                    🔒 LOCKED
+                </span>
+                <button class="lb-btn" style="margin-left: 8px;"
+                        onclick="hmUnlockPrompt()">unlock</button>
+            {% else %}
+                <span class="lb-chip lb-warn" title="{{ chain_reason }}">○ NO KEY</span>
+            {% endif %}
+        </div>
+        <div class="logbook-anchor-state">
+            {% if version %}
+                <span class="lb-chip lb-version" title="Running build: {{ build_id }}">{{ version }}</span>
+            {% endif %}
+            {% if anchor.last_batch %}
+                <span class="lb-sub">last anchor: batch #{{ anchor.last_batch.id }} ({{ anchor.last_batch.event_count }} events) {{ anchor.last_batch.submitted_ts|default('') }}</span>
+            {% else %}
+                <span class="lb-sub">no anchors yet</span>
+            {% endif %}
+            {% if anchor.pending_events > 0 %}
+                <span class="lb-chip lb-info">{{ anchor.pending_events }} pending</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not chain_ready and not key_provisioned %}
+        <div class="logbook-ceremony-hint">
+            Run <code>python scripts/setup_keys.py</code> on this device to provision the device sub-key and start the signed chain.
+            Until then, events fall back to legacy log_event chatter only.
+        </div>
+    {% elif not chain_ready and key_provisioned %}
+        <div class="logbook-ceremony-hint" style="background:#101c1a;color:#5cd4ff;border-left-color:#5cd4ff;">
+            Device key present but session locked. Click <b>unlock</b> above and
+            enter your home PIN to start signing. Events emitted while locked
+            fall back to log_event chatter.
+        </div>
+    {% endif %}
+
+    {% if events %}
+    <table class="logbook-table">
+        <thead>
+            <tr>
+                <th>ts</th>
+                <th>kind</th>
+                <th>payload</th>
+                <th>signer</th>
+                <th>anchor</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ev in events %}
+            <tr class="lb-sev-{{ ev.severity }}">
+                <td class="lb-ts">{{ ev.ts }}</td>
+                <td class="lb-kind">{{ ev.kind }}</td>
+                <td class="lb-payload">
+                    <code title="{{ ev.payload_json }}">
+                        {{ ev.payload_json[:80] }}{% if ev.payload_json|length > 80 %}…{% endif %}
+                    </code>
+                </td>
+                <td class="lb-signer" title="{{ ev.signer }}">{{ ev.signer[:8] }}…</td>
+                <td>
+                    {% if ev.anchor_batch_id %}
+                        <span class="lb-chip lb-ok">⚓ #{{ ev.anchor_batch_id }}</span>
+                    {% else %}
+                        <span class="lb-chip lb-pending">○ pending</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+        <div class="logbook-empty">
+            No events yet. The chain begins with the first signed action.
+        </div>
+    {% endif %}
+
+    <div class="logbook-footer">
+        <button class="lb-btn" hx-post="/api/logbook/verify" hx-target="#lb-verify-result"
+                hx-swap="innerHTML">verify chain</button>
+        <span id="lb-verify-result" class="lb-verify-result"></span>
+        <button class="lb-btn" hx-post="/api/logbook/anchor/fire" hx-target="#lb-anchor-result"
+                hx-swap="innerHTML">anchor now</button>
+        <span id="lb-anchor-result" class="lb-verify-result"></span>
+    </div>
+</div>
+
+<style>
+    .logbook-shelf {
+        background: #0d100e;
+        border: 1px solid #1f2620;
+        padding: 12px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        color: #cfe9d8;
+        margin-top: 16px;
+    }
+    .logbook-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .logbook-title { color: #5cffb3; font-weight: 600; letter-spacing: 0.05em; }
+    .logbook-anchor-state { display: flex; gap: 8px; align-items: center; font-size: 10px; color: #8a9d92; }
+    .lb-chip {
+        display: inline-block; padding: 2px 6px; border-radius: 2px;
+        font-size: 10px; margin-left: 8px;
+    }
+    .lb-ok      { background: #103a25; color: #5cffb3; }
+    .lb-warn    { background: #3a2510; color: #ffb35c; }
+    .lb-info    { background: #102d3a; color: #5cd4ff; }
+    .lb-version { background: #1a1a2e; color: #b3b3ff; font-family: monospace; }
+    .lb-pending { background: #1f2620; color: #8a9d92; }
+    .logbook-ceremony-hint {
+        padding: 8px; background: #1c1a10; color: #ffd95c;
+        border-left: 3px solid #ffd95c; margin: 8px 0; font-size: 11px;
+    }
+    .logbook-ceremony-hint code { background: #2a2818; padding: 1px 4px; }
+    .logbook-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    .logbook-table th, .logbook-table td {
+        text-align: left; padding: 4px 8px; border-bottom: 1px solid #1f2620;
+    }
+    .logbook-table th { color: #8a9d92; font-weight: normal; font-size: 10px;
+                        text-transform: uppercase; letter-spacing: 0.05em; }
+    .lb-ts { color: #8a9d92; font-size: 11px; white-space: nowrap; }
+    .lb-kind { color: #5cffb3; font-weight: 600; }
+    .lb-payload code { color: #cfe9d8; font-size: 11px; word-break: break-all; }
+    .lb-signer { color: #8a9d92; font-size: 11px; }
+    .lb-sev-warn { background: #1f1810; }
+    .lb-sev-error { background: #2a1010; }
+    .logbook-empty { padding: 16px; text-align: center; color: #8a9d92; }
+    .logbook-footer { margin-top: 8px; display: flex; gap: 8px; align-items: center; }
+    .lb-btn {
+        background: #1f2620; color: #5cffb3; border: 1px solid #2f3a30;
+        padding: 4px 10px; font-family: inherit; font-size: 11px;
+        cursor: pointer;
+    }
+    .lb-btn:hover { background: #2f3a30; }
+    .lb-verify-result { font-size: 11px; color: #cfe9d8; }
+</style>
+
+<script>
+    // home0g: hidden-input modal (replaces window.prompt which showed PIN in plaintext).
+    // Argon2id can take 500ms-2s on slower hardware; the previous UI gave
+    // no feedback and operators thought the app had hung.
+
+    if (!document.getElementById('hm-unlock-modal')) {
+        const modalHtml = `
+        <div id="hm-unlock-modal" style="
+            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7); z-index: 9999;
+            align-items: center; justify-content: center;
+        ">
+            <div style="background: #181826; border: 1px solid #2a2a3a; border-radius: 6px;
+                        padding: 24px 28px; min-width: 320px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);">
+                <h2 style="margin: 0 0 6px 0; font-size: 16px; color: #e0e0e0;">UNLOCK CHAIN</h2>
+                <div style="font-size: 11px; color: #8a8a9a; margin-bottom: 14px;">
+                    Enter your Home PIN to unlock the device sub-key.
+                    Argon2id verification takes ~1-2 seconds.
+                </div>
+                <input id="hm-unlock-pin" type="password" autocomplete="off"
+                       style="width: 100%; background: #0e0e16; border: 1px solid #2a2a3a;
+                              border-radius: 3px; color: #e0e0e0; padding: 9px 11px;
+                              font-family: inherit; font-size: 13px; box-sizing: border-box;
+                              outline: none;">
+                <div style="display: flex; gap: 8px; margin-top: 12px;">
+                    <button id="hm-unlock-go" style="flex: 1; background: #2d4a8f; color: white;
+                            border: none; padding: 8px; border-radius: 3px; cursor: pointer;
+                            font-family: inherit; font-size: 12px;">Unlock</button>
+                    <button id="hm-unlock-cancel" style="background: #333; color: #ccc;
+                            border: none; padding: 8px 14px; border-radius: 3px; cursor: pointer;
+                            font-family: inherit; font-size: 12px;">Cancel</button>
+                </div>
+                <div id="hm-unlock-error" style="color: #e07979; font-size: 11px; margin-top: 8px;
+                                                 min-height: 14px;"></div>
+            </div>
+        </div>`;
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+    }
+
+    if (!window.hmUnlockPrompt) {
+        window.hmUnlockInFlight = false;
+        window.hmUnlockPrompt = async function () {
+            if (window.hmUnlockInFlight) return;
+            const modal = document.getElementById('hm-unlock-modal');
+            const input = document.getElementById('hm-unlock-pin');
+            const goBtn = document.getElementById('hm-unlock-go');
+            const cancelBtn = document.getElementById('hm-unlock-cancel');
+            const errEl = document.getElementById('hm-unlock-error');
+
+            modal.style.display = 'flex';
+            input.value = '';
+            errEl.textContent = '';
+            setTimeout(() => input.focus(), 50);
+
+            return new Promise((resolve) => {
+                const close = () => {
+                    modal.style.display = 'none';
+                    input.value = '';
+                    goBtn.onclick = null;
+                    cancelBtn.onclick = null;
+                    input.onkeydown = null;
+                    resolve();
+                };
+                const submit = async () => {
+                    const pin = input.value;
+                    if (!pin) { errEl.textContent = 'PIN required'; return; }
+                    window.hmUnlockInFlight = true;
+                    goBtn.disabled = true;
+                    goBtn.textContent = 'unlocking…';
+                    errEl.textContent = '';
+                    try {
+                        const r = await fetch('/api/session/unlock', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ pin: pin }),
+                            credentials: 'same-origin',
+                        });
+                        input.value = '';
+                        if (r.ok) {
+                            close();
+                            location.reload();
+                        } else {
+                            let detail = '';
+                            try {
+                                const body = await r.json();
+                                detail = body.detail || JSON.stringify(body);
+                            } catch (e) {
+                                detail = await r.text();
+                            }
+                            errEl.textContent = 'Failed (' + r.status + '): ' + detail;
+                            goBtn.disabled = false;
+                            goBtn.textContent = 'Unlock';
+                            input.focus();
+                        }
+                    } catch (e) {
+                        errEl.textContent = 'Error: ' + e.message;
+                        goBtn.disabled = false;
+                        goBtn.textContent = 'Unlock';
+                    } finally {
+                        window.hmUnlockInFlight = false;
+                    }
+                };
+                goBtn.onclick = submit;
+                cancelBtn.onclick = close;
+                input.onkeydown = (e) => {
+                    if (e.key === 'Enter') submit();
+                    if (e.key === 'Escape') close();
+                };
+            });
+        };
+    }
+</script>

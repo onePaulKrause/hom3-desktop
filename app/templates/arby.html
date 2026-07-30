@@ -1,0 +1,27 @@
+{% extends "_base.html" %}
+{% block title %}ARBY SCANNER{% endblock %}
+{% block content %}
+<main class="grid">
+
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>ARBY SCANNER</h2>
+            <div style="display: flex; gap: 12px; align-items: center;">
+                <label class="audio-toggle">
+                    <input type="checkbox" id="audio-toggle-input" onchange="toggleAudioAlerts(this.checked)">
+                    <span>audio alerts</span>
+                </label>
+                <span class="tile-sub">auto-refresh 30s · live feeds</span>
+            </div>
+        </div>
+
+        <div id="arby-content"
+             hx-get="/partials/arby_full"
+             hx-trigger="load, every 30s"
+             hx-swap="innerHTML">
+            <div class="empty">loading scanner...</div>
+        </div>
+    </section>
+
+</main>
+{% endblock %}

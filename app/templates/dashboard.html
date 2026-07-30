@@ -1,0 +1,382 @@
+{% extends "_base.html" %}
+{% block title %}DASHBOARD{% endblock %}
+{% block content %}
+    <main class="grid" data-reorderable>
+    <div id="setup-banner" style="display:none;background:#16240f;border:1px solid #7dd87d;border-radius:6px;padding:8px 12px;margin:6px 0;font:12px monospace;color:#9fc7b0;">
+        First time here? <a href="/setup" style="color:#7dd87d;font-weight:bold;">Finish setup →</a> (set your PIN, keys, and voice — two minutes)
+    </div>
+    <script>
+    fetch('/api/room/office/status',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
+        if(!d.pin_set){ document.getElementById('setup-banner').style.display = 'block'; }
+    }).catch(function(){});
+    </script>
+
+        <!-- home3h: First Mate cyber-head launch card (the flier's card) -->
+        <section class="tile span-12" id="firstmate-card" style="display:none;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:14px;">
+                    <div style="width:44px; height:44px; border-radius:50%; overflow:hidden; border:1px solid #5a4a7a; background:#1a1430;">
+                        <img src="/static/img/firstmate_face.png" alt="First Mate"
+                             style="width:100%; height:100%; object-fit:cover; display:block;">
+                    </div>
+                    <div>
+                        <div style="font-weight:700; letter-spacing:1px;">FIRST MATE</div>
+                        <div style="font-size:11px; color:var(--ink-dim); letter-spacing:1px;">PREPARES EVERYTHING · SIGNS NOTHING</div>
+                    </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span id="firstmate-status" style="font-size:11px; color:var(--ink-dim);"></span>
+                    <button class="lb-btn" onclick="toggleLitePanel()" style="padding:8px 18px; cursor:pointer;">Launch Avatar</button>
+                    </div>
+            </div>
+            
+        </section>
+        <script>
+        (async function initFirstMate(){
+            document.getElementById('firstmate-card').style.display = '';
+            try {
+                const r = await fetch('/api/firstmate/status', { credentials:'same-origin' });
+                await r.json();
+                // homev2b: B-track has no tiers — no GPU copy, no autolaunch
+                // copy. The avatar is the avatar.
+                document.getElementById('firstmate-status').textContent = '';
+            } catch(e){}
+        })();
+
+        </script>
+
+        <!-- PREFLIGHT BANNER (home0c)
+             Reflects pre-ceremony / pre-unlock state.  Polls /api/preflight
+             every 10s.  Self-hiding when stage == 'operational' so it never
+             clutters the post-ceremony UI. -->
+        <section id="preflight-banner" class="span-12" style="display:none; margin-bottom: 6px;"></section>
+        <script>
+            (function () {
+                async function refreshPreflight() {
+                    try {
+                        const r = await fetch('/api/preflight');
+                        if (!r.ok) return;
+                        const p = await r.json();
+                        const el = document.getElementById('preflight-banner');
+                        if (!el) return;
+                        if (p.stage === 'operational') {
+                            el.style.display = 'none';
+                            return;
+                        }
+                        const tone = {
+                            'deps-missing':       { bg: '#3a0a0a', fg: '#ff9b9b', label: 'DEPS MISSING' },
+                            'db-not-initialized': { bg: '#3a2a0a', fg: '#ffd28a', label: 'DB NOT INITIALIZED' },
+                            'ready-for-ceremony': { bg: '#0a2a3a', fg: '#9bdcff', label: 'READY FOR CEREMONY' },
+                            'ready-for-unlock':   { bg: '#1a1a2e', fg: '#b3b3ff', label: 'READY — UNLOCK BELOW' },
+                        }[p.stage] || { bg: '#222', fg: '#ddd', label: p.stage };
+                        el.innerHTML =
+                            '<div style="padding: 10px 14px; background: ' + tone.bg +
+                            '; color: ' + tone.fg +
+                            '; border-radius: 4px; font-family: monospace; display: flex;' +
+                            ' justify-content: space-between; align-items: center;">' +
+                              '<span><b>' + tone.label + '</b> &nbsp; ' + (p.next_step || '') + '</span>' +
+                              '<span style="opacity: 0.6; font-size: 0.85em;">' + p.version + '</span>' +
+                            '</div>';
+                        el.style.display = 'block';
+                    } catch (e) { /* offline / starting up — show nothing */ }
+                }
+                refreshPreflight();
+                setInterval(refreshPreflight, 10000);
+            })();
+        </script>
+
+        <!-- ALL-TIME HEADLINE STRIP (Empire OS-style KPIs) -->
+        <section class="tile span-12 headline-strip"
+                 hx-get="/partials/headline" hx-trigger="load, every 30s" hx-swap="innerHTML">
+            {% include "_headline.html" %}
+        </section>
+
+        <!-- VITALS STRIP -->
+        <section class="tile span-12 vitals"
+                 hx-get="/partials/vitals" hx-trigger="every 5s" hx-swap="innerHTML">
+            {% include "_vitals.html" %}
+        </section>
+
+        <!-- home0b: LOGBOOK SHELF — signed event chain.
+             Lives directly under Vitals per Home strategic agent direction. -->
+        <section class="tile span-12 logbook"
+                 hx-get="/partials/logbook_shelf" hx-trigger="every 30s" hx-swap="innerHTML">
+            {% include "_logbook_shelf.html" %}
+        </section>
+
+        <!-- home3o: Trusted Nodes / Vault / Comms / Library tiles removed
+             from the dashboard — each has its own dedicated tab. They were
+             display-only duplicates (the vault tile especially read as a
+             gated surface when it wasn't). Use the Vault / Comms / Library /
+             Trade tabs for those. -->
+
+        <section class="tile span-12 chat-tile">
+            <div class="tile-head">
+                <h2>DIRECT LINE</h2>
+                <div style="display: flex; gap: 12px; align-items: center;">
+                    <label class="audio-toggle">
+                        <input type="checkbox" id="tts-toggle" onchange="toggleTTS(this.checked)">
+                        <span>read aloud</span>
+                    </label>
+                    <span class="tile-sub">talk to one bot directly</span>
+                </div>
+            </div>
+            <div class="chat-log" id="chat-log"></div>
+            <form class="chat-form" onsubmit="sendChat(event)">
+                <select name="bot_id" id="chat-bot">
+                    {% for b in all_bots %}
+                    <option value="{{ b.id }}">{{ b.name }} -- {{ b.kind }}</option>
+                    {% endfor %}
+                </select>
+                <button type="button" id="mic-btn" class="mic-btn" onclick="toggleMic()" title="in-browser dictation disabled for sovereignty; on-device voice runs in the parlor" style="opacity:0.4;">&#x1F399;</button>
+                <input type="text" name="message" id="chat-input" placeholder="prompt or tap mic to dictate..." required>
+                <button type="submit">&#x25B8; SEND</button>
+            </form>
+        </section>
+
+        <!-- home3m: COMMAND / TRIAGE panel (C3) -->
+        <section class="tile span-12" id="command-tile">
+            <div class="tile-head">
+                <h2>COMMAND · TRIAGE
+                    <span class="info-icon" onclick="toggleInfo('command')">i</span></h2>
+                <span class="tile-sub">act across rooms from one place</span>
+            </div>
+            <div id="info-command" class="info-pop" style="margin:0 4px 8px;">
+                Trigger actions across rooms from the dashboard. Prepare/draft/queue
+                verbs (create a project, add an artifact, draft an email, queue a post,
+                draft a run config) run immediately. Commit verbs (send, publish, spend,
+                start a run) route to the room's own gate — the human commits there.
+                "Prepares everything, signs nothing": an agent can prepare; only you
+                commit. Every command is witnessed.
+            </div>
+            <div style="padding:10px 4px; display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+                <div>
+                    <label style="display:block; font-size:10px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:1px;">Verb</label>
+                    <select id="cmd-verb" onchange="cmdRenderParams()" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-size:12px;"></select>
+                </div>
+                <div id="cmd-params" style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-end;"></div>
+                <button class="lb-btn" onclick="cmdDispatch()" style="padding:7px 14px; cursor:pointer;">DISPATCH</button>
+            </div>
+            <div id="cmd-out" style="font-size:11px; color:var(--ink-dim); padding:0 4px 8px;"></div>
+            <div id="cmd-drafts" style="font-size:11px; color:var(--ink-dim); padding:0 4px 8px;"></div>
+        </section>
+        <script>
+        let CMD_VERBS = {};
+        (async function cmdInit(){
+            try {
+                const r = await fetch('/api/command/catalog', { credentials:'same-origin' });
+                const d = await r.json();
+                CMD_VERBS = d.verbs || {};
+                const sel = document.getElementById('cmd-verb');
+                for (const v in CMD_VERBS) {
+                    const o = document.createElement('option');
+                    o.value = v;
+                    o.textContent = v + (CMD_VERBS[v].commit ? ' (commit · you sign)' : ' (prepare)');
+                    sel.appendChild(o);
+                }
+                cmdRenderParams();
+                cmdLoadDrafts();
+            } catch(e){}
+        })();
+        const CMD_FIELDS = {
+            create_project: [['name','project name'],['description','description']],
+            add_artifact: [['filename','filename'],['content','text content']],
+            queue_social: [['text','post text'],['platforms','twitter,linkedin (comma)']],
+            draft_email: [['to','to@addr'],['subject','subject'],['body','body']],
+            draft_run_config: [['name','run name'],['goal','goal']],
+        };
+        function cmdRenderParams(){
+            const v = document.getElementById('cmd-verb').value;
+            const box = document.getElementById('cmd-params');
+            box.innerHTML = '';
+            const fields = CMD_FIELDS[v];
+            if (!fields) {
+                box.innerHTML = '<span style="font-size:10px; color:var(--ink-dim);">commit verb — routes to its room gate; the human commits there</span>';
+                return;
+            }
+            for (const [k,ph] of fields) {
+                const i = document.createElement('input');
+                i.id = 'cmdf-'+k; i.placeholder = ph;
+                i.style.cssText = 'background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 8px;border-radius:3px;font-size:11px;';
+                box.appendChild(i);
+            }
+        }
+        async function cmdDispatch(){
+            const v = document.getElementById('cmd-verb').value;
+            const out = document.getElementById('cmd-out');
+            const params = {};
+            for (const [k] of (CMD_FIELDS[v]||[])) {
+                let val = (document.getElementById('cmdf-'+k)||{}).value || '';
+                if (k === 'platforms') val = val.split(',').map(s=>s.trim()).filter(Boolean);
+                params[k] = val;
+            }
+            out.textContent = 'dispatching…';
+            try {
+                const r = await fetch('/api/command/dispatch', {
+                    method:'POST', headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({ verb:v, params }), credentials:'same-origin' });
+                const d = await r.json();
+                if (!r.ok) { out.innerHTML = '<span style="color:#d4c879;">'+(d.detail||'refused')+'</span>'; return; }
+                if (d.commit) {
+                    out.innerHTML = '<span style="color:#cabf8a;">→ routes to '+d.gated_entry+' — commit it in its room (the gate fires there).</span>';
+                } else {
+                    const ex = d.execution || {};
+                    out.innerHTML = ex.ok
+                        ? '<span style="color:#5a9;">✓ '+v+' done'+(ex.draft_id?(' (draft #'+ex.draft_id+')'):(ex.artifact_id?(' ('+ex.artifact_id+')'):''))+'</span>'
+                        : '<span style="color:#c77;">'+(ex.error||'failed')+'</span>';
+                    cmdLoadDrafts();
+                }
+            } catch(e){ out.textContent = 'error: '+e.message; }
+        }
+        async function cmdLoadDrafts(){
+            try {
+                const r = await fetch('/api/command/drafts', { credentials:'same-origin' });
+                const d = await r.json();
+                const box = document.getElementById('cmd-drafts');
+                if (!(d.drafts||[]).length) { box.textContent = ''; return; }
+                box.innerHTML = '<b>Drafts awaiting your commit:</b> ' +
+                    d.drafts.map(x => x.kind+' #'+x.id+' ('+x.origin+')').join(' · ');
+            } catch(e){}
+        }
+        </script>
+
+        <!-- ARBY SCANNER + VALIDATION (side by side) -->
+        <section class="tile span-7 scanner-tile"
+                 hx-get="/partials/scanner_tile" hx-trigger="load, every 300s" hx-swap="innerHTML">
+            <div class="empty">loading scanner...</div>
+        </section>
+
+        <section class="tile span-5 validation-tile">
+            <div class="tile-head">
+                <h2>SLIPPAGE VALIDATION
+                    <span class="info-icon" onclick="toggleInfo('slippage')">i</span></h2>
+                <span class="tile-sub">UniV3 -- Phase 0 gate</span>
+            </div>
+            <div id="info-slippage" class="info-pop">
+                Validates that a Uniswap-V3 swap's expected slippage stays within bounds
+                before any strategy is allowed to proceed — the "Phase 0 gate" is the
+                first safety check a trade idea must pass. Run it to see the current
+                slippage estimate for the configured pair.
+            </div>
+            <div id="validation-panel">
+                <div class="validation-controls">
+                    <button id="validation-run-btn" class="validation-btn" onclick="runValidation()">&#x25B6; RUN</button>
+                    <span id="validation-status" class="validation-status">idle</span>
+                </div>
+                <pre id="validation-output" class="validation-output">waiting for first run...</pre>
+            </div>
+        </section>
+
+        <!-- v12: ARENA -- Paul vs Arbie ROI scoreboard -->
+        <section class="tile span-12 arena-tile"
+                 hx-get="/partials/arena_dashboard_tile" hx-trigger="load, every 30s" hx-swap="innerHTML">
+            <div class="tile-head">
+                <h2>ARENA -- TRADER vs ARBIE
+                    <span class="info-icon" onclick="toggleInfo('arena')">i</span></h2>
+                <span class="tile-sub">shadow-mode head-to-head -- $1K bankroll each</span>
+            </div>
+            <div id="info-arena" class="info-pop">
+                Two trading agents (Trader and Arbie) run head-to-head in SHADOW MODE —
+                they make calls against live Polymarket prices with a notional $1K
+                bankroll each, but place no real money. It's a live scoreboard of which
+                strategy would be winning, with zero financial risk.
+            </div>
+            <div class="empty">loading scoreboard...</div>
+        </section>
+
+        <!-- v11: POLYMARKET tile (where backup used to live) -->
+        <section class="tile span-12 polymarket-tile"
+                 hx-get="/partials/polymarket_tile" hx-trigger="load, every 60s" hx-swap="innerHTML">
+            <div class="tile-head">
+                <h2>POLYMARKET</h2>
+                <span class="tile-sub">prediction-market signals -- 1h moves -- whale collaboration</span>
+            </div>
+            <div class="empty">loading polymarket...</div>
+        </section>
+
+        <!-- BOT ROSTER -->
+        <section class="tile span-4">
+            <div class="tile-head">
+                <h2>BOT ROSTER</h2>
+                <span class="tile-sub">local &amp; cloud agents</span>
+            </div>
+            <div hx-get="/partials/bots" hx-trigger="every 8s" hx-swap="innerHTML">
+                {% include "_bots.html" %}
+            </div>
+        </section>
+
+        <!-- ACTIVE RUNS + LAUNCHER -->
+        <section class="tile span-8">
+            <div class="tile-head">
+                <h2>AGENTIC RUNS</h2>
+                <span class="tile-sub">multi-agent team workflows</span>
+            </div>
+            <div hx-get="/partials/sessions" hx-trigger="every 3s" hx-swap="innerHTML">
+                {% include "_sessions.html" %}
+            </div>
+
+            <form class="run-form" onsubmit="startRun(event)">
+                <div class="run-form-row">
+                    <input type="text" name="name" placeholder="run name" required>
+                    <select name="project_id" required>
+                        {% for p in all_projects %}
+                        <option value="{{ p.id }}">{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="team_id" required>
+                        {% for t in all_teams %}
+                        <option value="{{ t.id }}">{{ t.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="run-form-row">
+                    <textarea name="goal" placeholder="describe the goal for the team..." required></textarea>
+                    <button type="submit">&#x25B8; DISPATCH</button>
+                </div>
+            </form>
+
+            <details class="new-project">
+                <summary>+ new project</summary>
+                <form onsubmit="createProject(event)">
+                    <input type="text" name="name" placeholder="project name" required>
+                    <input type="text" name="description" placeholder="description">
+                    <button type="submit">CREATE</button>
+                </form>
+            </details>
+        </section>
+
+        <!-- EVENT LOG -->
+        <section class="tile span-12">
+            <div class="tile-head">
+                <h2>EVENT LOG &amp; REQUEST STREAM</h2>
+                <span class="tile-sub">system + budget + per-call accounting</span>
+            </div>
+            <div hx-get="/partials/activity" hx-trigger="every 4s" hx-swap="innerHTML">
+                {% include "_activity.html" %}
+            </div>
+        </section>
+
+        <!-- v10: BACKUP STATUS -- moved to BOTTOM per v11 spec -->
+        <section class="tile span-12 backup-tile">
+            <div class="tile-head">
+                <h2>BACKUP &amp; RESTORE</h2>
+                <span class="tile-sub">v15: 4 db files + .env per snapshot · auto every 24h · external HDD mirror on demand</span>
+            </div>
+            <div id="backup-panel">
+                <div class="backup-status-row" id="backup-status">loading...</div>
+                <div class="backup-actions">
+                    <input type="text" id="backup-label" placeholder="optional label (e.g. before-arby-redesign)" maxlength="40">
+                    <button class="backup-btn primary" onclick="backupNow(event)">&#x25B8; BACKUP NOW</button>
+                    <button class="backup-btn" onclick="toggleBackupList()">&#x25B8; BROWSE BACKUPS</button>
+                </div>
+                <div class="backup-actions" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);">
+                    <input type="text" id="mirror-path" placeholder="external drive path (e.g. D:\hom3-backups)" maxlength="200" style="flex: 2;">
+                    <button class="backup-btn" onclick="saveMirrorPath()">SAVE PATH</button>
+                    <button class="backup-btn primary" onclick="mirrorNow(event)" style="border-color: var(--ok); color: var(--ok);">&#x25B8; MIRROR TO EXTERNAL</button>
+                </div>
+                <div id="backup-list" class="backup-list hidden"></div>
+            </div>
+        </section>
+
+    </main>
+{% endblock %}

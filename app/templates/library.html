@@ -1,0 +1,949 @@
+{% extends "_base.html" %}
+
+{% block title %}LIBRARY // HOME{% endblock %}
+
+{% block content %}
+{% include "_library_room_open.html" %}
+<style>
+    .library-room {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 20px 24px;
+    }
+    .library-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid #2a2a3a;
+    }
+    .library-title {
+        font-size: 22px;
+        letter-spacing: 3px;
+        color: #d4c79a;
+    }
+    .library-subtitle {
+        font-size: 11px;
+        color: #8a8a9a;
+        margin-top: 4px;
+        font-style: italic;
+    }
+    .library-stats {
+        text-align: right;
+        font-size: 11px;
+        color: #8a8a9a;
+    }
+    .library-stats .num {
+        color: #d4c79a;
+        font-size: 16px;
+        font-weight: bold;
+    }
+    .library-toolbar {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 20px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    .kind-chip {
+        padding: 4px 10px;
+        border: 1px solid #2a2a3a;
+        border-radius: 16px;
+        font-size: 11px;
+        color: #aaa;
+        text-decoration: none;
+        background: #181826;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .kind-chip:hover { border-color: #5a7ab3; color: #d4c79a; }
+    .kind-chip.active { background: #2d4a8f; color: white; border-color: #5a7ab3; }
+    .ingest-btn {
+        margin-left: auto;
+        padding: 8px 16px;
+        background: #4a6a3f;
+        border: 1px solid #6a8a5f;
+        border-radius: 4px;
+        color: white;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    .ingest-btn:hover { background: #5a7a4f; }
+
+    /* The shelves */
+    .shelf {
+        margin-bottom: 32px;
+    }
+    .shelf-label {
+        font-size: 11px;
+        color: #8a8a9a;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        margin-bottom: 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #2a2a3a;
+    }
+    .shelf-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 14px;
+    }
+
+    /* Cards */
+    .artifact-card {
+        background: linear-gradient(165deg, #1a1a26 0%, #14141e 100%);
+        border: 1px solid #2a2a3a;
+        border-radius: 4px;
+        padding: 14px;
+        cursor: pointer;
+        transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+        text-decoration: none;
+        color: inherit;
+        display: block;
+        min-height: 130px;
+        position: relative;
+        overflow: hidden;
+    }
+    .artifact-card:hover {
+        transform: translateY(-2px);
+        border-color: #5a7ab3;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+    }
+    /* Texture-per-kind: subtle background pattern */
+    .artifact-card[data-kind="document"] {
+        background-image: linear-gradient(165deg, #1a1a26 0%, #14141e 100%),
+            repeating-linear-gradient(0deg, transparent 0px, transparent 22px, rgba(212,199,154,0.03) 22px, rgba(212,199,154,0.03) 23px);
+    }
+    .artifact-card[data-kind="research"] {
+        background: linear-gradient(165deg, #1a2030 0%, #14182a 100%);
+        border-left: 3px solid #5a7ab3;
+    }
+    .artifact-card[data-kind="transcript"] {
+        background: linear-gradient(165deg, #20201a 0%, #1a1a14 100%);
+        border-left: 3px solid #a89060;
+    }
+    .artifact-card[data-kind="video"],
+    .artifact-card[data-kind="audio"] {
+        background: linear-gradient(165deg, #1a1a20 0%, #14141a 100%);
+        border-left: 3px solid #7a5fb3;
+    }
+    .artifact-card[data-kind="image"],
+    .artifact-card[data-kind="3d"] {
+        background: linear-gradient(165deg, #1a201a 0%, #141a14 100%);
+        border-left: 3px solid #6a8a5f;
+    }
+    .artifact-card[data-kind="code"] {
+        background: linear-gradient(165deg, #14141a 0%, #0e0e14 100%);
+        border-left: 3px solid #d4c79a;
+        font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* home1d: select mode visuals */
+    body.select-mode .artifact-card {
+        cursor: pointer;
+        position: relative;
+    }
+    body.select-mode .artifact-card::before {
+        content: '';
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 18px;
+        height: 18px;
+        border: 2px solid #5a7ab3;
+        border-radius: 3px;
+        background: rgba(14, 14, 22, 0.8);
+        z-index: 2;
+    }
+    body.select-mode .artifact-card.selected {
+        border-color: #d4c79a;
+        box-shadow: 0 0 0 2px #d4c79a;
+    }
+    body.select-mode .artifact-card.selected::before {
+        background: #d4c79a;
+        border-color: #d4c79a;
+    }
+    body.select-mode .artifact-card.selected::after {
+        content: '✓';
+        position: absolute;
+        top: 6px;
+        right: 11px;
+        color: #14141e;
+        font-weight: bold;
+        z-index: 3;
+    }
+
+    .card-icon {
+        font-size: 22px;
+        margin-bottom: 8px;
+        color: #d4c79a;
+    }
+    .card-title {
+        font-size: 14px;
+        font-weight: 500;
+        color: #e0e0e0;
+        margin-bottom: 6px;
+        line-height: 1.3;
+        word-break: break-word;
+    }
+    .card-meta {
+        font-size: 10px;
+        color: #6a6a7a;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    .card-tags {
+        margin-top: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .card-tag {
+        padding: 1px 6px;
+        background: #2a2a3a;
+        border-radius: 8px;
+        font-size: 9px;
+        color: #aaa;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: #8a8a9a;
+    }
+    .empty-state .big {
+        font-size: 16px;
+        color: #d4c79a;
+        margin-bottom: 8px;
+        font-style: italic;
+    }
+
+    /* Ingest modal */
+    .ingest-modal {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.7);
+        z-index: 9000;
+        align-items: center;
+        justify-content: center;
+    }
+    .ingest-modal.open { display: flex; }
+    .ingest-box {
+        background: #181826;
+        border: 1px solid #2a2a3a;
+        border-radius: 6px;
+        padding: 24px 28px;
+        min-width: 420px;
+        max-width: 560px;
+    }
+    .ingest-box h2 {
+        margin: 0 0 4px 0;
+        font-size: 16px;
+        color: #d4c79a;
+    }
+    .ingest-box .sub { font-size: 11px; color: #8a8a9a; margin-bottom: 18px; }
+    .ingest-box label { display: block; font-size: 11px; color: #8a8a9a;
+        text-transform: uppercase; letter-spacing: 1px; margin: 12px 0 4px; }
+    .ingest-box input[type="text"],
+    .ingest-box input[type="file"] {
+        width: 100%;
+        background: #0e0e16;
+        border: 1px solid #2a2a3a;
+        border-radius: 3px;
+        color: #e0e0e0;
+        padding: 8px 10px;
+        font-family: inherit;
+        font-size: 13px;
+        box-sizing: border-box;
+    }
+    .ingest-box .actions {
+        margin-top: 18px;
+        display: flex;
+        gap: 8px;
+    }
+    .ingest-box button {
+        padding: 8px 16px;
+        border: none;
+        border-radius: 3px;
+        font-family: inherit;
+        font-size: 12px;
+        cursor: pointer;
+    }
+    .ingest-box button.primary {
+        flex: 1;
+        background: #4a6a3f;
+        color: white;
+    }
+    .ingest-box button.cancel {
+        background: #333;
+        color: #ccc;
+    }
+    #ingest-error { color: #e07979; font-size: 11px; margin-top: 8px;
+        min-height: 14px; }
+
+    /* Drop zone overlay when dragging files */
+    .drop-overlay {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(74, 106, 63, 0.3);
+        z-index: 8000;
+        pointer-events: none;
+        align-items: center;
+        justify-content: center;
+        color: #d4c79a;
+        font-size: 22px;
+        letter-spacing: 4px;
+        font-weight: bold;
+        text-transform: uppercase;
+    }
+    .drop-overlay.dragging { display: flex; }
+</style>
+
+<div class="library-room">
+    <div class="library-header">
+        <div>
+            <div class="library-title">LIBRARY</div>
+            <div class="library-subtitle">
+                {% if stats.total_artifacts == 0 %}
+                    awaiting first artifact
+                {% else %}
+                    safely and efficiently store, view, write and enjoy your data
+                {% endif %}
+            </div>
+        </div>
+        <div class="library-stats">
+            <div><span class="num">{{ stats.total_artifacts }}</span> artifact{% if stats.total_artifacts != 1 %}s{% endif %}</div>
+            <div>{{ '%.1f'|format(stats.total_bytes / 1024 / 1024) }} MB compressed</div>
+        </div>
+    </div>
+
+    <div class="library-toolbar">
+        <a href="/library" class="kind-chip {% if not kind_filter %}active{% endif %}">All</a>
+        {% for k in all_kinds %}
+            {% if stats.by_kind.get(k, 0) > 0 %}
+                <a href="/library?kind={{ k }}" class="kind-chip {% if kind_filter == k %}active{% endif %}">
+                    {{ k }} ({{ stats.by_kind[k] }})
+                </a>
+            {% endif %}
+        {% endfor %}
+        <input id="lib-search" type="search" placeholder="search title, summary, tags..."
+            style="flex: 1; min-width: 200px; background: #0e0e16; border: 1px solid #2a2a3a;
+                   border-radius: 3px; color: #e0e0e0; padding: 6px 10px;
+                   font-family: inherit; font-size: 12px; box-sizing: border-box;">
+        <button id="select-mode-btn" class="ingest-btn"
+                style="background: #2d4a8f; border-color: #5a7ab3;"
+                onclick="toggleSelectMode()">SELECT</button>
+        <button class="ingest-btn" onclick="openIngest()">+ INGEST</button>
+        <button class="ingest-btn"
+                style="background: #4a6a3f; border-color: #6a8a5f;"
+                onclick="document.getElementById('bundle-import-input').click()">↥ IMPORT BUNDLE</button>
+        <input id="bundle-import-input" type="file" accept=".zip"
+               style="display: none;"
+               onchange="doImportBundle(this)">
+    </div>
+
+    <!-- home1d: bulk action bar, visible only in select mode -->
+    <div id="bulk-action-bar" style="display:none; padding:10px 14px; background:#181826;
+         border:1px solid #2a2a3a; border-radius:4px; margin-bottom:14px;
+         align-items:center; gap:14px;">
+        <span id="bulk-selected-count" style="color:#d4c79a; font-size:12px;">0 selected</span>
+        <button onclick="selectAllVisible()"
+                style="background:#2a2a3a; border:1px solid #3a3a4a; color:#ccc;
+                       padding:5px 10px; border-radius:3px; cursor:pointer;
+                       font-family:inherit; font-size:11px;">Select all visible</button>
+        <button onclick="clearSelection()"
+                style="background:#2a2a3a; border:1px solid #3a3a4a; color:#ccc;
+                       padding:5px 10px; border-radius:3px; cursor:pointer;
+                       font-family:inherit; font-size:11px;">Clear</button>
+        <button onclick="bulkExport()" id="bulk-export-btn"
+                style="background:#2d4a8f; border:1px solid #5a7ab3; color:white;
+                       padding:5px 12px; border-radius:3px; cursor:pointer;
+                       font-family:inherit; font-size:11px;
+                       opacity:0.5;" disabled>Export Bundle</button>
+        <button onclick="bulkDelete()" id="bulk-delete-btn"
+                style="background:#4a2d2d; border:1px solid #7a4a4a; color:white;
+                       padding:5px 12px; border-radius:3px; cursor:pointer;
+                       font-family:inherit; font-size:11px; margin-left:auto;
+                       opacity:0.5;" disabled>Delete Selected</button>
+    </div>
+
+    <div id="search-results" style="display:none; margin-bottom:20px;">
+        <div style="font-size: 11px; color: #8a8a9a; text-transform: uppercase;
+             letter-spacing: 1px; margin-bottom: 10px; padding-bottom: 6px;
+             border-bottom: 1px solid #2a2a3a;" id="search-results-label"></div>
+        <div id="search-results-grid" class="shelf-grid"></div>
+    </div>
+
+    {% if artifacts %}
+        <div class="shelf">
+            <div class="shelf-label">
+                {% if kind_filter %}{{ kind_filter }}{% else %}all kinds{% endif %} — newest first
+            </div>
+            <div class="shelf-grid">
+                {% for art in artifacts %}
+                <a href="/library/{{ art.id }}" class="artifact-card"
+                   data-kind="{{ art.kind }}" data-artifact-id="{{ art.id }}">
+                    <div class="card-icon">
+                        {% if art.kind == "document" %}📄
+                        {% elif art.kind == "research" %}📚
+                        {% elif art.kind == "transcript" %}💬
+                        {% elif art.kind == "project" %}📋
+                        {% elif art.kind == "vc" %}💰
+                        {% elif art.kind == "image" %}🖼
+                        {% elif art.kind == "video" %}🎬
+                        {% elif art.kind == "audio" %}🎵
+                        {% elif art.kind == "3d" %}🧊
+                        {% elif art.kind == "code" %}⌨
+                        {% else %}📦
+                        {% endif %}
+                    </div>
+                    <div class="card-title">{{ art.title }}</div>
+                    <div class="card-meta">
+                        {{ art.kind }} · {{ '%.0f'|format(art.size_bytes / 1024) }}KB · {{ art.ingested_at[:10] }}
+                    </div>
+                    {% if art.tags %}
+                    <div class="card-tags">
+                        {% for tag in art.tags %}
+                            <span class="card-tag">{{ tag }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <div class="big">This library has no artifacts yet.</div>
+            <div>Drag a file anywhere on this page, or click <strong>+ INGEST</strong> above.</div>
+            <div style="margin-top: 16px; font-size: 10px;">
+                Documents, research, transcripts, images, video, audio, 3D models — all welcome.
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Drag-drop overlay -->
+<div id="drop-overlay" class="drop-overlay">DROP TO INGEST</div>
+
+<!-- Ingest modal -->
+<div id="ingest-modal" class="ingest-modal">
+    <div class="ingest-box">
+        <h2>Ingest Artifact</h2>
+        <div class="sub">Wraps the file as a signed zip artifact and stores it in the Library.</div>
+        <form id="ingest-form" onsubmit="doIngest(event)">
+            <label for="ing-file">File(s) — select one or many</label>
+            <input id="ing-file" name="file" type="file" multiple required>
+            <label for="ing-title">Title (optional; ignored when multiple files)</label>
+            <input id="ing-title" name="title" type="text" placeholder="">
+            <label for="ing-tags">Tags (optional, comma-separated; applied to all)</label>
+            <input id="ing-tags" name="tags" type="text" placeholder="photos, family, 2026">
+            <div id="ingest-error"></div>
+            <div id="ingest-progress" style="font-size:11px; color:#8a8a9a; margin:8px 0;"></div>
+            <div class="actions">
+                <button type="submit" class="primary" id="ing-submit">Ingest</button>
+                <button type="button" class="cancel" onclick="closeIngest()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openIngest() { document.getElementById('ingest-modal').classList.add('open'); }
+    function closeIngest() {
+        document.getElementById('ingest-modal').classList.remove('open');
+        document.getElementById('ingest-form').reset();
+        document.getElementById('ingest-error').textContent = '';
+    }
+
+    async function doIngest(event) {
+        event.preventDefault();
+        const errEl = document.getElementById('ingest-error');
+        const progEl = document.getElementById('ingest-progress');
+        const btn = document.getElementById('ing-submit');
+        const fileInput = document.getElementById('ing-file');
+        const tags = document.getElementById('ing-tags').value;
+        const title = document.getElementById('ing-title').value;
+        errEl.textContent = '';
+        const files = Array.from(fileInput.files || []);
+        if (files.length === 0) { errEl.textContent = 'Select at least one file.'; return; }
+        btn.disabled = true;
+
+        let done = 0, failed = 0, lastId = null;
+        for (const file of files) {
+            done++;
+            progEl.textContent = `ingesting ${done}/${files.length}: ${file.name}…`;
+            const fd = new FormData();
+            fd.append('file', file);
+            if (tags) fd.append('tags', tags);
+            // Title only applies for a single-file ingest
+            if (files.length === 1 && title) fd.append('title', title);
+            try {
+                const r = await fetch('/api/library/ingest', {
+                    method: 'POST', body: fd, credentials: 'same-origin',
+                });
+                if (r.ok) {
+                    const body = await r.json();
+                    lastId = body.artifact_id;
+                } else {
+                    failed++;
+                    let detail = '';
+                    try { const b = await r.json(); detail = b.detail || ''; } catch(e) {}
+                    errEl.textContent = `Failed on ${file.name} (${r.status}): ${detail}`;
+                }
+            } catch (e) {
+                failed++;
+                errEl.textContent = `Error on ${file.name}: ${e.message}`;
+            }
+        }
+        progEl.textContent = `Done: ${done - failed} ingested${failed ? ', ' + failed + ' failed' : ''}.`;
+        btn.disabled = false;
+        // Single successful file -> open it; multiple -> refresh the shelf
+        if (files.length === 1 && lastId && failed === 0) {
+            window.location.href = '/library/' + lastId;
+        } else if (failed === 0) {
+            setTimeout(() => window.location.reload(), 800);
+        }
+    }
+
+    // Drag-drop ingest
+    // home1d fix: previous version had files opening in browser instead
+    // of being ingested. Root cause: dragenter/dragleave didn't call
+    // preventDefault, only dragover did. Browser's default file-open
+    // behavior won the race. Now: all four events call preventDefault,
+    // and handlers are attached to window (catches earlier than document).
+    const dropOverlay = document.getElementById('drop-overlay');
+    let dragDepth = 0;
+
+    function _preventDefaults(e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    // Attach to both window and document.body for maximum coverage
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        window.addEventListener(eventName, _preventDefaults, false);
+        document.body.addEventListener(eventName, _preventDefaults, false);
+    });
+
+    window.addEventListener('dragenter', (e) => {
+        dragDepth++;
+        if (e.dataTransfer && e.dataTransfer.types &&
+            Array.from(e.dataTransfer.types).indexOf('Files') !== -1) {
+            dropOverlay.classList.add('dragging');
+        }
+    }, false);
+
+    window.addEventListener('dragleave', (e) => {
+        dragDepth--;
+        if (dragDepth <= 0) {
+            dragDepth = 0;
+            dropOverlay.classList.remove('dragging');
+        }
+    }, false);
+
+    window.addEventListener('drop', async (e) => {
+        dragDepth = 0;
+        dropOverlay.classList.remove('dragging');
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || files.length === 0) return;
+        const file = files[0];
+        const data = new FormData();
+        data.append('file', file);
+        try {
+            const r = await fetch('/api/library/ingest', {
+                method: 'POST',
+                body: data,
+                credentials: 'same-origin',
+            });
+            if (r.ok) {
+                const body = await r.json();
+                window.location.href = '/library/' + body.artifact_id;
+            } else {
+                alert('Ingest failed: ' + r.status);
+            }
+        } catch (e) {
+            alert('Ingest error: ' + e.message);
+        }
+    }, false);
+    // home1b: live search with debounce
+    const searchEl = document.getElementById('lib-search');
+    const resultsBox = document.getElementById('search-results');
+    const resultsGrid = document.getElementById('search-results-grid');
+    const resultsLabel = document.getElementById('search-results-label');
+    const shelf = document.querySelector('.shelf');
+    let searchTimer = null;
+
+    if (searchEl) {
+        searchEl.addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(doSearch, 250);
+        });
+    }
+
+    // home1d: bulk select + delete
+    let selectMode = false;
+    const selectedIds = new Set();
+
+    function toggleSelectMode() {
+        selectMode = !selectMode;
+        const btn = document.getElementById('select-mode-btn');
+        const bar = document.getElementById('bulk-action-bar');
+        if (selectMode) {
+            btn.textContent = 'EXIT SELECT';
+            btn.style.background = '#a85a3f';
+            btn.style.borderColor = '#c87a5f';
+            bar.style.display = 'flex';
+            document.body.classList.add('select-mode');
+        } else {
+            btn.textContent = 'SELECT';
+            btn.style.background = '#2d4a8f';
+            btn.style.borderColor = '#5a7ab3';
+            bar.style.display = 'none';
+            document.body.classList.remove('select-mode');
+            clearSelection();
+        }
+    }
+
+    function clearSelection() {
+        selectedIds.clear();
+        document.querySelectorAll('.artifact-card.selected').forEach(c => {
+            c.classList.remove('selected');
+        });
+        updateSelectionCount();
+    }
+
+    function selectAllVisible() {
+        document.querySelectorAll('.artifact-card').forEach(card => {
+            const id = card.getAttribute('data-artifact-id');
+            if (id) {
+                selectedIds.add(id);
+                card.classList.add('selected');
+            }
+        });
+        updateSelectionCount();
+    }
+
+    function updateSelectionCount() {
+        const count = selectedIds.size;
+        document.getElementById('bulk-selected-count').textContent =
+            count + ' selected';
+        const delBtn = document.getElementById('bulk-delete-btn');
+        delBtn.disabled = count === 0;
+        delBtn.style.opacity = count === 0 ? '0.5' : '1';
+        const expBtn = document.getElementById('bulk-export-btn');
+        if (expBtn) {
+            expBtn.disabled = count === 0;
+            expBtn.style.opacity = count === 0 ? '0.5' : '1';
+        }
+    }
+
+    async function bulkExport() {
+        const count = selectedIds.size;
+        if (count === 0) return;
+        const btn = document.getElementById('bulk-export-btn');
+        btn.disabled = true;
+        btn.textContent = 'building...';
+        try {
+            const r = await fetch('/api/library/export_bundle', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ artifact_ids: Array.from(selectedIds) }),
+                credentials: 'same-origin',
+            });
+            if (r.ok) {
+                const blob = await r.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                // Read filename from Content-Disposition
+                const cd = r.headers.get('Content-Disposition') || '';
+                const match = cd.match(/filename="([^"]+)"/);
+                a.download = match ? match[1] :
+                    ('home-library-bundle-' + new Date().toISOString().slice(0,10) + '.zip');
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                btn.textContent = 'Export Bundle';
+                btn.disabled = false;
+            } else {
+                alert('Export failed: ' + r.status);
+                btn.textContent = 'Export Bundle';
+                btn.disabled = false;
+            }
+        } catch (e) {
+            alert('Error: ' + e.message);
+            btn.textContent = 'Export Bundle';
+            btn.disabled = false;
+        }
+    }
+
+    async function doImportBundle(inputEl) {
+        const file = inputEl.files && inputEl.files[0];
+        if (!file) return;
+        if (!file.name.toLowerCase().endsWith('.zip')) {
+            alert('Bundle must be a .zip file');
+            inputEl.value = '';
+            return;
+        }
+        if (!confirm('Import bundle "' + file.name + '"?\n\n' +
+                     'Artifacts already in the library (matched by source_ref) will be skipped.')) {
+            inputEl.value = '';
+            return;
+        }
+        const fd = new FormData();
+        fd.append('bundle', file);
+        try {
+            const r = await fetch('/api/library/import_bundle', {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin',
+            });
+            const result = await r.json();
+            if (!r.ok || !result.ok) {
+                alert('Import failed: ' + (result.detail || JSON.stringify(result.failed || [])));
+                inputEl.value = '';
+                return;
+            }
+            const lines = [
+                'Bundle import complete:',
+                '  imported: ' + result.imported.length,
+                '  skipped (already present): ' + result.skipped.length,
+                '  failed: ' + result.failed.length,
+            ];
+            if (result.failed.length > 0) {
+                lines.push('');
+                lines.push('First failure: ' + JSON.stringify(result.failed[0]));
+            }
+            alert(lines.join('\n'));
+            window.location.reload();
+        } catch (e) {
+            alert('Error: ' + e.message);
+        } finally {
+            inputEl.value = '';
+        }
+    }
+
+    async function bulkDelete() {
+        const count = selectedIds.size;
+        if (count === 0) return;
+        if (!confirm('Delete ' + count + ' artifact' + (count === 1 ? '' : 's') +
+                     '? The zips will be permanently removed from disk.')) {
+            return;
+        }
+        const btn = document.getElementById('bulk-delete-btn');
+        btn.disabled = true;
+        btn.textContent = 'deleting...';
+        try {
+            const r = await fetch('/api/library/bulk_delete', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ artifact_ids: Array.from(selectedIds) }),
+                credentials: 'same-origin',
+            });
+            if (r.ok) {
+                const body = await r.json();
+                let msg = 'Deleted ' + body.deleted + ' artifact' +
+                    (body.deleted === 1 ? '' : 's') + '.';
+                if (body.failed && body.failed.length > 0) {
+                    msg += ' ' + body.failed.length + ' failed.';
+                }
+                alert(msg);
+                window.location.reload();
+            } else {
+                alert('Bulk delete failed: ' + r.status);
+                btn.disabled = false;
+                btn.textContent = 'Delete Selected';
+            }
+        } catch (e) {
+            alert('Error: ' + e.message);
+            btn.disabled = false;
+            btn.textContent = 'Delete Selected';
+        }
+    }
+
+    // Intercept card clicks in select mode
+    document.addEventListener('click', (e) => {
+        if (!selectMode) return;
+        const card = e.target.closest('.artifact-card');
+        if (!card) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const id = card.getAttribute('data-artifact-id');
+        if (!id) return;
+        if (selectedIds.has(id)) {
+            selectedIds.delete(id);
+            card.classList.remove('selected');
+        } else {
+            selectedIds.add(id);
+            card.classList.add('selected');
+        }
+        updateSelectionCount();
+    }, true);  // capture phase to intercept before card navigates
+
+    function kindIcon(kind) {
+        const icons = {
+            'document': '📄', 'research': '📚', 'transcript': '💬',
+            'project': '📋', 'vc': '💰', 'image': '🖼', 'video': '🎬',
+            'audio': '🎵', '3d': '🧊', 'code': '⌨', 'other': '📦',
+        };
+        return icons[kind] || '📦';
+    }
+
+    async function doSearch() {
+        const q = searchEl.value.trim();
+        if (!q) {
+            resultsBox.style.display = 'none';
+            if (shelf) shelf.style.display = '';
+            return;
+        }
+        try {
+            const r = await fetch('/api/library/search?q=' + encodeURIComponent(q));
+            const data = await r.json();
+            resultsLabel.textContent = data.count + ' match' +
+                (data.count === 1 ? '' : 'es') + ' for "' + q + '"';
+            resultsGrid.innerHTML = '';
+            for (const item of data.results) {
+                const a = document.createElement('a');
+                a.href = '/library/' + item.id;
+                a.className = 'artifact-card';
+                a.setAttribute('data-kind', item.kind);
+                const tagsHtml = item.tags && item.tags.length
+                    ? '<div class="card-tags">' +
+                      item.tags.map(t => '<span class="card-tag">' + t + '</span>').join('') +
+                      '</div>'
+                    : '';
+                a.innerHTML =
+                    '<div class="card-icon">' + kindIcon(item.kind) + '</div>' +
+                    '<div class="card-title">' + item.title + '</div>' +
+                    '<div class="card-meta">' + item.kind + ' · ' +
+                        Math.round(item.size_bytes / 1024) + 'KB · ' +
+                        item.ingested_at.slice(0, 10) + '</div>' +
+                    tagsHtml;
+                resultsGrid.appendChild(a);
+            }
+            resultsBox.style.display = '';
+            if (shelf) shelf.style.display = 'none';
+        } catch (e) {
+            console.error('search error:', e);
+        }
+    }
+</script>
+
+<section class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:10px 14px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">MEDIA — local files, played locally</h3>
+    <button class="lb-btn" onclick="toggleLitePanel()" style="padding:4px 12px;cursor:pointer;font-size:12px;">Lite</button>
+    <label class="lb-btn" style="padding:4px 12px;cursor:pointer;font-size:12px;">upload
+      <input type="file" id="media-up" style="display:none" onchange="mediaUpload(this)">
+    </label>
+  </div>
+  <div id="media-list" style="margin-top:8px;font:12px monospace;">loading…</div>
+  <div id="media-player-slot" style="margin-top:8px;"></div>
+  <div style="font-size:11px;opacity:.6;margin-top:6px;">Transcribe runs the same on-device whisper as the parlor — WAV guaranteed, other formats best-effort until the transcode pass. Voice notes saved from the avatar land here automatically.</div>
+</section>
+<script>
+async function mediaRefresh(){
+  try{
+    var r = await fetch('/api/media/list',{credentials:'same-origin'});
+    var d = await r.json();
+    var el = document.getElementById('media-list');
+    if(!d.files || !d.files.length){ el.textContent = 'no media yet — upload, or drop files into data\\media\\'; return; }
+    el.innerHTML = d.files.map(function(f){
+      var v = /\.(mp4|webm|mov|mkv)$/i.test(f.name);
+      return '<div style="display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid rgba(46,77,60,.4);">'
+        + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;">'+f.name+(f.kind==='voicenote'?'  <span style="opacity:.6">[voice note]</span>':'')+'</span>'
+        + '<span style="opacity:.5">'+(f.bytes/1048576).toFixed(1)+'MB</span>'
+        + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer" onclick="mediaPlay(\''+f.name+'\','+v+')">play</button>'
+        + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer" onclick="mediaTranscribe(\''+f.name+'\',this)">'+(f.transcript?'view text':'transcribe')+'</button>'
+        + '</div>';
+    }).join('');
+  }catch(e){ document.getElementById('media-list').textContent = 'error: '+e.message; }
+}
+function mediaPlay(name, isVideo){
+  var slot = document.getElementById('media-player-slot');
+  var src = '/api/media/stream/'+encodeURIComponent(name);
+  slot.innerHTML = (isVideo
+    ? '<video id="clip-src" controls autoplay crossorigin="use-credentials" style="width:100%;max-height:420px;background:#000" src="'+src+'"></video>'
+    : '<audio id="clip-src" controls autoplay crossorigin="use-credentials" style="width:100%" src="'+src+'"></audio>')
+    + '<div style="display:flex;gap:6px;align-items:center;margin-top:6px;font:12px monospace;flex-wrap:wrap;">'
+    + '<button class="lb-btn" style="padding:2px 10px;cursor:pointer" onclick="clipMark(0)">mark IN</button>'
+    + '<button class="lb-btn" style="padding:2px 10px;cursor:pointer" onclick="clipMark(1)">mark OUT</button>'
+    + '<span id="clip-range" style="opacity:.7">no range</span>'
+    + '<button class="lb-btn" style="padding:2px 12px;cursor:pointer" onclick="clipCut(\''+name+'\')">✂ cut clip</button>'
+    + '<span id="clip-status" style="flex:1;opacity:.8"></span></div>';
+  window._clip = {a:null, b:null};
+}
+// homev1i clip mode — clipping IN THE BROWSER: replay the marked range while
+// MediaRecorder captures the element stream, then save through the same
+// uncapped streamed ingest. No ffmpeg, no cloud, and every clip lands with
+// a sha256 sidecar naming its SOURCE + RANGE — a clip that can prove what
+// it was cut from. Free for clippers now; bounty/payment rails are v2.
+function clipMark(which){
+  var el = document.getElementById('clip-src'); if(!el) return;
+  window._clip[which? 'b':'a'] = el.currentTime;
+  var c = window._clip;
+  document.getElementById('clip-range').textContent =
+    (c.a!=null? c.a.toFixed(1):'?')+'s → '+(c.b!=null? c.b.toFixed(1):'?')+'s';
+}
+async function clipCut(name){
+  var el = document.getElementById('clip-src'), st = document.getElementById('clip-status');
+  var c = window._clip||{};
+  if(c.a==null||c.b==null||c.b<=c.a){ st.textContent='mark IN then OUT first'; return; }
+  if(!el.captureStream){ st.textContent='this browser cannot captureStream'; return; }
+  st.textContent='recording clip…';
+  try{
+    el.pause(); el.currentTime = c.a;
+    await new Promise(function(res){ el.onseeked=res; });
+    var stream = el.captureStream();
+    var rec = new MediaRecorder(stream, {mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')? 'video/webm;codecs=vp9,opus':'video/webm'});
+    var parts=[]; rec.ondataavailable=function(e){ if(e.data.size) parts.push(e.data); };
+    var done = new Promise(function(res){ rec.onstop=res; });
+    rec.start(250); el.play();
+    var guard = setInterval(function(){
+      if(el.currentTime >= c.b || el.ended){ clearInterval(guard); el.pause(); rec.stop(); }
+    }, 100);
+    await done;
+    var blob = new Blob(parts, {type:'video/webm'});
+    var fname = 'clip-'+name.replace(/\.[^.]+$/,'')+'-'+Math.round(c.a)+'s-'+Math.round(c.b)+'s.webm';
+    st.textContent='saving '+fname+' ('+(blob.size/1048576).toFixed(1)+'MB)…';
+    var r = await fetch('/api/media/upload',{method:'POST',credentials:'same-origin',
+      headers:{'x-filename':fname,'x-clip-source':name,'x-clip-range':c.a.toFixed(2)+'-'+c.b.toFixed(2)},body:blob});
+    if(!r.ok){ var d=await r.json(); st.textContent='save failed: '+(d.detail||r.status); return; }
+    st.textContent='✓ clip saved to Library — sha256 sidecar written';
+    mediaRefresh();
+  }catch(e){ st.textContent='clip error: '+e.message; }
+}
+async function mediaTranscribe(name, btn){
+  btn.textContent='…';
+  try{
+    var r = await fetch('/api/media/transcribe',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})});
+    var d = await r.json();
+    var slot = document.getElementById('media-player-slot');
+    if(!r.ok){ slot.innerHTML='<div style="color:#d4c879;font:12px monospace;">'+(d.detail||'failed')+'</div>'; btn.textContent='transcribe'; return; }
+    slot.innerHTML = '<div style="border:1px solid #2e4d3c;border-radius:6px;padding:8px;font:12px monospace;max-height:240px;overflow:auto;white-space:pre-wrap;">'+ (d.transcript||'(empty)') +'</div>';
+    btn.textContent='view text';
+  }catch(e){ btn.textContent='transcribe'; }
+}
+async function mediaUpload(inp){
+  var f = inp.files[0]; if(!f) return;
+  var el = document.getElementById('media-list'); el.textContent = 'uploading '+f.name+'…';
+  try{
+    await fetch('/api/media/upload',{method:'POST',credentials:'same-origin',
+      headers:{'x-filename': f.name}, body: f});
+  }catch(e){}
+  inp.value=''; mediaRefresh();
+}
+mediaRefresh();
+</script>
+
+{% include "_library_room_close.html" %}
+{% endblock %}

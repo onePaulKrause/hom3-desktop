@@ -1,0 +1,74 @@
+{% extends "_base.html" %}
+
+{% block content %}
+<style>
+  .eth-mast{ text-align:center; padding:26px 12px 10px; }
+  .eth-mast .sdg{ font-size:11px; letter-spacing:0.45em; color:var(--accent); }
+  .eth-mast h1{ font-size:22px; letter-spacing:0.18em; color:var(--ink); margin:8px 0 4px; }
+  .eth-mast .sub{ font-size:11px; color:var(--ink-dim); }
+  .eth-badges{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; padding:12px; }
+  .eth-badge{ padding:6px 12px; border:1px solid var(--border-lit); border-radius:7px; font-size:11px;
+              color:var(--ink-dim); background:var(--bg-raised); }
+  .eth-badge b{ color:var(--accent); }
+  .eth-badge.warn b{ color:var(--warn); }
+  .eth-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:12px; padding:6px 12px 20px; }
+  .eth-plaque{ background:var(--bg-tile); border:1px solid var(--border); border-radius:9px; padding:14px 16px;
+               position:relative; overflow:hidden; }
+  .eth-plaque::before{ content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--accent); opacity:0.75; }
+  .eth-plaque h3{ font-size:13px; letter-spacing:0.1em; color:var(--ink); margin:0 0 6px; }
+  .eth-plaque .num{ color:var(--accent); margin-right:8px; }
+  .eth-plaque p{ font-size:12px; line-height:1.6; color:var(--ink-dim); margin:0 0 10px; }
+  .eth-held{ font-size:10px; line-height:1.5; color:var(--ink-faint); border-top:1px dashed var(--border); padding-top:8px; }
+  .eth-held b{ color:var(--ink-dim); letter-spacing:0.15em; }
+</style>
+
+<main class="grid">
+  <section class="tile span-12">
+    <div class="eth-mast">
+      <div class="sdg">SOLI DEO GLORIA</div>
+      <h1>THE HOM3 ETHOS</h1>
+      <div class="sub">not a manifesto -- a set of claims the code can keep. each tenet names the mechanism that holds it; the badges below are live.</div>
+    </div>
+    <div class="eth-badges" id="eth-badges">
+      <span class="eth-badge">gathering evidence&hellip;</span>
+    </div>
+    <div class="eth-grid">
+      {% for t in tenets %}
+      <div class="eth-plaque">
+        <h3><span class="num">{{ "%02d"|format(loop.index) }}</span>{{ t.title|upper }}</h3>
+        <p>{{ t.line }}</p>
+        <div class="eth-held"><b>HELD BY</b> &middot; {{ t.held_by }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  async function load() {
+    try {
+      var r = await fetch("/api/ethos/state", { credentials: "same-origin" });
+      var d = await r.json();
+      if (!d.ok) return;
+      var s = d.state, out = [];
+      function badge(label, val, warn) {
+        out.push("<span class='eth-badge" + (warn ? " warn" : "") + "'>" + label + " <b>" + val + "</b></span>");
+      }
+      if (s.airgap_on !== null) badge("AIRGAP", s.airgap_on ? "ON -- one door, shut" : "OFF -- one door, watched", !s.airgap_on);
+      if (s.events !== null) badge("LOGBOOK", s.events + " signed events / " + s.kinds + " kinds");
+      if (s.signers !== undefined) badge("SIGNERS", s.signers);
+      if (s.anchors !== undefined && s.anchors !== null) badge("BITCOIN ANCHORS", s.anchors);
+      if (s.catalog) badge("SKY", s.catalog.stars + " stars / " + s.catalog.figures + " figures, frozen");
+      if (s.web_sessions !== null) badge("PORTAL SESSIONS", s.web_sessions + " open, all attested");
+      badge("LOCK", s.unlocked ? "OFFICE UNLOCKED" : "OFFICE LOCKED", false);
+      badge("VERSION", s.version);
+      document.getElementById("eth-badges").innerHTML = out.join("");
+    } catch (e) { /* the plaques stand without the badges */ }
+  }
+  load();
+  setInterval(load, 15000);
+})();
+</script>
+{% endblock %}

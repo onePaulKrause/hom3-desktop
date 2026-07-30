@@ -1,0 +1,2102 @@
+{
+"version": "starcat_v2",
+"stars": [
+{
+"name": "Betelgeuse",
+"con": "Ori",
+"ra_hours": 5.9195,
+"dec_deg": 7.407,
+"mag": 0.42
+},
+{
+"name": "Rigel",
+"con": "Ori",
+"ra_hours": 5.2423,
+"dec_deg": -8.2016,
+"mag": 0.13
+},
+{
+"name": "Bellatrix",
+"con": "Ori",
+"ra_hours": 5.4189,
+"dec_deg": 6.3497,
+"mag": 1.64
+},
+{
+"name": "Mintaka",
+"con": "Ori",
+"ra_hours": 5.5334,
+"dec_deg": -0.2991,
+"mag": 2.23
+},
+{
+"name": "Alnilam",
+"con": "Ori",
+"ra_hours": 5.6036,
+"dec_deg": -1.2019,
+"mag": 1.69
+},
+{
+"name": "Alnitak",
+"con": "Ori",
+"ra_hours": 5.6793,
+"dec_deg": -1.9426,
+"mag": 1.77
+},
+{
+"name": "Saiph",
+"con": "Ori",
+"ra_hours": 5.7959,
+"dec_deg": -9.6696,
+"mag": 2.09
+},
+{
+"name": "Meissa",
+"con": "Ori",
+"ra_hours": 5.5856,
+"dec_deg": 9.9342,
+"mag": 3.33
+},
+{
+"name": "Dubhe",
+"con": "UMa",
+"ra_hours": 11.0621,
+"dec_deg": 61.751,
+"mag": 1.79
+},
+{
+"name": "Merak",
+"con": "UMa",
+"ra_hours": 11.0307,
+"dec_deg": 56.3824,
+"mag": 2.37
+},
+{
+"name": "Phecda",
+"con": "UMa",
+"ra_hours": 11.8972,
+"dec_deg": 53.6948,
+"mag": 2.44
+},
+{
+"name": "Megrez",
+"con": "UMa",
+"ra_hours": 12.2571,
+"dec_deg": 57.0326,
+"mag": 3.31
+},
+{
+"name": "Alioth",
+"con": "UMa",
+"ra_hours": 12.9005,
+"dec_deg": 55.9598,
+"mag": 1.77
+},
+{
+"name": "Mizar",
+"con": "UMa",
+"ra_hours": 13.3988,
+"dec_deg": 54.9254,
+"mag": 2.27
+},
+{
+"name": "Alkaid",
+"con": "UMa",
+"ra_hours": 13.7923,
+"dec_deg": 49.3133,
+"mag": 1.86
+},
+{
+"name": "Polaris",
+"con": "UMi",
+"ra_hours": 2.5303,
+"dec_deg": 89.2641,
+"mag": 1.98
+},
+{
+"name": "Kochab",
+"con": "UMi",
+"ra_hours": 14.8451,
+"dec_deg": 74.1555,
+"mag": 2.08
+},
+{
+"name": "Pherkad",
+"con": "UMi",
+"ra_hours": 15.3455,
+"dec_deg": 71.834,
+"mag": 3.05
+},
+{
+"name": "Yildun",
+"con": "UMi",
+"ra_hours": 17.5369,
+"dec_deg": 86.5864,
+"mag": 4.36
+},
+{
+"name": "Epsilon UMi",
+"con": "UMi",
+"ra_hours": 16.7661,
+"dec_deg": 82.0373,
+"mag": 4.23
+},
+{
+"name": "Zeta UMi",
+"con": "UMi",
+"ra_hours": 15.7343,
+"dec_deg": 77.7945,
+"mag": 4.32
+},
+{
+"name": "Eta UMi",
+"con": "UMi",
+"ra_hours": 16.2918,
+"dec_deg": 75.7553,
+"mag": 4.95
+},
+{
+"name": "Caph",
+"con": "Cas",
+"ra_hours": 0.153,
+"dec_deg": 59.1498,
+"mag": 2.27
+},
+{
+"name": "Schedar",
+"con": "Cas",
+"ra_hours": 0.6751,
+"dec_deg": 56.5373,
+"mag": 2.24
+},
+{
+"name": "Gamma Cas",
+"con": "Cas",
+"ra_hours": 0.9451,
+"dec_deg": 60.7167,
+"mag": 2.47
+},
+{
+"name": "Ruchbah",
+"con": "Cas",
+"ra_hours": 1.4302,
+"dec_deg": 60.2353,
+"mag": 2.68
+},
+{
+"name": "Segin",
+"con": "Cas",
+"ra_hours": 1.9066,
+"dec_deg": 63.6701,
+"mag": 3.38
+},
+{
+"name": "Deneb",
+"con": "Cyg",
+"ra_hours": 20.6905,
+"dec_deg": 45.2803,
+"mag": 1.25
+},
+{
+"name": "Sadr",
+"con": "Cyg",
+"ra_hours": 20.3705,
+"dec_deg": 40.2567,
+"mag": 2.2
+},
+{
+"name": "Gienah Cyg",
+"con": "Cyg",
+"ra_hours": 20.7702,
+"dec_deg": 33.9703,
+"mag": 2.46
+},
+{
+"name": "Delta Cyg",
+"con": "Cyg",
+"ra_hours": 19.7495,
+"dec_deg": 45.1308,
+"mag": 2.87
+},
+{
+"name": "Albireo",
+"con": "Cyg",
+"ra_hours": 19.512,
+"dec_deg": 27.9597,
+"mag": 3.18
+},
+{
+"name": "Vega",
+"con": "Lyr",
+"ra_hours": 18.6156,
+"dec_deg": 38.7837,
+"mag": 0.03
+},
+{
+"name": "Sheliak",
+"con": "Lyr",
+"ra_hours": 18.8347,
+"dec_deg": 33.3627,
+"mag": 3.52
+},
+{
+"name": "Sulafat",
+"con": "Lyr",
+"ra_hours": 18.9824,
+"dec_deg": 32.6896,
+"mag": 3.25
+},
+{
+"name": "Delta Lyr",
+"con": "Lyr",
+"ra_hours": 18.9074,
+"dec_deg": 36.8986,
+"mag": 4.3
+},
+{
+"name": "Zeta Lyr",
+"con": "Lyr",
+"ra_hours": 18.7461,
+"dec_deg": 37.605,
+"mag": 4.34
+},
+{
+"name": "Altair",
+"con": "Aql",
+"ra_hours": 19.8464,
+"dec_deg": 8.8683,
+"mag": 0.76
+},
+{
+"name": "Tarazed",
+"con": "Aql",
+"ra_hours": 19.771,
+"dec_deg": 10.6133,
+"mag": 2.72
+},
+{
+"name": "Alshain",
+"con": "Aql",
+"ra_hours": 19.9219,
+"dec_deg": 6.4068,
+"mag": 3.71
+},
+{
+"name": "Delta Aql",
+"con": "Aql",
+"ra_hours": 19.4249,
+"dec_deg": 3.1148,
+"mag": 3.36
+},
+{
+"name": "Zeta Aql",
+"con": "Aql",
+"ra_hours": 19.0902,
+"dec_deg": 13.8635,
+"mag": 2.99
+},
+{
+"name": "Theta Aql",
+"con": "Aql",
+"ra_hours": 20.1884,
+"dec_deg": -0.8215,
+"mag": 3.24
+},
+{
+"name": "Antares",
+"con": "Sco",
+"ra_hours": 16.4901,
+"dec_deg": -26.432,
+"mag": 1.06
+},
+{
+"name": "Graffias",
+"con": "Sco",
+"ra_hours": 16.0906,
+"dec_deg": -19.8054,
+"mag": 2.62
+},
+{
+"name": "Dschubba",
+"con": "Sco",
+"ra_hours": 16.0056,
+"dec_deg": -22.6217,
+"mag": 2.29
+},
+{
+"name": "Pi Sco",
+"con": "Sco",
+"ra_hours": 15.9809,
+"dec_deg": -26.1141,
+"mag": 2.89
+},
+{
+"name": "Sigma Sco",
+"con": "Sco",
+"ra_hours": 16.3531,
+"dec_deg": -25.5928,
+"mag": 2.9
+},
+{
+"name": "Tau Sco",
+"con": "Sco",
+"ra_hours": 16.598,
+"dec_deg": -28.216,
+"mag": 2.82
+},
+{
+"name": "Epsilon Sco",
+"con": "Sco",
+"ra_hours": 16.8361,
+"dec_deg": -34.2932,
+"mag": 2.29
+},
+{
+"name": "Mu Sco",
+"con": "Sco",
+"ra_hours": 16.8643,
+"dec_deg": -38.0474,
+"mag": 3.0
+},
+{
+"name": "Zeta Sco",
+"con": "Sco",
+"ra_hours": 16.9067,
+"dec_deg": -42.3614,
+"mag": 3.62
+},
+{
+"name": "Eta Sco",
+"con": "Sco",
+"ra_hours": 17.2026,
+"dec_deg": -43.2392,
+"mag": 3.32
+},
+{
+"name": "Sargas",
+"con": "Sco",
+"ra_hours": 17.622,
+"dec_deg": -42.9978,
+"mag": 1.86
+},
+{
+"name": "Kappa Sco",
+"con": "Sco",
+"ra_hours": 17.7081,
+"dec_deg": -39.03,
+"mag": 2.39
+},
+{
+"name": "Shaula",
+"con": "Sco",
+"ra_hours": 17.5601,
+"dec_deg": -37.1038,
+"mag": 1.62
+},
+{
+"name": "Lesath",
+"con": "Sco",
+"ra_hours": 17.5127,
+"dec_deg": -37.2958,
+"mag": 2.7
+},
+{
+"name": "Kaus Australis",
+"con": "Sgr",
+"ra_hours": 18.4029,
+"dec_deg": -34.3846,
+"mag": 1.85
+},
+{
+"name": "Kaus Media",
+"con": "Sgr",
+"ra_hours": 18.3499,
+"dec_deg": -29.8281,
+"mag": 2.72
+},
+{
+"name": "Kaus Borealis",
+"con": "Sgr",
+"ra_hours": 18.4662,
+"dec_deg": -25.4217,
+"mag": 2.82
+},
+{
+"name": "Phi Sgr",
+"con": "Sgr",
+"ra_hours": 18.7621,
+"dec_deg": -26.9908,
+"mag": 3.17
+},
+{
+"name": "Nunki",
+"con": "Sgr",
+"ra_hours": 18.9211,
+"dec_deg": -26.2967,
+"mag": 2.05
+},
+{
+"name": "Ascella",
+"con": "Sgr",
+"ra_hours": 19.0435,
+"dec_deg": -29.8801,
+"mag": 2.6
+},
+{
+"name": "Tau Sgr",
+"con": "Sgr",
+"ra_hours": 19.1157,
+"dec_deg": -27.6704,
+"mag": 3.32
+},
+{
+"name": "Alnasl",
+"con": "Sgr",
+"ra_hours": 18.0968,
+"dec_deg": -30.4241,
+"mag": 2.98
+},
+{
+"name": "Regulus",
+"con": "Leo",
+"ra_hours": 10.1395,
+"dec_deg": 11.9672,
+"mag": 1.36
+},
+{
+"name": "Denebola",
+"con": "Leo",
+"ra_hours": 11.8177,
+"dec_deg": 14.572,
+"mag": 2.14
+},
+{
+"name": "Algieba",
+"con": "Leo",
+"ra_hours": 10.3329,
+"dec_deg": 19.8415,
+"mag": 2.61
+},
+{
+"name": "Zosma",
+"con": "Leo",
+"ra_hours": 11.2351,
+"dec_deg": 20.5237,
+"mag": 2.56
+},
+{
+"name": "Chertan",
+"con": "Leo",
+"ra_hours": 11.2373,
+"dec_deg": 15.4297,
+"mag": 3.32
+},
+{
+"name": "Adhafera",
+"con": "Leo",
+"ra_hours": 10.2782,
+"dec_deg": 23.4173,
+"mag": 3.44
+},
+{
+"name": "Ras Elased",
+"con": "Leo",
+"ra_hours": 9.7641,
+"dec_deg": 23.7743,
+"mag": 2.98
+},
+{
+"name": "Eta Leo",
+"con": "Leo",
+"ra_hours": 10.1222,
+"dec_deg": 16.7627,
+"mag": 3.51
+},
+{
+"name": "Aldebaran",
+"con": "Tau",
+"ra_hours": 4.5987,
+"dec_deg": 16.5093,
+"mag": 0.85
+},
+{
+"name": "El Nath",
+"con": "Tau",
+"ra_hours": 5.4382,
+"dec_deg": 28.6075,
+"mag": 1.65
+},
+{
+"name": "Zeta Tau",
+"con": "Tau",
+"ra_hours": 5.6274,
+"dec_deg": 21.1425,
+"mag": 3.01
+},
+{
+"name": "Theta2 Tau",
+"con": "Tau",
+"ra_hours": 4.4777,
+"dec_deg": 15.8709,
+"mag": 3.4
+},
+{
+"name": "Gamma Tau",
+"con": "Tau",
+"ra_hours": 4.3297,
+"dec_deg": 15.6276,
+"mag": 3.65
+},
+{
+"name": "Delta Tau",
+"con": "Tau",
+"ra_hours": 4.3822,
+"dec_deg": 17.5425,
+"mag": 3.77
+},
+{
+"name": "Epsilon Tau",
+"con": "Tau",
+"ra_hours": 4.4762,
+"dec_deg": 19.1804,
+"mag": 3.53
+},
+{
+"name": "Alcyone",
+"con": "Tau",
+"ra_hours": 3.7914,
+"dec_deg": 24.1051,
+"mag": 2.87
+},
+{
+"name": "Castor",
+"con": "Gem",
+"ra_hours": 7.5767,
+"dec_deg": 31.8883,
+"mag": 1.58
+},
+{
+"name": "Pollux",
+"con": "Gem",
+"ra_hours": 7.7553,
+"dec_deg": 28.0262,
+"mag": 1.14
+},
+{
+"name": "Alhena",
+"con": "Gem",
+"ra_hours": 6.6285,
+"dec_deg": 16.3993,
+"mag": 1.93
+},
+{
+"name": "Wasat",
+"con": "Gem",
+"ra_hours": 7.3354,
+"dec_deg": 21.9823,
+"mag": 3.53
+},
+{
+"name": "Mebsuta",
+"con": "Gem",
+"ra_hours": 6.7322,
+"dec_deg": 25.1311,
+"mag": 2.98
+},
+{
+"name": "Tejat",
+"con": "Gem",
+"ra_hours": 6.3827,
+"dec_deg": 22.5136,
+"mag": 2.88
+},
+{
+"name": "Propus",
+"con": "Gem",
+"ra_hours": 6.248,
+"dec_deg": 22.5068,
+"mag": 3.28
+},
+{
+"name": "Kappa Gem",
+"con": "Gem",
+"ra_hours": 7.7406,
+"dec_deg": 24.398,
+"mag": 3.57
+},
+{
+"name": "Sirius",
+"con": "CMa",
+"ra_hours": 6.7525,
+"dec_deg": -16.7161,
+"mag": -1.46
+},
+{
+"name": "Mirzam",
+"con": "CMa",
+"ra_hours": 6.3783,
+"dec_deg": -17.9559,
+"mag": 1.98
+},
+{
+"name": "Adhara",
+"con": "CMa",
+"ra_hours": 6.9771,
+"dec_deg": -28.9721,
+"mag": 1.5
+},
+{
+"name": "Wezen",
+"con": "CMa",
+"ra_hours": 7.1399,
+"dec_deg": -26.3932,
+"mag": 1.83
+},
+{
+"name": "Aludra",
+"con": "CMa",
+"ra_hours": 7.4016,
+"dec_deg": -29.3031,
+"mag": 2.45
+},
+{
+"name": "Procyon",
+"con": "CMi",
+"ra_hours": 7.6551,
+"dec_deg": 5.225,
+"mag": 0.34
+},
+{
+"name": "Gomeisa",
+"con": "CMi",
+"ra_hours": 7.4525,
+"dec_deg": 8.2893,
+"mag": 2.89
+},
+{
+"name": "Capella",
+"con": "Aur",
+"ra_hours": 5.2782,
+"dec_deg": 45.998,
+"mag": 0.08
+},
+{
+"name": "Menkalinan",
+"con": "Aur",
+"ra_hours": 5.9921,
+"dec_deg": 44.9474,
+"mag": 1.9
+},
+{
+"name": "Theta Aur",
+"con": "Aur",
+"ra_hours": 5.9954,
+"dec_deg": 37.2126,
+"mag": 2.65
+},
+{
+"name": "Hassaleh",
+"con": "Aur",
+"ra_hours": 4.9499,
+"dec_deg": 33.1661,
+"mag": 2.69
+},
+{
+"name": "Almaaz",
+"con": "Aur",
+"ra_hours": 5.0328,
+"dec_deg": 43.8233,
+"mag": 3.03
+},
+{
+"name": "Mirfak",
+"con": "Per",
+"ra_hours": 3.4054,
+"dec_deg": 49.8612,
+"mag": 1.79
+},
+{
+"name": "Algol",
+"con": "Per",
+"ra_hours": 3.1361,
+"dec_deg": 40.9556,
+"mag": 2.09
+},
+{
+"name": "Gamma Per",
+"con": "Per",
+"ra_hours": 3.08,
+"dec_deg": 53.5064,
+"mag": 2.91
+},
+{
+"name": "Delta Per",
+"con": "Per",
+"ra_hours": 3.7154,
+"dec_deg": 47.7876,
+"mag": 3.01
+},
+{
+"name": "Epsilon Per",
+"con": "Per",
+"ra_hours": 3.9642,
+"dec_deg": 40.0103,
+"mag": 2.9
+},
+{
+"name": "Zeta Per",
+"con": "Per",
+"ra_hours": 3.9022,
+"dec_deg": 31.8836,
+"mag": 2.84
+},
+{
+"name": "Alpheratz",
+"con": "And",
+"ra_hours": 0.1398,
+"dec_deg": 29.0904,
+"mag": 2.07
+},
+{
+"name": "Mirach",
+"con": "And",
+"ra_hours": 1.1622,
+"dec_deg": 35.6206,
+"mag": 2.07
+},
+{
+"name": "Almach",
+"con": "And",
+"ra_hours": 2.065,
+"dec_deg": 42.3297,
+"mag": 2.1
+},
+{
+"name": "Delta And",
+"con": "And",
+"ra_hours": 0.6555,
+"dec_deg": 30.861,
+"mag": 3.27
+},
+{
+"name": "Markab",
+"con": "Peg",
+"ra_hours": 23.0794,
+"dec_deg": 15.2053,
+"mag": 2.49
+},
+{
+"name": "Scheat",
+"con": "Peg",
+"ra_hours": 23.0629,
+"dec_deg": 28.0828,
+"mag": 2.44
+},
+{
+"name": "Algenib",
+"con": "Peg",
+"ra_hours": 0.2206,
+"dec_deg": 15.1836,
+"mag": 2.83
+},
+{
+"name": "Enif",
+"con": "Peg",
+"ra_hours": 21.7364,
+"dec_deg": 9.875,
+"mag": 2.38
+},
+{
+"name": "Homam",
+"con": "Peg",
+"ra_hours": 22.6918,
+"dec_deg": 10.8314,
+"mag": 3.41
+},
+{
+"name": "Matar",
+"con": "Peg",
+"ra_hours": 22.7167,
+"dec_deg": 30.2213,
+"mag": 2.93
+},
+{
+"name": "Arcturus",
+"con": "Boo",
+"ra_hours": 14.261,
+"dec_deg": 19.1824,
+"mag": -0.05
+},
+{
+"name": "Izar",
+"con": "Boo",
+"ra_hours": 14.7498,
+"dec_deg": 27.0742,
+"mag": 2.35
+},
+{
+"name": "Seginus",
+"con": "Boo",
+"ra_hours": 14.5346,
+"dec_deg": 38.3083,
+"mag": 3.04
+},
+{
+"name": "Rho Boo",
+"con": "Boo",
+"ra_hours": 14.5306,
+"dec_deg": 30.3714,
+"mag": 3.57
+},
+{
+"name": "Delta Boo",
+"con": "Boo",
+"ra_hours": 15.2583,
+"dec_deg": 33.3147,
+"mag": 3.49
+},
+{
+"name": "Muphrid",
+"con": "Boo",
+"ra_hours": 13.9114,
+"dec_deg": 18.3977,
+"mag": 2.68
+},
+{
+"name": "Nekkar",
+"con": "Boo",
+"ra_hours": 15.0324,
+"dec_deg": 40.3906,
+"mag": 3.49
+},
+{
+"name": "Spica",
+"con": "Vir",
+"ra_hours": 13.4199,
+"dec_deg": -11.1613,
+"mag": 0.97
+},
+{
+"name": "Vindemiatrix",
+"con": "Vir",
+"ra_hours": 13.0363,
+"dec_deg": 10.9592,
+"mag": 2.85
+},
+{
+"name": "Porrima",
+"con": "Vir",
+"ra_hours": 12.6943,
+"dec_deg": -1.4494,
+"mag": 2.74
+},
+{
+"name": "Auva",
+"con": "Vir",
+"ra_hours": 12.9264,
+"dec_deg": 3.3975,
+"mag": 3.38
+},
+{
+"name": "Zavijava",
+"con": "Vir",
+"ra_hours": 11.8448,
+"dec_deg": 1.7647,
+"mag": 3.6
+},
+{
+"name": "Heze",
+"con": "Vir",
+"ra_hours": 13.5783,
+"dec_deg": -0.5959,
+"mag": 3.37
+},
+{
+"name": "Alphecca",
+"con": "CrB",
+"ra_hours": 15.5781,
+"dec_deg": 26.7147,
+"mag": 2.23
+},
+{
+"name": "Nusakan",
+"con": "CrB",
+"ra_hours": 15.4638,
+"dec_deg": 29.1057,
+"mag": 3.68
+},
+{
+"name": "Theta CrB",
+"con": "CrB",
+"ra_hours": 15.5488,
+"dec_deg": 31.3592,
+"mag": 4.14
+},
+{
+"name": "Gamma CrB",
+"con": "CrB",
+"ra_hours": 15.7126,
+"dec_deg": 26.2957,
+"mag": 3.84
+},
+{
+"name": "Delta CrB",
+"con": "CrB",
+"ra_hours": 15.8267,
+"dec_deg": 26.0683,
+"mag": 4.63
+},
+{
+"name": "Epsilon CrB",
+"con": "CrB",
+"ra_hours": 15.9598,
+"dec_deg": 26.8778,
+"mag": 4.15
+},
+{
+"name": "Alderamin",
+"con": "Cep",
+"ra_hours": 21.3097,
+"dec_deg": 62.5856,
+"mag": 2.46
+},
+{
+"name": "Alfirk",
+"con": "Cep",
+"ra_hours": 21.4777,
+"dec_deg": 70.5607,
+"mag": 3.23
+},
+{
+"name": "Errai",
+"con": "Cep",
+"ra_hours": 23.6558,
+"dec_deg": 77.6323,
+"mag": 3.22
+},
+{
+"name": "Zeta Cep",
+"con": "Cep",
+"ra_hours": 22.1809,
+"dec_deg": 58.2012,
+"mag": 3.35
+},
+{
+"name": "Iota Cep",
+"con": "Cep",
+"ra_hours": 22.828,
+"dec_deg": 66.2007,
+"mag": 3.52
+},
+{
+"name": "Eltanin",
+"con": "Dra",
+"ra_hours": 17.9434,
+"dec_deg": 51.4889,
+"mag": 2.23
+},
+{
+"name": "Rastaban",
+"con": "Dra",
+"ra_hours": 17.5072,
+"dec_deg": 52.3014,
+"mag": 2.79
+},
+{
+"name": "Grumium",
+"con": "Dra",
+"ra_hours": 17.8921,
+"dec_deg": 56.8726,
+"mag": 3.75
+},
+{
+"name": "Kuma",
+"con": "Dra",
+"ra_hours": 17.5362,
+"dec_deg": 55.1842,
+"mag": 4.88
+},
+{
+"name": "Aldhibah",
+"con": "Dra",
+"ra_hours": 17.1465,
+"dec_deg": 65.7146,
+"mag": 3.17
+},
+{
+"name": "Thuban",
+"con": "Dra",
+"ra_hours": 14.0732,
+"dec_deg": 64.3758,
+"mag": 3.65
+},
+{
+"name": "Edasich",
+"con": "Dra",
+"ra_hours": 15.4155,
+"dec_deg": 58.966,
+"mag": 3.29
+},
+{
+"name": "Acrux",
+"con": "Cru",
+"ra_hours": 12.4433,
+"dec_deg": -63.0991,
+"mag": 0.76
+},
+{
+"name": "Mimosa",
+"con": "Cru",
+"ra_hours": 12.7953,
+"dec_deg": -59.6888,
+"mag": 1.25
+},
+{
+"name": "Gacrux",
+"con": "Cru",
+"ra_hours": 12.5194,
+"dec_deg": -57.1132,
+"mag": 1.64
+},
+{
+"name": "Delta Cru",
+"con": "Cru",
+"ra_hours": 12.2524,
+"dec_deg": -58.7489,
+"mag": 2.8
+},
+{
+"name": "Alpha Cen",
+"con": "Cen",
+"ra_hours": 14.66,
+"dec_deg": -60.8354,
+"mag": -0.27
+},
+{
+"name": "Hadar",
+"con": "Cen",
+"ra_hours": 14.0637,
+"dec_deg": -60.373,
+"mag": 0.61
+},
+{
+"name": "Menkent",
+"con": "Cen",
+"ra_hours": 14.1114,
+"dec_deg": -36.37,
+"mag": 2.06
+},
+{
+"name": "Muhlifain",
+"con": "Cen",
+"ra_hours": 12.6918,
+"dec_deg": -48.9596,
+"mag": 2.17
+},
+{
+"name": "Epsilon Cen",
+"con": "Cen",
+"ra_hours": 13.6648,
+"dec_deg": -53.4664,
+"mag": 2.3
+},
+{
+"name": "Fomalhaut",
+"con": "PsA",
+"ra_hours": 22.9608,
+"dec_deg": -29.6222,
+"mag": 1.16
+},
+{
+"name": "Achernar",
+"con": "Eri",
+"ra_hours": 1.6286,
+"dec_deg": -57.2368,
+"mag": 0.46
+},
+{
+"name": "Canopus",
+"con": "Car",
+"ra_hours": 6.3992,
+"dec_deg": -52.6957,
+"mag": -0.74
+},
+{
+"name": "Miaplacidus",
+"con": "Car",
+"ra_hours": 9.22,
+"dec_deg": -69.7172,
+"mag": 1.69
+},
+{
+"name": "Avior",
+"con": "Car",
+"ra_hours": 8.3752,
+"dec_deg": -59.5095,
+"mag": 1.86
+},
+{
+"name": "Hamal",
+"con": "Ari",
+"ra_hours": 2.1196,
+"dec_deg": 23.4624,
+"mag": 2.0
+},
+{
+"name": "Sheratan",
+"con": "Ari",
+"ra_hours": 1.9107,
+"dec_deg": 20.808,
+"mag": 2.64
+},
+{
+"name": "Mesarthim",
+"con": "Ari",
+"ra_hours": 1.8922,
+"dec_deg": 19.2938,
+"mag": 4.75
+},
+{
+"name": "Alphard",
+"con": "Hya",
+"ra_hours": 9.4598,
+"dec_deg": -8.6586,
+"mag": 1.98
+},
+{
+"name": "Rasalhague",
+"con": "Oph",
+"ra_hours": 17.5822,
+"dec_deg": 12.56,
+"mag": 2.07
+},
+{
+"name": "Sabik",
+"con": "Oph",
+"ra_hours": 17.173,
+"dec_deg": -15.7249,
+"mag": 2.43
+},
+{
+"name": "Cebalrai",
+"con": "Oph",
+"ra_hours": 17.7245,
+"dec_deg": 4.5673,
+"mag": 2.77
+},
+{
+"name": "Yed Prior",
+"con": "Oph",
+"ra_hours": 16.2393,
+"dec_deg": -3.6944,
+"mag": 2.75
+},
+{
+"name": "Zeta Oph",
+"con": "Oph",
+"ra_hours": 16.6193,
+"dec_deg": -10.5671,
+"mag": 2.57
+},
+{
+"name": "Diphda",
+"con": "Cet",
+"ra_hours": 0.7265,
+"dec_deg": -17.9866,
+"mag": 2.04
+},
+{
+"name": "Menkar",
+"con": "Cet",
+"ra_hours": 3.038,
+"dec_deg": 4.0897,
+"mag": 2.53
+},
+{
+"name": "Mira",
+"con": "Cet",
+"ra_hours": 2.3224,
+"dec_deg": -2.9776,
+"mag": 3.04
+},
+{
+"name": "Algedi",
+"con": "Cap",
+"ra_hours": 20.301,
+"dec_deg": -12.5449,
+"mag": 3.57
+},
+{
+"name": "Dabih",
+"con": "Cap",
+"ra_hours": 20.3501,
+"dec_deg": -14.7815,
+"mag": 3.08
+},
+{
+"name": "Deneb Algedi",
+"con": "Cap",
+"ra_hours": 21.784,
+"dec_deg": -16.1273,
+"mag": 2.87
+},
+{
+"name": "Nashira",
+"con": "Cap",
+"ra_hours": 21.6683,
+"dec_deg": -16.6623,
+"mag": 3.68
+},
+{
+"name": "Sadalmelik",
+"con": "Aqr",
+"ra_hours": 22.0964,
+"dec_deg": -0.3199,
+"mag": 2.94
+},
+{
+"name": "Sadalsuud",
+"con": "Aqr",
+"ra_hours": 21.5256,
+"dec_deg": -5.5712,
+"mag": 2.9
+},
+{
+"name": "Skat",
+"con": "Aqr",
+"ra_hours": 22.9108,
+"dec_deg": -15.821,
+"mag": 3.27
+},
+{
+"name": "Sadachbia",
+"con": "Aqr",
+"ra_hours": 22.3609,
+"dec_deg": -1.3873,
+"mag": 3.85
+},
+{
+"name": "Alpherg",
+"con": "Psc",
+"ra_hours": 1.5247,
+"dec_deg": 15.3458,
+"mag": 3.62
+},
+{
+"name": "Fumalsamakah",
+"con": "Psc",
+"ra_hours": 23.0665,
+"dec_deg": 3.82,
+"mag": 4.52
+},
+{
+"name": "Kitalpha",
+"con": "Equ",
+"ra_hours": 21.2636,
+"dec_deg": 5.2481,
+"mag": 3.92
+},
+{
+"name": "Alwaid",
+"con": "Lup",
+"ra_hours": 15.3562,
+"dec_deg": -40.6475,
+"mag": 2.68
+},
+{
+"name": "Ankaa",
+"con": "Phe",
+"ra_hours": 0.4381,
+"dec_deg": -42.3061,
+"mag": 2.38
+},
+{
+"name": "Alnair",
+"con": "Gru",
+"ra_hours": 22.1372,
+"dec_deg": -46.961,
+"mag": 1.74
+},
+{
+"name": "Beta Gru",
+"con": "Gru",
+"ra_hours": 22.7112,
+"dec_deg": -46.8846,
+"mag": 2.11
+},
+{
+"name": "Regor",
+"con": "Vel",
+"ra_hours": 8.1587,
+"dec_deg": -47.3366,
+"mag": 1.78
+},
+{
+"name": "Koo She",
+"con": "Vel",
+"ra_hours": 8.7451,
+"dec_deg": -54.7085,
+"mag": 1.96
+},
+{
+"name": "Atria",
+"con": "TrA",
+"ra_hours": 16.8111,
+"dec_deg": -69.0277,
+"mag": 1.92
+},
+{
+"name": "Peacock",
+"con": "Pav",
+"ra_hours": 20.4275,
+"dec_deg": -56.7351,
+"mag": 1.94
+}
+],
+"constellation_lines": {
+"Ori": [
+[
+"Betelgeuse",
+"Bellatrix"
+],
+[
+"Bellatrix",
+"Mintaka"
+],
+[
+"Mintaka",
+"Alnilam"
+],
+[
+"Alnilam",
+"Alnitak"
+],
+[
+"Alnitak",
+"Saiph"
+],
+[
+"Saiph",
+"Rigel"
+],
+[
+"Rigel",
+"Mintaka"
+],
+[
+"Alnitak",
+"Betelgeuse"
+],
+[
+"Betelgeuse",
+"Meissa"
+],
+[
+"Meissa",
+"Bellatrix"
+]
+],
+"UMa": [
+[
+"Dubhe",
+"Merak"
+],
+[
+"Merak",
+"Phecda"
+],
+[
+"Phecda",
+"Megrez"
+],
+[
+"Megrez",
+"Dubhe"
+],
+[
+"Megrez",
+"Alioth"
+],
+[
+"Alioth",
+"Mizar"
+],
+[
+"Mizar",
+"Alkaid"
+]
+],
+"UMi": [
+[
+"Polaris",
+"Yildun"
+],
+[
+"Yildun",
+"Epsilon UMi"
+],
+[
+"Epsilon UMi",
+"Zeta UMi"
+],
+[
+"Zeta UMi",
+"Kochab"
+],
+[
+"Kochab",
+"Pherkad"
+],
+[
+"Pherkad",
+"Eta UMi"
+],
+[
+"Eta UMi",
+"Zeta UMi"
+]
+],
+"Cas": [
+[
+"Caph",
+"Schedar"
+],
+[
+"Schedar",
+"Gamma Cas"
+],
+[
+"Gamma Cas",
+"Ruchbah"
+],
+[
+"Ruchbah",
+"Segin"
+]
+],
+"Cyg": [
+[
+"Deneb",
+"Sadr"
+],
+[
+"Sadr",
+"Albireo"
+],
+[
+"Sadr",
+"Delta Cyg"
+],
+[
+"Sadr",
+"Gienah Cyg"
+]
+],
+"Lyr": [
+[
+"Vega",
+"Zeta Lyr"
+],
+[
+"Zeta Lyr",
+"Sheliak"
+],
+[
+"Sheliak",
+"Sulafat"
+],
+[
+"Sulafat",
+"Delta Lyr"
+],
+[
+"Delta Lyr",
+"Zeta Lyr"
+],
+[
+"Vega",
+"Delta Lyr"
+]
+],
+"Aql": [
+[
+"Altair",
+"Tarazed"
+],
+[
+"Altair",
+"Alshain"
+],
+[
+"Altair",
+"Zeta Aql"
+],
+[
+"Zeta Aql",
+"Delta Aql"
+],
+[
+"Delta Aql",
+"Theta Aql"
+],
+[
+"Delta Aql",
+"Altair"
+]
+],
+"Sco": [
+[
+"Graffias",
+"Dschubba"
+],
+[
+"Dschubba",
+"Pi Sco"
+],
+[
+"Dschubba",
+"Antares"
+],
+[
+"Antares",
+"Sigma Sco"
+],
+[
+"Antares",
+"Tau Sco"
+],
+[
+"Tau Sco",
+"Epsilon Sco"
+],
+[
+"Epsilon Sco",
+"Mu Sco"
+],
+[
+"Mu Sco",
+"Zeta Sco"
+],
+[
+"Zeta Sco",
+"Eta Sco"
+],
+[
+"Eta Sco",
+"Sargas"
+],
+[
+"Sargas",
+"Kappa Sco"
+],
+[
+"Kappa Sco",
+"Lesath"
+],
+[
+"Lesath",
+"Shaula"
+]
+],
+"Sgr": [
+[
+"Alnasl",
+"Kaus Media"
+],
+[
+"Kaus Media",
+"Kaus Australis"
+],
+[
+"Kaus Media",
+"Kaus Borealis"
+],
+[
+"Kaus Borealis",
+"Phi Sgr"
+],
+[
+"Phi Sgr",
+"Nunki"
+],
+[
+"Nunki",
+"Tau Sgr"
+],
+[
+"Tau Sgr",
+"Ascella"
+],
+[
+"Ascella",
+"Phi Sgr"
+],
+[
+"Ascella",
+"Kaus Australis"
+]
+],
+"Leo": [
+[
+"Regulus",
+"Eta Leo"
+],
+[
+"Eta Leo",
+"Algieba"
+],
+[
+"Algieba",
+"Adhafera"
+],
+[
+"Adhafera",
+"Ras Elased"
+],
+[
+"Algieba",
+"Zosma"
+],
+[
+"Zosma",
+"Denebola"
+],
+[
+"Denebola",
+"Chertan"
+],
+[
+"Chertan",
+"Regulus"
+],
+[
+"Chertan",
+"Zosma"
+]
+],
+"Tau": [
+[
+"Aldebaran",
+"Theta2 Tau"
+],
+[
+"Theta2 Tau",
+"Gamma Tau"
+],
+[
+"Gamma Tau",
+"Delta Tau"
+],
+[
+"Delta Tau",
+"Epsilon Tau"
+],
+[
+"Epsilon Tau",
+"El Nath"
+],
+[
+"Aldebaran",
+"Zeta Tau"
+],
+[
+"Gamma Tau",
+"Alcyone"
+]
+],
+"Gem": [
+[
+"Castor",
+"Pollux"
+],
+[
+"Castor",
+"Mebsuta"
+],
+[
+"Mebsuta",
+"Tejat"
+],
+[
+"Tejat",
+"Propus"
+],
+[
+"Pollux",
+"Wasat"
+],
+[
+"Wasat",
+"Alhena"
+],
+[
+"Pollux",
+"Kappa Gem"
+]
+],
+"CMa": [
+[
+"Sirius",
+"Mirzam"
+],
+[
+"Sirius",
+"Wezen"
+],
+[
+"Wezen",
+"Adhara"
+],
+[
+"Wezen",
+"Aludra"
+]
+],
+"CMi": [
+[
+"Procyon",
+"Gomeisa"
+]
+],
+"Aur": [
+[
+"Capella",
+"Menkalinan"
+],
+[
+"Menkalinan",
+"Theta Aur"
+],
+[
+"Theta Aur",
+"El Nath"
+],
+[
+"El Nath",
+"Hassaleh"
+],
+[
+"Hassaleh",
+"Almaaz"
+],
+[
+"Almaaz",
+"Capella"
+]
+],
+"Per": [
+[
+"Mirfak",
+"Gamma Per"
+],
+[
+"Gamma Per",
+"Delta Per"
+],
+[
+"Mirfak",
+"Delta Per"
+],
+[
+"Delta Per",
+"Epsilon Per"
+],
+[
+"Epsilon Per",
+"Zeta Per"
+],
+[
+"Mirfak",
+"Algol"
+]
+],
+"And": [
+[
+"Alpheratz",
+"Delta And"
+],
+[
+"Delta And",
+"Mirach"
+],
+[
+"Mirach",
+"Almach"
+]
+],
+"Peg": [
+[
+"Markab",
+"Scheat"
+],
+[
+"Scheat",
+"Alpheratz"
+],
+[
+"Alpheratz",
+"Algenib"
+],
+[
+"Algenib",
+"Markab"
+],
+[
+"Markab",
+"Homam"
+],
+[
+"Homam",
+"Enif"
+],
+[
+"Scheat",
+"Matar"
+]
+],
+"Boo": [
+[
+"Arcturus",
+"Muphrid"
+],
+[
+"Arcturus",
+"Izar"
+],
+[
+"Izar",
+"Delta Boo"
+],
+[
+"Delta Boo",
+"Nekkar"
+],
+[
+"Nekkar",
+"Seginus"
+],
+[
+"Seginus",
+"Rho Boo"
+],
+[
+"Rho Boo",
+"Arcturus"
+]
+],
+"Vir": [
+[
+"Spica",
+"Heze"
+],
+[
+"Heze",
+"Auva"
+],
+[
+"Auva",
+"Porrima"
+],
+[
+"Porrima",
+"Zavijava"
+],
+[
+"Auva",
+"Vindemiatrix"
+]
+],
+"CrB": [
+[
+"Theta CrB",
+"Nusakan"
+],
+[
+"Nusakan",
+"Alphecca"
+],
+[
+"Alphecca",
+"Gamma CrB"
+],
+[
+"Gamma CrB",
+"Delta CrB"
+],
+[
+"Delta CrB",
+"Epsilon CrB"
+]
+],
+"Cep": [
+[
+"Alderamin",
+"Alfirk"
+],
+[
+"Alfirk",
+"Errai"
+],
+[
+"Errai",
+"Iota Cep"
+],
+[
+"Iota Cep",
+"Zeta Cep"
+],
+[
+"Zeta Cep",
+"Alderamin"
+]
+],
+"Dra": [
+[
+"Eltanin",
+"Rastaban"
+],
+[
+"Rastaban",
+"Kuma"
+],
+[
+"Kuma",
+"Grumium"
+],
+[
+"Grumium",
+"Eltanin"
+],
+[
+"Grumium",
+"Aldhibah"
+],
+[
+"Aldhibah",
+"Edasich"
+],
+[
+"Edasich",
+"Thuban"
+]
+],
+"Cru": [
+[
+"Acrux",
+"Gacrux"
+],
+[
+"Mimosa",
+"Delta Cru"
+]
+],
+"Cen": [
+[
+"Alpha Cen",
+"Hadar"
+],
+[
+"Hadar",
+"Epsilon Cen"
+],
+[
+"Epsilon Cen",
+"Muhlifain"
+],
+[
+"Epsilon Cen",
+"Menkent"
+]
+],
+"Ari": [
+[
+"Hamal",
+"Sheratan"
+],
+[
+"Sheratan",
+"Mesarthim"
+]
+],
+"Car": [
+[
+"Canopus",
+"Avior"
+],
+[
+"Avior",
+"Miaplacidus"
+]
+],
+"Oph": [
+[
+"Rasalhague",
+"Cebalrai"
+],
+[
+"Rasalhague",
+"Yed Prior"
+],
+[
+"Yed Prior",
+"Zeta Oph"
+],
+[
+"Zeta Oph",
+"Sabik"
+],
+[
+"Sabik",
+"Cebalrai"
+]
+],
+"Cap": [
+[
+"Algedi",
+"Dabih"
+],
+[
+"Dabih",
+"Deneb Algedi"
+],
+[
+"Deneb Algedi",
+"Nashira"
+],
+[
+"Nashira",
+"Dabih"
+]
+],
+"Aqr": [
+[
+"Sadalsuud",
+"Sadalmelik"
+],
+[
+"Sadalmelik",
+"Sadachbia"
+],
+[
+"Sadachbia",
+"Skat"
+]
+],
+"Cet": [
+[
+"Diphda",
+"Mira"
+],
+[
+"Mira",
+"Menkar"
+]
+],
+"Gru": [
+[
+"Alnair",
+"Beta Gru"
+]
+]
+}
+}

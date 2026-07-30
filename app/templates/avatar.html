@@ -1,0 +1,304 @@
+{% extends "_base.html" %}
+{% block title %}AVATAR{% endblock %}
+{% block content %}
+<main class="grid">
+    <section class="tile span-12">
+        <div class="tile-head">
+            <h2>FIRST MATE · AVATAR
+                <span class="info-icon" onclick="toggleInfo('avatar')">i</span></h2>
+            <span class="tile-sub">cosmetic face · signs nothing · in-browser (instant)</span>
+        </div>
+        <div id="info-avatar" class="info-pop" style="margin:0 4px 8px;">
+            Your avatar runs right here in the browser — instant, no build, no GPU,
+            any machine. It signs nothing, holds nothing, gates nothing: a face and a
+            voice, never an interface for signing or committing (those stay on the
+            trusted surface). B-track: this IS the avatar.
+        </div>
+        <div style="padding:10px; text-align:center;">
+            <canvas id="avatar-canvas" width="420" height="520"
+                style="width:100%; max-width:420px; display:block; margin:0 auto; border-radius:12px; background:radial-gradient(ellipse at 50% 40%, #1a1430 0%, #0a0814 75%);"></canvas>
+            <div id="avatar-statebar" style="margin-top:10px;">
+                <button class="lb-btn" onclick="setState('idle')" style="font-size:11px; padding:5px 10px; cursor:pointer;">idle</button>
+                <button class="lb-btn" onclick="setState('listening')" style="font-size:11px; padding:5px 10px; cursor:pointer;">listening</button>
+                <button class="lb-btn" onclick="setState('thinking')" style="font-size:11px; padding:5px 10px; cursor:pointer;">thinking</button>
+                <button class="lb-btn" onclick="setState('speaking')" style="font-size:11px; padding:5px 10px; cursor:pointer;">speaking</button>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script>
+// homev1g — STREAMER/OBS mode. Add the avatar as an OBS *Browser Source*:
+//   http://127.0.0.1:<port>/avatar?overlay=1          transparent background
+//   http://127.0.0.1:<port>/avatar?overlay=1&bg=00ff00  chroma-key green
+//   &bar=0 hides the voice bar (Space still talks); &credit=1 adds a small
+//   "First Mate / HOME" tag (OFF by default — your stream, your branding).
+// The co-host runs entirely on YOUR machine: no audio leaves, no TOS risk,
+// no latency, no subscription. Every viewer who asks "what is that?" is
+// the demo working.
+(function(){
+  var q = new URLSearchParams(location.search);
+  if (q.get('overlay') === '1' || q.get('embed') === '1'){
+    var bg = q.get('bg');
+    document.documentElement.style.background = bg ? ('#'+bg) : 'transparent';
+    document.body.style.background = bg ? ('#'+bg) : 'transparent';
+    document.body.classList.add('fm-overlay');
+    var style = document.createElement('style');
+    style.textContent = '.fm-overlay h1,.fm-overlay h2,.fm-overlay nav,.fm-overlay header,'
+      + '.fm-overlay .tile-sub,.fm-overlay .info-icon,.fm-overlay #info-avatar,.fm-overlay #avatar-statebar,'
+      // homev2c: the launch overlay (blessing/console box) and the dock were
+      // LEAKING INTO THE PANEL — _base renders them on every page, including
+      // this one inside the iframe. The face's window shows the face.
+      + '.fm-overlay #launch-overlay,.fm-overlay #home-dock{display:none !important}'
+      // compact voice bar in the small window: thin strip, no paragraph
+      + ' .fm-overlay #lite-voice-bar{padding:3px 8px;font-size:10px}'
+      + ' .fm-overlay #lv-status{max-width:90px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}'
+      + ' .fm-overlay #lv-model{max-width:90px;font-size:9px}'
+      // recenter the face: the panel shows a face, not a page. Tile chrome
+      // off, main becomes a full-height flex center, canvas breathes.
+      + ' .fm-overlay main{padding:0;margin:0;display:flex;align-items:center;justify-content:center;min-height:96vh}'
+      + ' .fm-overlay .tile{border:0;background:transparent;box-shadow:none;margin:0;padding:0;width:100%}'
+      + ' .fm-overlay #avatar-canvas{max-height:78vh;width:auto;max-width:96%}'
+      + (q.get('bar')==='0' ? ' #lite-voice-bar{display:none !important}' : '');
+    document.head.appendChild(style);
+    if (q.get('credit') === '1'){
+      var c = document.createElement('div');
+      c.textContent = 'FIRST MATE · HOME';
+      c.style.cssText = 'position:fixed;bottom:2px;right:6px;font:10px monospace;letter-spacing:.15em;color:rgba(159,199,176,.55);';
+      document.body.appendChild(c);
+    }
+  }
+})();
+
+// Cosmetic procedural avatar — canvas2D (no engine, no build, no GPU
+// requirement). A face with a state-reactive glow. Signs nothing.
+const cv = document.getElementById('avatar-canvas');
+const cx = cv.getContext('2d');
+let state = 'idle';
+let t0 = performance.now();
+const STATES = {
+    idle:      { glow:'#7a6fd0', pulse:0.4, eye:'#9fe0ff' },
+    listening: { glow:'#5ad0a0', pulse:1.0, eye:'#8fffd0' },
+    thinking:  { glow:'#d0b060', pulse:0.7, eye:'#ffe0a0' },
+    speaking:  { glow:'#c060d0', pulse:1.4, eye:'#ffb0ff' },
+};
+function setState(s){ if(STATES[s]){ state = s; manualUntil = performance.now() + 8000; } }
+let manualUntil = 0;
+
+// home3p: drive the face from live HOME activity (thinking when a run is
+// active), so it's responsive to what HOME is doing — not just demo
+// buttons. A manual button press overrides for 8s, then live resumes.
+async function pollLiveState(){
+    if (performance.now() < manualUntil) return;  // respect manual override
+    try {
+        const r = await fetch('/api/avatar/state', { credentials:'same-origin' });
+        const d = await r.json();
+        if (d.state && STATES[d.state]) state = d.state;
+    } catch(e){}
+}
+setInterval(pollLiveState, 3000);
+pollLiveState();
+
+function frame(now){
+    const W=cv.width,H=cv.height, s=STATES[state]||STATES.idle;
+    const tt=(now-t0)/1000;
+    cx.clearRect(0,0,W,H);
+    const cxx=W/2, cyy=H*0.46, fw=W*0.34, fh=H*0.34;
+    // head glow
+    const pulse = 1 + Math.sin(tt*2.2*s.pulse)*0.06*s.pulse;
+    const g = cx.createRadialGradient(cxx, cyy, 10, cxx, cyy, fw*1.6*pulse);
+    g.addColorStop(0, s.glow); g.addColorStop(0.55, s.glow+'55'); g.addColorStop(1,'transparent');
+    cx.fillStyle = g;
+    cx.beginPath(); cx.ellipse(cxx, cyy, fw*pulse, fh*pulse, 0, 0, Math.PI*2); cx.fill();
+    // face oval
+    cx.fillStyle='rgba(150,130,200,0.30)';
+    cx.beginPath(); cx.ellipse(cxx, cyy, fw, fh, 0, 0, Math.PI*2); cx.fill();
+    // eyes
+    const ey=cyy-fh*0.12, ex=fw*0.42, er=8+4*Math.abs(Math.sin(tt*1.6*s.pulse));
+    for(const dir of [-1,1]){
+        const eg=cx.createRadialGradient(cxx+dir*ex,ey,1,cxx+dir*ex,ey,er*2.2);
+        eg.addColorStop(0,s.eye); eg.addColorStop(0.4,s.eye+'aa'); eg.addColorStop(1,'transparent');
+        cx.fillStyle=eg; cx.beginPath(); cx.arc(cxx+dir*ex,ey,er*2.2,0,Math.PI*2); cx.fill();
+        cx.fillStyle=s.eye; cx.beginPath(); cx.arc(cxx+dir*ex,ey,er*0.5,0,Math.PI*2); cx.fill();
+    }
+    // mouth (animates on speaking)
+    const mw = fw*0.4, mo = state==='speaking' ? (4+6*Math.abs(Math.sin(tt*9))) : 2;
+    cx.fillStyle='rgba(180,140,220,0.5)';
+    cx.beginPath(); cx.ellipse(cxx, cyy+fh*0.45, mw, mo, 0, 0, Math.PI*2); cx.fill();
+    // forehead "constellation" sparkle (cosmetic nod to the native head)
+    cx.fillStyle='rgba(220,230,255,'+(0.3+0.3*Math.sin(tt*1.3))+')';
+// homev2a: halo ("benediction") over the head removed per operator.
+
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+<div id="lite-voice-bar" style="position:fixed;bottom:8px;left:8px;right:8px;display:flex;gap:8px;align-items:center;font:12px monospace;color:#9fc7b0;background:rgba(8,14,11,.85);border:1px solid #2e4d3c;border-radius:6px;padding:6px 10px;">
+  <span id="lv-status">SPACE to talk</span>
+  <span id="lv-text" style="flex:1;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+  <label style="display:flex;gap:4px;align-items:center;white-space:nowrap;cursor:pointer;"><input type="checkbox" id="lv-save">save note</label>
+  <select id="lv-model" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;font:11px monospace;max-width:180px;"></select>
+</div>
+<script>
+// homev1f — Lite voice parity. Space toggles record; audio is captured as
+// raw PCM and packed into a 16k mono WAV in-page (same format the native
+// parlor feeds whisper), POSTed to /api/lite/turn, and the reply WAV plays
+// while the face animates. Entirely same-origin, entirely on-device.
+(function(){
+  // B-track PIN-on-Lite: the face is the front door, so the gate is here.
+  // Token comes from a PIN unlock (overlay) or ?lt= on a stage URL (OBS).
+  var q0 = new URLSearchParams(location.search);
+  if (q0.get('lt')) sessionStorage.setItem('liteToken', q0.get('lt'));
+  window.liteToken = function(){ return sessionStorage.getItem('liteToken') || ''; };
+  function pinOverlay(){
+    if (document.getElementById('lite-pin-ov')) return;
+    var ov = document.createElement('div');
+    ov.id = 'lite-pin-ov';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(8,14,11,.96);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font:13px monospace;color:#9fc7b0;';
+    ov.innerHTML = '<div style="letter-spacing:.15em;">FIRST MATE · LOCKED</div>'
+      + '<input id="lite-pin-in" type="password" inputmode="numeric" placeholder="room PIN" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:8px 12px;font:16px monospace;text-align:center;letter-spacing:.3em;width:160px;">'
+      + '<button class="lb-btn" style="padding:6px 18px;cursor:pointer;" onclick="liteUnlock()">unlock</button>'
+      + '<div id="lite-pin-msg" style="font-size:11px;color:#d4c879;"></div>';
+    document.body.appendChild(ov);
+    document.getElementById('lite-pin-in').addEventListener('keydown', function(e){ if(e.key==='Enter') liteUnlock(); });
+    setTimeout(function(){ document.getElementById('lite-pin-in').focus(); }, 50);
+  }
+  window.liteUnlock = async function(){
+    var pin = document.getElementById('lite-pin-in').value;
+    try{
+      var r = await fetch('/api/lite/unlock',{method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:pin})});
+      var d = await r.json();
+      if(!r.ok){ document.getElementById('lite-pin-msg').textContent = d.detail||'wrong PIN'; return; }
+      sessionStorage.setItem('liteToken', d.token);
+      var ov = document.getElementById('lite-pin-ov'); if(ov) ov.remove();
+    }catch(e){ document.getElementById('lite-pin-msg').textContent = 'error: '+e.message; }
+  };
+  if (!window.liteToken()) pinOverlay();
+  var recording=false, ctx=null, proc=null, src=null, stream=null, chunks=[];
+  var status=document.getElementById('lv-status'), text=document.getElementById('lv-text');
+  function setS(m){ if(status) status.textContent=m; }
+  function wavFromFloat32(buffers, inRate){
+    var len=0; buffers.forEach(function(b){len+=b.length;});
+    var pcm=new Float32Array(len), o=0;
+    buffers.forEach(function(b){pcm.set(b,o); o+=b.length;});
+    var rate=16000, ratio=inRate/rate, outLen=Math.floor(pcm.length/ratio);
+    var ds=new Int16Array(outLen);
+    for(var i=0;i<outLen;i++){ var v=pcm[Math.floor(i*ratio)]; v=Math.max(-1,Math.min(1,v)); ds[i]=v<0?v*0x8000:v*0x7FFF; }
+    var buf=new ArrayBuffer(44+ds.length*2), dv=new DataView(buf);
+    function str(off,s){for(var i=0;i<s.length;i++)dv.setUint8(off+i,s.charCodeAt(i));}
+    str(0,'RIFF'); dv.setUint32(4,36+ds.length*2,true); str(8,'WAVE'); str(12,'fmt ');
+    dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+    dv.setUint32(24,rate,true); dv.setUint32(28,rate*2,true); dv.setUint16(32,2,true);
+    dv.setUint16(34,16,true); str(36,'data'); dv.setUint32(40,ds.length*2,true);
+    new Int16Array(buf,44).set(ds);
+    return new Blob([buf],{type:'audio/wav'});
+  }
+  async function start(){
+    try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+    catch(e){ setS('mic blocked: '+e.message); return; }
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    src=ctx.createMediaStreamSource(stream);
+    proc=ctx.createScriptProcessor(4096,1,1);
+    chunks=[]; proc.onaudioprocess=function(e){ chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(proc); proc.connect(ctx.destination);
+    recording=true; if(window.setState) setState('listening'); setS('listening… SPACE to send');
+  }
+  async function stopAndSend(){
+    recording=false;
+    var rate=ctx.sampleRate;
+    try{ proc.disconnect(); src.disconnect(); stream.getTracks().forEach(function(t){t.stop();}); ctx.close(); }catch(e){}
+    if(window.setState) setState('thinking'); setS('thinking…');
+    var wav=wavFromFloat32(chunks,rate); chunks=[];
+    try{
+      var sv=document.getElementById('lv-save');
+      var r=await fetch('/api/lite/turn'+((sv&&sv.checked)?'?save=1':''),{method:'POST',credentials:'same-origin',headers:{'x-lite-token':window.liteToken()},body:wav});
+      var d=await r.json();
+      if(!r.ok){ setS('error'); text.textContent=(d.detail||'turn failed'); if(window.setState) setState('idle'); return; }
+      text.textContent='you: '+(d.you||'…')+'   fm: '+(d.fm||'');
+      if(d.audio_b64){
+        var a=new Audio('data:audio/wav;base64,'+d.audio_b64);
+        if(window.setState) setState('speaking');
+        a.onended=function(){ if(window.setState) setState('idle'); setS('SPACE to talk'); };
+        a.play();
+      } else { if(window.setState) setState('idle'); setS('SPACE to talk (reply had no audio)'); }
+    }catch(e){ setS('error: '+e.message); if(window.setState) setState('idle'); }
+  }
+  window.addEventListener('keydown',function(e){
+    if(e.code!=='Space') return;
+    var el=e.target, t=el&&el.tagName, ty=(el&&el.type)||'';
+    // typing fields keep their space; everything else yields to talk
+    if((t==='INPUT'&&ty!=='checkbox'&&ty!=='button')||t==='SELECT'||t==='TEXTAREA') return;
+    // homev2c: Space was ALSO activating whatever was focused (buttons,
+    // checkboxes toggling mid-sentence). Take the key fully: blur the
+    // focused control and consume the event before it can click anything.
+    e.preventDefault(); e.stopPropagation();
+    if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+    if(!recording) start(); else stopAndSend();
+  }, true);
+  // model picker: the parlor ROLE, system router underneath
+  fetch('/api/lite/model',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
+    var sel=document.getElementById('lv-model'); if(!sel) return;
+    (d.models||[]).forEach(function(m){
+      var o=document.createElement('option'); o.value=m.name;
+      o.textContent=m.name+(m.cloud?'  [cloud]':''); if(m.name===d.selected) o.selected=true;
+      sel.appendChild(o);
+    });
+    sel.onchange=function(){
+      fetch('/api/lite/model',{method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({model:sel.value})})
+        .then(function(r){return r.json();}).then(function(d){ if(d.note) setS(d.note); });
+    };
+  }).catch(function(){});
+})();
+
+// homev1h — Twitch chat on stage. ?chat=<channel> joins read-only
+// (anonymous IRC server-side, nothing about you sent) and shows a ticker;
+// &autochat=1 lets the co-host answer the newest question in voice every
+// ~25s. The clip that travels: chat asks, the head answers, all local.
+(function(){
+  var q = new URLSearchParams(location.search);
+  var raw = q.get('chat')||'';
+  if(!raw) return;
+  // ?chat=channel (twitch) | ?chat=irc:host:port/#chan | ?chat=kick:... (when live)
+  var platform='twitch', ch=raw;
+  var ci = raw.indexOf(':');
+  if(ci>0 && !/^\d/.test(raw.slice(ci+1))){ platform = raw.slice(0,ci); ch = raw.slice(ci+1); }
+  fetch('/api/stream/chat',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({platform:platform,channel:ch})}).catch(function(){});
+  var box = document.createElement('div');
+  box.style.cssText='position:fixed;bottom:46px;left:8px;max-width:46vw;font:11px monospace;color:#9fc7b0;text-shadow:0 1px 2px #000;pointer-events:none;';
+  document.body.appendChild(box);
+  var lastAnswered = 0, busy = false;
+  async function tick(){
+    try{
+      var r = await fetch('/api/stream/chat',{credentials:'same-origin'});
+      var d = await r.json();
+      var msgs = d.messages||[];
+      box.innerHTML = msgs.slice(-4).map(function(m){
+        return '<div><b>'+m.user+':</b> '+m.text.replace(/[<>&]/g,'')+'</div>';
+      }).join('');
+      if(q.get('autochat')==='1' && !busy){
+        var qs = msgs.filter(function(m){return m.ts>lastAnswered && /\?\s*$/.test(m.text);});
+        if(qs.length){
+          var m = qs[qs.length-1]; lastAnswered = m.ts; busy = true;
+          if(window.setState) setState('thinking');
+          var rr = await fetch('/api/lite/say',{method:'POST',credentials:'same-origin',
+            headers:{'Content-Type':'application/json','x-lite-token':window.liteToken()},
+            body:JSON.stringify({text:'A stream viewer named '+m.user+' asks: '+m.text+' Answer briefly for a live audience.'})});
+          var dd = await rr.json();
+          if(dd.audio_b64){
+            var au = new Audio('data:audio/wav;base64,'+dd.audio_b64);
+            if(window.setState) setState('speaking');
+            au.onended=function(){ if(window.setState) setState('idle'); busy=false; };
+            au.play();
+          } else { if(window.setState) setState('idle'); busy=false; }
+        }
+      }
+    }catch(e){}
+    setTimeout(tick, 4000);
+  }
+  tick();
+})();
+</script>
+{% endblock %}

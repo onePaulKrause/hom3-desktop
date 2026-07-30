@@ -1,0 +1,157 @@
+==========================================
+              #########
+              #########
+              #########
+    #########           #########
+    #########           #########
+    #########           #########
+
+            H   O   M   3
+   three blocks. one house. yours.
+                 1<3
+==========================================
+
+**Offline install by default - fall back to PyPI. (macOS requires online. Vendors same pinned versions.)**
+
+[ !0 ]  GOT THIS FROM GITHUB? This guide is written for the official
+        HOM3 zip from hom3.org (same tree, vendored wheels, SHA-published).
+        Cloned the repo instead? Install path is in README.md — then
+        come back here; everything from section 3 on applies to you too.
+
+[ !1 ]  DOWNLOADED ZIP>?FIRST: FULLY UNZIP. Right-click the HOM3 zip -> "Extract All"
+       (Windows) or unzip it fully (Mac/Linux), then open the HOM3
+       folder. Running from inside the zip view is the #1 cause of
+       "it won't start."
+
+CONTENTS
+--------
+  PAGE ONE - ALL YOU NEED
+    1. Verify your copy
+    2. First launch
+    3. The ceremony
+  THE DEEPER DIVE
+    4. Every time after
+    5. Your house, your rooms
+    6. Agents on a budget
+    7. Your data, your rules
+    8. If something won't run
+    9. License and terms
+
+[ 1 ]  VERIFY YOUR COPY - THE REAL SECURITY IS SHA
+--------------------------------------------------
+  Before you run anything, prove your copy is the real one. Not a
+  padlock icon. Not an app store's word. Disregard Apple pop-Window-
+Do the Math, on your own machine:
+
+    Mac/Linux Terminal:   shasum -a 256 <your-zip-name>.zip
+    Windows PowerShell:   certutil -hashfile <your-zip-name>.zip SHA256
+
+  Compare the output against the published hash at  hom3.org/sha/
+  If they match, no one altered your copy -- not a mirror, not a man
+  in the middle, not us. Ten seconds. Own it.
+
+  Need a terminal? Mac: Cmd+Space, type "Terminal". Windows: Start,
+  type "PowerShell". Tip: type `cd ` (with a space), drag this folder
+  onto the window, press Enter -- you are now "in" the folder.
+
+[ 2 ]  FIRST LAUNCH
+--------------------------------------------------
+  MAC -- Apple blocks software it hasn't approved. HOM3 doesn't ask
+  Apple's permission to run on YOUR machine; that's rather the point.
+  One of these, one time only:
+     EASIEST:  RIGHT-CLICK "START-HOM3-Mac.command" -> Open -> "Open"
+     CLEANEST: in Terminal, inside this folder, paste:
+                  xattr -dr com.apple.quarantine .
+               From then on double-click works like it always should.
+
+  WINDOWS -- double-click "START-HOM3-Windows.cmd".
+     (SmartScreen: "More info" -> "Run anyway". Same goodbye,
+      different doorman.)
+
+  LINUX -- in Terminal, inside this folder:   ./START-HOM3-Linux.sh
+
+  Setup builds from the bundled vendored-wheels folder -- no network
+  needed where wheels are included. If your system is missing
+  anything (Python 3 is the usual suspect), the launcher says
+  exactly what.
+
+[ 3 ]  THE CEREMONY (first run, all platforms)
+--------------------------------------------------
+  Setup builds your house (a few minutes), then your browser opens
+  the WELCOME page at a local address -- your machine only:
+    - Choose your PIN. One PIN, two locks: front door + signing key.
+      Changeable (and splittable, for the advanced) later in
+      Settings.
+    - Print the KEEPSAKE CARD. Pen and paper only. PIN hint, blob
+      location. Fold it. No cloud will ever hold your recovery.
+    - Add AI keys, or skip. Fetch the voice, or skip. HOM3 never
+      picks an AI provider for you -- connect the models you choose,
+      or none.
+  When your PIN sets, the house plays your anthem. Want your own
+  song at the threshold? Drop any file at  data/anthem.mp3  before
+  install. Frank works.
+
+[ 4 ]  EVERY TIME AFTER
+--------------------------------------------------
+    Start:  Mac     -- double-click START-HOM3-Mac.command
+                       (drag HOM3.app to your Dock)
+            Windows -- the HOM3 shortcut on your Desktop
+                       (pin to taskbar)
+            Linux   -- HOM3 in your app menu
+    Stop:   the power control in the dock -- or close the Terminal.
+    Update: verify the new zip's SHA first. Always. Then:
+              Mac/Linux:  ./scripts/update.sh <new>.zip
+              Windows:    .\scripts\update.ps1 <new>.zip
+            Updates replace code only. Your data is never touched,
+            and the previous zip is your rollback -- apply it the
+            same way.
+
+[ 5 ]  YOUR HOUSE, YOUR ROOMS
+--------------------------------------------------
+  HOM3 ships feature-rich on boot: Office, Library, Vault, Media,
+  Stream, Create, Arcade, Helm, Comms, Legacy and more. Don't want a
+  room? Settings -> hide tabs -- deselect anything; nothing is
+  deleted, rooms wait until wanted. The voice, the soundtrack, the
+  models: all swappable in Settings. The logbook witnesses; the
+  chain anchors; the gates only guard the moments that matter.
+
+[ 6 ]  AGENTS ON A BUDGET
+--------------------------------------------------
+  Define bots, group them into teams, dispatch bounded runs. Every
+  run carries hard ceilings -- tokens, cost, time, turns -- and the
+  budget guard checks BEFORE each turn, not after, so a runaway loop
+  cannot eat your wallet. Local models cost nothing; cloud models
+  spend only inside the fences you set.
+
+[ 7 ]  YOUR DATA, YOUR RULES
+--------------------------------------------------
+  Everything HOM3 records lives in the data folder -- logbook,
+  chain, settings, media -- and only there. Nothing leaves your
+  machine unless you explicitly send it. No accounts, no telemetry,
+  no tracking. Back up the data folder and you have backed up your
+  world.
+
+[ 8 ]  IF SOMETHING WON'T RUN
+--------------------------------------------------
+  If Hom3 fails, it happens honestly. A feature that cannot run on your machine
+  says why -- nothing pretends. Voice features wait until you
+  configure your own models. LoRa mesh support is included but
+  transmits nothing until you turn it on.
+
+[ 9 ]  LICENSE AND TERMS
+--------------------------------------------------
+  Source tree: LICENSE (HOM3 Personal Source License 1.0.0).
+ Official zip: additionally governed by the EULA.
+ anything else to get started -- deeper guides in docs/. 
+
+--------------------------------------------------
+            built in good faith, shipped with love
+
+                       0n3 ✝️
+
+         "the record outlives the institution"
+--------------------------------------------------
+
+
+Sincerely,
+Paul Krause

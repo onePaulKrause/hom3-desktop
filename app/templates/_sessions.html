@@ -1,0 +1,44 @@
+{% if running_runs %}
+<div class="session-list">
+    {% for r in running_runs %}
+    <div class="session-row running" onclick="openRunModal('{{ r.id }}')">
+        <div class="session-head">
+            <span class="session-name">▶ {{ r.name }}</span>
+            <span class="session-id">{{ r.id }}</span>
+            <span class="session-team">[{{ r.team_id }}]</span>
+            <button class="kill-btn" onclick="event.stopPropagation(); killRun('{{ r.id }}')">KILL</button>
+        </div>
+        <div class="session-goal">{{ r.goal }}</div>
+        <div class="session-step">
+            <span class="speaker">{{ r.last_speaker or '...' }}</span>
+            {{ r.last_step or 'initializing...' }}
+        </div>
+        <div class="session-meters">
+            <span>turn {{ r.turn }}/{{ r.max_turns }}</span>
+            <span>tok {{ r.tokens_used }}/{{ r.max_tokens }}</span>
+            <span>$ {{ "%.4f"|format(r.cost_usd) }}/{{ "%.2f"|format(r.max_cost_usd) }}</span>
+        </div>
+        <div class="bar">
+            <div class="bar-fill" style="width: {{ (r.tokens_used / r.max_tokens * 100)|round(1) }}%"></div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty">no active runs · dispatch a team below</div>
+{% endif %}
+
+{% if recent_runs %}
+<div class="history-head">RECENT RUNS</div>
+<div class="history">
+    {% for r in recent_runs %}
+    <div class="history-row status-{{ r.status }}" onclick="openRunModal('{{ r.id }}')">
+        <span class="hstatus">{{ r.status }}</span>
+        <span class="hname">{{ r.name }}</span>
+        <span class="hteam">{{ r.team_id }}</span>
+        <span class="hcost">${{ "%.4f"|format(r.cost_usd) }}</span>
+        <span class="htok">{{ r.tokens_used }}t</span>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}

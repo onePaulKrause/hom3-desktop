@@ -1,0 +1,28 @@
+.media1{border:1px solid var(--hom3-line,#22384f);background:var(--hom3-panel,#0d1826);color:var(--hom3-fg,#d8e4f0);font-family:ui-monospace,Menlo,Consolas,monospace;margin-bottom:14px;overflow:hidden}
+.m1-fork{display:flex;min-height:320px;position:relative}
+.m1-opt{flex:1;border:0;cursor:pointer;color:#081018;display:flex;flex-direction:column;align-items:center;justify-content:center;font:inherit;transition:flex .36s ease}
+.m1-stream{background:#63b3d1}.m1-create{background:#e8a33d}
+.m1-opt:hover{filter:brightness(1.08)}
+.m1-opt.win{flex:6}
+.m1-verb{font-size:clamp(2.4rem,9vw,5rem);font-weight:700;letter-spacing:.14em;line-height:1}
+.m1-cap{letter-spacing:.5em;opacity:.75;margin-top:8px;font-size:.9rem}
+.m1-seg{display:flex;height:64px;border-bottom:1px solid #22384f}
+.m1-seg-b{flex:1;background:none;border:0;border-right:1px solid #22384f;color:#8fa8bf;font:inherit;font-size:1.3rem;font-weight:700;letter-spacing:.3em;cursor:pointer}
+.m1-seg-b:last-child{border-right:0}
+.m1-seg-b.on{color:#081018}.m1-seg-b.on:first-child{background:#63b3d1}.m1-seg-b.on:last-child{background:#e8a33d}
+.m1-pane{padding:16px}
+.m1-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.m1-tile{aspect-ratio:16/10;background:#16283f;border:1px solid #22384f;position:relative;display:flex;align-items:flex-end;padding:8px;font-size:11px;letter-spacing:.1em}
+.m1-tile.ok{border-color:#63b3d1}
+.m1-tick{position:absolute;top:6px;right:6px;font-size:10px;color:#63b3d1;border:1px solid #63b3d1;padding:1px 5px}
+.m1-name{word-break:break-all;opacity:.85}
+.m1-empty{opacity:.5;padding:8px}
+.m1-caps{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}
+.m1-cap-b{min-height:26vh;background:none;border:1px solid #22384f;color:#d8e4f0;font:inherit;font-size:1.4rem;font-weight:700;letter-spacing:.3em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+.m1-cap-b:hover,.m1-cap-b.rec{border-color:#e8a33d;color:#e8a33d}
+.m1-badge{font-size:10px;letter-spacing:.2em;opacity:.6;font-weight:400}
+.m1-dot{width:12px;height:12px;border-radius:50%;background:#22384f}
+.m1-cap-b.rec .m1-dot{background:#e8a33d;animation:m1pulse 1.1s infinite}
+@keyframes m1pulse{50%{opacity:.25}}
+.m1-timer{font-size:12px;letter-spacing:.15em;opacity:.7;font-weight:400;min-height:14px}
+@media (prefers-reduced-motion:reduce){.m1-opt,.m1-cap-b.rec .m1-dot{transition:none;animation:none}}

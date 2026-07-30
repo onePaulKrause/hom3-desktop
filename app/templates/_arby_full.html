@@ -1,0 +1,139 @@
+<!-- Source status strip -->
+<div class="arby-sources">
+    {% for s in snap.sources %}
+    <span class="arby-source">
+        <span class="src-dot {{ 'live' if s.state.startswith('live') or s.state.startswith('cached') else ('notimpl' if s.state == 'not_impl' else 'err') }}"></span>
+        <span class="src-name">{{ s.name }}</span>
+        <span class="src-state">{{ s.state }}</span>
+    </span>
+    {% endfor %}
+    <span class="arby-age">
+        snapshot age: {{ snap.age_seconds if snap.ts else '--' }}s
+    </span>
+</div>
+
+<div class="arby-grid">
+
+    <!-- FUNDING SPREADS -->
+    <section class="arby-section">
+        <div class="arby-section-head">
+            <h3>FUNDING SPREADS</h3>
+            <span class="arby-section-sub">cross-venue · net of 4 fee events</span>
+        </div>
+        {% if snap.funding %}
+        {% for o in snap.funding %}
+        <div class="arby-row sev-{{ o.severity }}">
+            <div class="arby-row-main">
+                <span class="arby-asset">{{ o.asset }}</span>
+                <span class="arby-edge">NET +{{ o.net_8h_bp }}bp / 8h</span>
+            </div>
+            <div class="arby-row-detail">
+                L:<span style="color:{{ VENUES[o.long_venue].color }}">{{ VENUES[o.long_venue].name }}</span>
+                ({{ "%.4f"|format(o.long_rate_hourly * 100) }}%/h)
+                · S:<span style="color:{{ VENUES[o.short_venue].color }}">{{ VENUES[o.short_venue].name }}</span>
+                ({{ "%.4f"|format(o.short_rate_hourly * 100) }}%/h)
+                · gross {{ o.gross_8h_bp }}bp - {{ o.fee_bp }}bp fees = <b>{{ o.net_8h_bp }}bp net</b>
+                · OI ${{ "%.1f"|format(o.open_interest_usd / 1e6) }}M
+            </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="empty">no profitable funding spreads · market flat</div>
+        {% endif %}
+    </section>
+
+    <!-- STABLECOIN DEPEGS -->
+    <section class="arby-section">
+        <div class="arby-section-head">
+            <h3>STABLECOIN DEPEGS</h3>
+            <span class="arby-section-sub">deviation from $1.00 · net of swap + gas</span>
+        </div>
+        {% if snap.depegs %}
+        {% for o in snap.depegs %}
+        <div class="arby-row sev-{{ o.severity }}">
+            <div class="arby-row-main">
+                <span class="arby-asset">{{ o.symbol }}</span>
+                <span class="arby-edge {{ 'ok' if o.net_edge_bp > 0 else 'bad' }}">{{ o.net_edge_bp }}bp net</span>
+            </div>
+            <div class="arby-row-detail">
+                ${{ "%.5f"|format(o.price) }} on {{ o.chain }}
+                · dev {{ o.deviation_pct }}%
+                · {{ o.direction }}
+                · redeem: {{ o.redeem_delay }}
+            </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="empty">all stables within peg tolerance</div>
+        {% endif %}
+    </section>
+
+    <!-- LST DISCOUNTS -->
+    <section class="arby-section">
+        <div class="arby-section-head">
+            <h3>LST DISCOUNTS</h3>
+            <span class="arby-section-sub">vs SOL · approximate (stake pool NAV not queried)</span>
+        </div>
+        {% if snap.lsts %}
+        {% for o in snap.lsts %}
+        <div class="arby-row sev-{{ o.severity }}">
+            <div class="arby-row-main">
+                <span class="arby-asset">{{ o.symbol }}</span>
+                <span class="arby-edge {{ 'ok' if o.discount_pct > 0 else '' }}">
+                    {% if o.discount_pct > 0 %}-{{ "%.3f"|format(o.discount_pct) }}%{% else %}+{{ "%.3f"|format(-o.discount_pct) }}%{% endif %}
+                </span>
+            </div>
+            <div class="arby-row-detail">
+                {{ o.venue }}
+                · ${{ "%.4f"|format(o.price) }} (SOL ${{ "%.2f"|format(o.sol_price) }})
+                · unstake {{ o.unstake_days }}d
+                · staking APY {{ o.staking_apy }}%
+                · net {{ "%.3f"|format(o.net_edge_pct) }}%
+            </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="empty">no LST price data available</div>
+        {% endif %}
+    </section>
+
+    <!-- FOREX (placeholder) -->
+    <section class="arby-section arby-placeholder">
+        <div class="arby-section-head">
+            <h3>FOREX <span class="placeholder-badge">SOON</span></h3>
+            <span class="arby-section-sub">FX carry & cross-venue spot arbitrage</span>
+        </div>
+        <div class="placeholder-body">
+            <div class="placeholder-icon">⚑</div>
+            <div class="placeholder-text">
+                Planned strategies:<br>
+                · Carry trade signals (high-yield vs low-yield rate differentials)<br>
+                · Spot arb across OANDA / IBKR / Kraken FX<br>
+                · CPI/NFP event volatility plays<br>
+                · Stablecoin-FX basis (USDT/MXN, USDC/BRL)
+            </div>
+            <div class="placeholder-foot">data sources to wire: ECB, Fed rates, forex.com feeds</div>
+        </div>
+    </section>
+
+    <!-- v11: POLYMARKET -- live data -->
+    <div class="arby-polymarket-region"
+         hx-get="/partials/polymarket_full"
+         hx-trigger="load, every 60s"
+         hx-swap="innerHTML">
+        <section class="arby-section">
+            <div class="arby-section-head">
+                <h3>POLYMARKET</h3>
+                <span class="arby-section-sub">loading live data...</span>
+            </div>
+        </section>
+    </div>
+
+</div>
+
+<!-- Alert data for JS -->
+<div id="scanner-data"
+     data-severity="{{ snap.top_severity }}"
+     data-critical="{{ snap.critical_count }}"
+     data-warn="{{ snap.warn_count }}"
+     style="display:none"></div>
