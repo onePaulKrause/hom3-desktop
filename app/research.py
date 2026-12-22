@@ -1,5 +1,5 @@
 """
-v14 Research module -- Tier 1 tools for Paul/Paulie's research workstation.
+Research module -- the tools of the Research page.
 
 Sources:
   - Yahoo Finance (yfinance) -- stock quotes, charts, fundamentals
@@ -65,7 +65,7 @@ YF_QUOTE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
 YF_QUOTE_SUMMARY_URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{symbol}"
 
 YF_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; LLMOpsResearch/1.0)",
+    "User-Agent": "Mozilla/5.0 (compatible; HOM3-Research/1.0)",
     "Accept": "application/json",
 }
 
@@ -353,7 +353,7 @@ FRED_SERIES = {
 }
 
 
-# home2f: Yahoo symbols for macro series that are market-priced, so the
+# Yahoo symbols for macro series that are market-priced, so the
 # macro tool returns data WITHOUT a FRED key (the operator's WTI / yields /
 # VIX examples). FRED is still preferred + needed for non-market series
 # (CPI, M2, GDP, unemployment, fed funds rate itself).
@@ -367,7 +367,7 @@ _MACRO_YAHOO_FALLBACK = {
 async def fred_series(series_id: str, observations: int = 30) -> dict:
     """Fetch the latest N observations for a FRED series.
 
-    home2f: if no FRED key is configured, market-priced series
+    If no FRED key is configured, market-priced series
     (WTI/10y/VIX) fall back to Yahoo so the macro tool still returns data.
     Non-market series (CPI, M2, GDP, fed funds rate, unemployment) require
     the free FRED key -- the response says so clearly with a link.
@@ -472,9 +472,7 @@ def fred_catalog() -> dict:
 # =============================================================================
 
 NEWS_FEEDS = [
-    # home2f: the old Reuters feeds endpoint was shut down by Reuters
-    # (returns dead) -- that's why news "never worked." Replaced dead/moved
-    # feeds with currently-live public RSS endpoints.
+    # Public RSS endpoints
     {"id": "cnbc_top",         "name": "CNBC Top News",
      "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114"},
     {"id": "cnbc_finance",     "name": "CNBC Finance",
@@ -560,7 +558,7 @@ def _parse_rss(text: str) -> list[dict]:
 
 
 # =============================================================================
-# v20: Earnings calendar (Yahoo Finance)
+# Earnings calendar (Yahoo Finance)
 # =============================================================================
 # Yahoo's calendar endpoint returns upcoming earnings reports for a symbol.
 # Useful for: pre-earnings IV plays, scheduling research, watchlist alerts.

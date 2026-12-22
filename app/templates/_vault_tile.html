@@ -58,13 +58,11 @@
         {% endif %}
     {% else %}
         <div style="color: var(--ink-dim); font-size: 0.9em; padding: 8px 0;">
-            No watched wallets yet.
-            <code style="font-size: 0.82em;">POST /api/vault/wallets</code>
-            then add addresses.
+            No watched wallets yet. Add a public address below.
         </div>
     {% endif %}
 
-    <!-- home2g: watch-only multi-chain address viewer. The input PHYSICALLY
+    <!-- watch-only multi-chain address viewer. The input PHYSICALLY
          rejects private keys / seed phrases (validated server-side too). -->
     <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule);">
         <div style="font-size: 0.82em; color: var(--ink-dim); margin-bottom: 6px;">
@@ -90,8 +88,8 @@
 
     <div style="margin-top: 8px; font-size: 0.78em; color: var(--ink-dim);">
         Watch-only, multi-chain. Balances use known public endpoints
-        (Esplora / EVM RPC / Solana RPC). Hardware wallets (Ledger / Trezor /
-        Coldcard) in a later pass. This field cannot accept a private key.
+        (Esplora / EVM RPC / Solana RPC). For a hardware wallet, add its
+        public address. This field cannot accept a private key.
     </div>
 </div>
 
@@ -114,13 +112,13 @@ async function vaultValidateAddr() {
         const d = await r.json();
         if (d.ok) {
             _vaultAddrValid = true; _vaultAddrChain = d.chain;
-            status.innerHTML = `<span style="color:#5a9;">✓ ${d.chain} ${d.kind} — watch-only</span>`;
+            status.innerHTML = `<span style="color:#5a9;">\u2713 ${H3E(d.chain)} ${H3E(d.kind)} \u2014 watch-only</span>`;
             btn.disabled = false;
         } else if (d.private_key_rejected) {
             // The safety property firing — loud, distinct from a format error.
             status.innerHTML = `<span style="color:#e55; font-weight:600;">⛔ REJECTED — that looks like a PRIVATE KEY or seed phrase. This field is watch-only and will never accept one. Keep secrets cold.</span>`;
         } else {
-            status.innerHTML = `<span style="color:var(--ink-dim);">${d.reason || 'not a recognized address'}</span>`;
+            status.innerHTML = `<span style="color:var(--ink-dim);">${H3E(d.reason || "") || 'not a recognized address'}</span>`;
         }
     } catch (e) {
         status.textContent = 'validation error: ' + e.message;
@@ -166,7 +164,7 @@ async function vaultAddAddr() {
         } else {
             const d = await r.json();
             if (r.status === 422) {
-                status.innerHTML = `<span style="color:#e55; font-weight:600;">⛔ ${d.detail}</span>`;
+                status.innerHTML = `<span style="color:#e55; font-weight:600;">\u26d4 ${H3E(d.detail)}</span>`;
             } else {
                 status.textContent = 'failed: ' + (d.detail || r.status);
             }

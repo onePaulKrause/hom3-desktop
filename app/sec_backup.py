@@ -1,12 +1,13 @@
-"""Encrypted recovery blob (homev1o, security tool 6).
+"""Encrypted recovery blob (security tool 6).
 
 One passphrase -> one file -> a new machine. Format:
   b"HOMEBLOB1" | 16B scrypt salt | 12B AESGCM nonce | ciphertext(zip)
-KDF: scrypt n=2**14 r=8 p=1 (interactive-grade; the blob also lives on
-YOUR disk — this is defense for the copy you put on a USB stick).
-Contents: data/*.json + ops/arena/vc *.db + firstmate/data — config,
-chains, device card. NOT models (re-downloadable, hash-pinned) and NOT
-media (operator's call; can be huge) — stated, not hidden.
+  (HOMEBLOB2 is the same with Argon2id, 256 MiB, in place of scrypt; new
+  blobs are made with it and both can be restored.)
+Contents: the databases, settings and locked keys in data/, and
+firstmate/data. NOT in it: models (re-downloadable, hash-pinned), pictures,
+sound and video of any room (they can be huge; their lists are in it), the
+portal's browser profile, the copies in data/backups, and .env.
 RESTORE never overwrites a live install: it stages to restore_staged/ and
 the operator moves files deliberately. Sovereignty includes the right to
 not have your running system clobbered by a button.
@@ -16,6 +17,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -27,7 +29,7 @@ MAGIC = b"HOMEBLOB2"  # v2: Argon2id (v1 was scrypt; still restorable)
 
 
 def _derive(passphrase: str, salt: bytes) -> bytes:
-    # Overwatch Flag 3: the blob can restore recovery-critical material,
+    # Review Flag 3: the blob can restore recovery-critical material,
     # so its KDF must match the vault, not be a weaker door to the same
     # house. Argon2id (the vault family) at 256 MiB — far past scrypt
     # n=2^14. The magic byte records the KDF so old blobs still restore.
@@ -38,9 +40,18 @@ def _derive(passphrase: str, salt: bytes) -> bytes:
         hash_len=32, type=Type.ID)
 
 
+# Folders of data/ that stay out: copies of what is in the blob already,
+# files waiting to be put in place, a browser's own files
+LEFT_OUT = {"backups", "restore_staged", "portal"}
+# Folders whose pictures, sound and video stay out; their lists are kept
+MEDIA = {"media", "music", "creator", "received", "blobs", "thumbnails"}
+KEPT = (".json", ".db", ".txt")
+
+
 def _collect() -> bytes:
+    from app import backup
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z, tempfile.TemporaryDirectory() as tmp:
         roots = [(DATA, "data"), (FMDATA, "firstmate_data")]
         for base, arc in roots:
             if not base.exists():
@@ -49,20 +60,30 @@ def _collect() -> bytes:
                 if not f.is_file():
                     continue
                 rel = f.relative_to(base)
-                # skip media payloads + restore staging; keep their sidecars
-                parts = set(p.lower() for p in rel.parts)
-                if "media" in parts and f.suffix.lower() != ".json":
+                parts = set(p.lower() for p in rel.parts[:-1])
+                if parts & LEFT_OUT or f.name == ".env":
                     continue
-                if "restore_staged" in parts:
+                if parts & MEDIA and f.suffix.lower() not in KEPT:
                     continue
+                if f.name.endswith(("-wal", "-shm", "-journal")):
+                    continue        # a database's working files: their content is in its copy
                 if f.stat().st_size > 256 * 1024 * 1024:
                     continue  # blob is for state, not bulk
-                z.write(f, f"{arc}/{rel}")
+                src = f
+                if f.suffix.lower() == ".db":
+                    # HOM3 is running: a whole copy of the database as it is
+                    # at one moment, not its file while it is written to
+                    copy = Path(tmp) / f.name
+                    copy.unlink(missing_ok=True)
+                    backup._safe_copy(f, copy)
+                    src = copy if copy.exists() else f
+                z.write(src, f"{arc}/{rel}")
         z.writestr("MANIFEST.json", json.dumps({
             "created_unix": int(time.time()),
             "schema": "homeblob/v1",
             "excludes": ["models (hash-pinned, re-downloadable)",
-                          "media payloads (operator's call; sidecars included)"],
+                          "pictures, sound and video (their lists are included)",
+                          "the portal's browser profile", "data/backups", ".env"],
         }, indent=1))
     return buf.getvalue()
 
@@ -79,7 +100,7 @@ def create(passphrase: str) -> bytes:
 
 def restore_stage(blob: bytes, passphrase: str) -> dict:
     if not (blob.startswith(MAGIC) or blob.startswith(b"HOMEBLOB1")):
-        return {"ok": False, "error": "not a HOME recovery blob"}
+        return {"ok": False, "error": "not a HOM3 recovery blob"}
     legacy = blob.startswith(b"HOMEBLOB1")
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     ml = len(MAGIC)

@@ -1,7 +1,7 @@
 """
 Comms — cross-Home signed message transport.
 
-ONE substrate, TWO UI affordances (per Overwatch refinement on home0d scope):
+ONE substrate, TWO UI affordances:
   - "Send to Peer" picks a known peer from the trust ring; destination URL
      resolves from the peer's registered endpoint
   - "Send to URL" accepts any URL the operator trusts; same protocol,
@@ -30,7 +30,7 @@ The signature covers everything except the signature field itself, serialized
 as canonical JSON (sorted keys, no whitespace).  Same canonicalization rule
 as logbook events.
 
-Hardening on receive (per home0d scope, refinement #1):
+Hardening on receive:
 
   Unknown signer pubkey         -> 403, no inbox write, emit gateway_reject/v1
   Valid sig but signer revoked  -> 403, emit gateway_reject/v1
@@ -41,7 +41,7 @@ Rate limit: 100 messages/signer/hour at the endpoint.  Configurable in
 app/config.py via COMMS_RATE_LIMIT_PER_HOUR.
 
 Body size cap: 1MB = 1_048_576 bytes.  Conversation events should be tiny.
-Attachments use a different path (Sprint 5+).
+Attachments are not part of a message.
 """
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def build_envelope(
 
 
 # ---------------------------------------------------------------------------
-# Sneakernet (home2s): USB-carry of signed envelopes. No network -- the most
+# Sneakernet: USB-carry of signed envelopes. No network -- the most
 # sovereign transport: write a signed envelope to a file the operator
 # physically carries (USB), import + verify on the other Home. The envelope
 # is the SAME Ed25519-signed substrate as every other transport; sneakernet
@@ -138,7 +138,7 @@ def sneakernet_import(bundle_text: str) -> dict[str, Any]:
     except (ValueError, TypeError):
         raise EnvelopeMalformed("sneakernet bundle is not valid JSON")
     if bundle.get("magic") != SNEAKERNET_MAGIC:
-        raise EnvelopeMalformed("not a HOME sneakernet bundle")
+        raise EnvelopeMalformed("not a HOM3 sneakernet bundle")
     envelope = bundle.get("envelope")
     if not isinstance(envelope, dict):
         raise EnvelopeMalformed("sneakernet bundle missing envelope")
@@ -231,6 +231,35 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(REJECT_SCHEMA)
 
 
+# A sender that keeps being refused cannot grow the logbook. For each
+# sender (its address, else its key) the first REJECT_FULL refusals in
+# REJECT_WINDOW_S seconds are recorded one by one, as before. The rest of
+# that window are only counted, and the count goes into the next refusal
+# that is recorded for that sender ("held").
+REJECT_FULL = 5
+REJECT_WINDOW_S = 600
+_REJECT_MAX_SENDERS = 4096
+_REJECT_SEEN: dict = {}        # (logbook file, sender) -> [window start, recorded, held]
+
+
+def _reject_gate(sender, now: float) -> tuple[bool, int]:
+    """(record this refusal?, refusals held back since the last one recorded)."""
+    st = _REJECT_SEEN.get(sender)
+    if st is None or now - st[0] >= REJECT_WINDOW_S or now < st[0]:
+        held = st[2] if st else 0
+        if st is None and len(_REJECT_SEEN) >= _REJECT_MAX_SENDERS:
+            # room for a new sender: the oldest quarter is forgotten
+            for old in sorted(_REJECT_SEEN, key=lambda k: _REJECT_SEEN[k][0])[:_REJECT_MAX_SENDERS // 4]:
+                del _REJECT_SEEN[old]
+        _REJECT_SEEN[sender] = [now, 1, 0]
+        return True, held
+    if st[1] < REJECT_FULL:
+        st[1] += 1
+        return True, 0
+    st[2] += 1
+    return False, 0
+
+
 def record_reject(
     conn: sqlite3.Connection,
     *,
@@ -242,24 +271,56 @@ def record_reject(
 ) -> int:
     """Record a rejection and emit gateway_reject/v1 to the chain.
 
-    Returns the reject row id.
+    Returns the reject row id (0 when this refusal was only counted:
+    see REJECT_FULL above).
+
+    The preview (the start of a refused message) is sealed at rest
+    to this device's message key when it can be (app/at_rest.py), and the
+    chain entry no longer carries it: what a message said never goes
+    into the logbook, which cannot be changed later.
     """
+    import time as _time
+    _book = ""
+    try:
+        for _row in conn.execute("PRAGMA database_list").fetchall():
+            if _row[1] == "logbook":
+                _book = str(_row[2])
+    except Exception:
+        pass
+    record, held = _reject_gate((_book, str(sender_ip or sender_pubkey or "?")[:80]), _time.time())
+    if not record:
+        return 0
+    if held:
+        notes = (str(notes or "") + " | " if notes else "") + (
+            "%d more from this sender were refused before this one and only counted" % held)
+    preview = str(body_preview or "")[:200]
     cur = conn.execute(
         """INSERT INTO logbook.comms_rejects
            (ts, sender_pubkey, reason, body_preview, sender_ip, notes)
            VALUES (?, ?, ?, ?, ?, ?)""",
-        (_now_iso(), sender_pubkey, reason, body_preview[:200], sender_ip, notes),
+        (_now_iso(), sender_pubkey, reason, "", sender_ip, notes),
     )
     reject_id = cur.lastrowid
+    if preview:
+        kept = False
+        try:
+            from app import at_rest
+            kept = at_rest.keep(conn, "reject", reject_id, preview)
+        except Exception:
+            kept = False
+        conn.execute("UPDATE logbook.comms_rejects SET body_preview = ? WHERE id = ?",
+                     (at_rest.TEXT if kept else preview, reject_id))
 
     # Best-effort chain emission so the rejection has forensic visibility
     try:
         from app import ops_chain
-        ops_chain.emit("gateway_reject/v1", {
+        _entry = {
             "sender_pubkey": sender_pubkey or "<malformed>",
             "reason": reason,
-            "preview": body_preview[:100],
-        })
+        }
+        if held:
+            _entry["held"] = int(held)
+        ops_chain.emit_on(conn, "gateway_reject/v1", _entry)
     except Exception:
         pass
 
@@ -284,6 +345,12 @@ def recent_rejects(
                 "reason": r[3], "body_preview": r[4],
                 "sender_ip": r[5], "notes": r[6],
             })
+    # A preview sealed at rest opens while this device is unlocked
+    try:
+        from app import at_rest
+        at_rest.show_rows(conn, "reject", out, "id", "body_preview")
+    except Exception:
+        pass
     return out
 
 

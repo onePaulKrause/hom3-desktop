@@ -1,5 +1,5 @@
 """
-v14 VC Database -- custom-built tracking of private funding rounds.
+VC Database -- custom-built tracking of private funding rounds.
 
 First scraper: SEC Form D filings via EDGAR full-text search.
 
@@ -12,7 +12,7 @@ over time without further work.
 
 Sectors classified by local model (keyword-fallback if model unavailable).
 
-Future scope (saved for v15+):
+Not covered:
   - TechCrunch funding RSS (broader coverage, lower fidelity)
   - VentureBeat, Axios Pro Rata, PR Newswire
   - Company drill-down pages (Pitchbook-style)
@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import time
 import uuid
@@ -47,12 +48,11 @@ from app.config import settings
 # Reference: https://efts.sec.gov/LATEST/search-index
 SEC_EFTS_URL = "https://efts.sec.gov/LATEST/search-index"
 
-# SEC requires this header. They do NOT block on the value (no real auth) but
-# they require *something* identifying you. Format: "AppName Email/Contact Version".
-# Per https://www.sec.gov/os/accessing-edgar-data, they ask for:
-#   "Sample Company Name AdminContact@example.com"
+# The SEC asks every program to name itself and a contact
+# (https://www.sec.gov/os/accessing-edgar-data). SEC_CONTACT in .env puts
+# your own e-mail address there instead of HOM3's.
 SEC_HEADERS = {
-    "User-Agent": "LLMOpsResearch contact@local.dev 1.0",
+    "User-Agent": "HOM3-Research " + (os.environ.get("SEC_CONTACT", "").strip() or "contact@hom3.org"),
     "Accept": "application/json",
     "Accept-Encoding": "gzip, deflate",
 }
@@ -109,7 +109,7 @@ class VCRound:
 # =============================================================================
 
 def _ensure_tables():
-    """Idempotent schema. v15: tables live in vc.db (attached)."""
+    """Idempotent schema. The tables live in vc.db (attached)."""
     with db.connect() as conn:
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS vc.vc_companies (
@@ -150,7 +150,7 @@ def _ensure_tables():
             error           TEXT
         );
 
-        -- v22: Parsed Form D primary_doc.xml fields. One row per filing,
+        -- Parsed Form D primary_doc.xml fields. One row per filing,
         -- linked to vc_rounds by round_id. Populated by parse pass.
         CREATE TABLE IF NOT EXISTS vc.reg_d_details (
             round_id                    TEXT PRIMARY KEY,
@@ -184,7 +184,7 @@ def _ensure_tables():
         CREATE INDEX IF NOT EXISTS vc.idx_reg_d_industry ON reg_d_details(industry_group);
         CREATE INDEX IF NOT EXISTS vc.idx_reg_d_offering ON reg_d_details(total_offering_amount);
 
-        -- v22: Form 13F positions. One row per fund per position per filing
+        -- Form 13F positions. One row per fund per position per filing
         -- quarter. fund_cik identifies the institutional manager.
         CREATE TABLE IF NOT EXISTS vc.form_13f_positions (
             id                  TEXT PRIMARY KEY,
@@ -204,8 +204,8 @@ def _ensure_tables():
         CREATE INDEX IF NOT EXISTS vc.idx_13f_fund ON form_13f_positions(fund_cik, filing_quarter);
         CREATE INDEX IF NOT EXISTS vc.idx_13f_issuer ON form_13f_positions(issuer_name);
 
-        -- v22: Form ADV-derived fund metadata. AUM, fund vintage, etc.
-        -- Source can be ADV filings or manual entry (Paul fills gaps).
+        -- Form ADV-derived fund metadata. AUM, fund vintage, etc.
+        -- Source can be ADV filings or manual entry.
         CREATE TABLE IF NOT EXISTS vc.form_adv_funds (
             id                  TEXT PRIMARY KEY,
             fund_cik            TEXT,
@@ -564,7 +564,7 @@ def list_sectors() -> list[str]:
 
 
 # =============================================================================
-# v20: TechCrunch funding RSS (complementary to SEC Form D)
+# TechCrunch funding RSS (complementary to SEC Form D)
 # =============================================================================
 # TechCrunch's funding tag RSS catches:
 #   - Larger rounds ($10M+) that may not have filed Form D yet
@@ -595,7 +595,7 @@ async def fetch_techcrunch_funding(limit: int = 50) -> list[dict]:
     parsed entries with extracted amount and round type."""
     try:
         async with guarded_async_client(timeout=20.0,
-                                     headers={"User-Agent": "Mozilla/5.0 LLMOpsResearch"},
+                                     headers={"User-Agent": "Mozilla/5.0 HOM3-Research"},
                                      follow_redirects=True) as client:
             r = await client.get(TC_FUNDING_RSS_URL)
         if r.status_code != 200:
@@ -812,7 +812,7 @@ async def ingest_techcrunch_daily() -> dict:
 
 
 # =============================================================================
-# v22: Form D primary_doc.xml parser
+# Form D primary_doc.xml parser
 # =============================================================================
 #
 # Each Form D filing has a primary_doc.xml at:
@@ -1186,7 +1186,7 @@ def get_reg_d_detail(round_id: str) -> dict | None:
 
 
 def list_biggest_raises(days: int = 90, limit: int = 25) -> list[dict]:
-    """v22: Leaderboard -- largest Form D filings by total_offering_amount
+    """Leaderboard -- largest Form D filings by total_offering_amount
     within the last N days."""
     with db.connect() as conn:
         rows = conn.execute(
@@ -1208,7 +1208,7 @@ def list_biggest_raises(days: int = 90, limit: int = 25) -> list[dict]:
 
 
 # =============================================================================
-# v22: Form ADV fund metadata (AUM, vintage). Manual entry + future ADV ingest.
+# Form ADV fund metadata (AUM, vintage). Manual entry + future ADV ingest.
 # =============================================================================
 
 def upsert_adv_fund(fund_name: str, **kwargs) -> str:
@@ -1273,7 +1273,7 @@ def list_adv_funds(limit: int = 200) -> list[dict]:
 
 
 def fund_dry_powder_estimate(fund_id: str) -> dict:
-    """v22: Rough dry-powder estimate for a fund.
+    """Rough dry-powder estimate for a fund.
     Formula: aum_usd  -  sum of 13F position values for that fund's CIK
     Rough because: (a) 13F only covers public equity positions, not private,
     (b) AUM is reported quarterly with lag, (c) commitments vs called
@@ -1328,7 +1328,7 @@ def fund_dry_powder_estimate(fund_id: str) -> dict:
 
 
 # =============================================================================
-# v22: Form 13F ingest. Pulls top fund positions by CIK from SEC EDGAR.
+# Form 13F ingest. Pulls top fund positions by CIK from SEC EDGAR.
 # =============================================================================
 
 async def ingest_13f_for_fund(cik: str) -> dict:
@@ -1405,7 +1405,7 @@ async def ingest_13f_for_fund(cik: str) -> dict:
 
     # Each position is an <infoTable> element
     positions = []
-    # v22a: SEC changed reporting unit for 13F Value column in Sept 2023.
+    # SEC changed reporting unit for 13F Value column in Sept 2023.
     # Pre-2023 filings: value in thousands (multiply by 1000).
     # Post-2023 filings: value in whole dollars (do NOT multiply).
     # No reliable schema indicator exists, so we use a heuristic: pre-compute

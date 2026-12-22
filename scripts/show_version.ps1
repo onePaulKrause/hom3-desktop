@@ -1,4 +1,4 @@
-# show_version.ps1 — print the version of THIS install without starting the app.
+﻿# show_version.ps1 — print the version of THIS install without starting the app.
 #
 # Usage:
 #   .\scripts\show_version.ps1
@@ -31,8 +31,8 @@ $version = $versionMatch.Groups[1].Value
 $buildTs = if ($buildMatch.Success) { $buildMatch.Groups[1].Value } else { "unknown" }
 
 Write-Host ""
-Write-Host "  HOME — Office room" -ForegroundColor Cyan
-Write-Host "  ==================" -ForegroundColor Cyan
+Write-Host "  HOM3 version" -ForegroundColor Cyan
+Write-Host "  ============" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  version:    $version" -ForegroundColor Green
 Write-Host "  built:      $buildTs" -ForegroundColor DarkGray
@@ -40,7 +40,10 @@ Write-Host "  install:    $projectRoot" -ForegroundColor DarkGray
 Write-Host ""
 
 # If we can reach a running instance, also pull live state
-$port = if ($env:DASHBOARD_PORT) { [int]$env:DASHBOARD_PORT } else { 8888 }
+$port = 0
+$portFile = Join-Path $projectRoot "data\runtime-port"
+if (Test-Path $portFile) { $port = [int](([string](Get-Content $portFile -Raw)).Trim() -as [int]) }
+if ($port -eq 0) { $port = 8888 }
 try {
     $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/version" `
                               -TimeoutSec 1 -UseBasicParsing -ErrorAction Stop

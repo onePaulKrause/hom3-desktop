@@ -1,4 +1,5 @@
 #!/bin/bash
-# HOM3.app launcher: finds the HOM3 folder next to the .app and runs it.
+# HOM3.app launcher: finds the HOM3 folder next to the .app and starts
+# HOM3.command in a Terminal window, so you can see it run and stop it there.
 DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
-exec "$DIR/HOM3.command"
+exec open -a Terminal "$DIR/HOM3.command"

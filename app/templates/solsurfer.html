@@ -40,7 +40,7 @@
 <script>
 (function () {
   "use strict";
-  function esc(t) { return String(t).replace(/</g, "&lt;"); }
+  function esc(t) { return String(t).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   async function load() {
     var r = await fetch("/api/solsurfer/state"); var d = await r.json();
     if (!d.ok) { document.getElementById("ss-msg").textContent = d.error || "state failed"; return; }
@@ -68,26 +68,26 @@
     var L = s.learning, rows = [];
     Object.keys(L).forEach(function (k) {
       L[k].forEach(function (e) {
-        rows.push("<div><b>" + esc(k.replace("sol_", "")) + "</b> " + esc(e.cls) + " <span style='color:" + (e.roi >= 0 ? "#34d399" : "#ef4444") + "'>" + e.roi.toFixed(1) + "% ROI</span> <span style='color:var(--ink-dim)'>(" + e.resolved + " resolved)</span></div>");
+        rows.push("<div><b>" + esc(k.replace("sol_", "")) + "</b> " + esc(e.cls) + " <span style='color:" + (e.roi >= 0 ? "#34d399" : "#ef4444") + "'>" + e.roi.toFixed(1) + "% ROI</span> <span style='color:var(--ink-dim)'>(" + H3E(e.resolved) + " resolved)</span></div>");
       });
     });
     document.getElementById("ss-learn").innerHTML = rows.join("") || "<span style='color:var(--ink-dim)'>no resolved classes yet -- the lab fills in hours, not weeks</span>";
     document.getElementById("ss-record").innerHTML = rec.by_strategy.length ?
-      ("net of " + (s.fee_pct || 0) + "% fees/side &middot; " + rec.by_strategy.map(function (b) {
-        return "<b>" + esc(b.strategy) + "</b> " + b.winrate.toFixed(0) + "% (" + b.wins + "/" + b.n + ") <span style='color:" + (b.net >= 0 ? "#34d399" : "#ef4444") + "'>$" + b.net.toFixed(2) + "</span>";
+      ("net of " + (H3E(s.fee_pct || "") || 0) + "% fees/side &middot; " + rec.by_strategy.map(function (b) {
+        return "<b>" + esc(b.strategy) + "</b> " + b.winrate.toFixed(0) + "% (" + H3E(b.wins) + "/" + H3E(b.n) + ") <span style='color:" + (b.net >= 0 ? "#34d399" : "#ef4444") + "'>$" + b.net.toFixed(2) + "</span>";
       }).join(" &nbsp;&middot;&nbsp; ")) : "";
     document.getElementById("ss-honest").textContent = s.honesty.mode + " money - " + s.honesty.data + " - whale follow: " + s.honesty.whale_follow + " - " + (s.honesty.phantom || "");
     var sc = s.scan || {};
     var per = sc.per_strategy || {};
     var lines = Object.keys(per).map(function (k) {
       var e = per[k];
-      return "<div><b>" + esc(k.replace("sol_", "")) + "</b> " + (e.best ? ("fired " + e.fired + "x, best " + esc(e.best.symbol) + " @ " + e.best.score) : "<span style='color:var(--ink-dim)'>no setup this scan</span>") + "</div>";
+      return "<div><b>" + esc(k.replace("sol_", "")) + "</b> " + (e.best ? ("fired " + H3E(e.fired) + "x, best " + esc(e.best.symbol) + " @ " + H3E(e.best.score)) : "<span style='color:var(--ink-dim)'>no setup this scan</span>") + "</div>";
     });
     var mv = (sc.movers || []).map(function (m) {
-      return "<span style='margin-right:12px;'>" + esc(m.symbol) + " <span style='color:" + (m.h1 >= 0 ? "#34d399" : "#ef4444") + "'>" + m.h1 + "% 1h</span> <span style='color:var(--ink-dim)'>" + m.m5 + "% 5m &middot; $" + Math.round(m.liq / 1000) + "k liq &middot; " + m.vr1h + "x pace</span></span>";
+      return "<span style='margin-right:12px;'>" + esc(m.symbol) + " <span style='color:" + (m.h1 >= 0 ? "#34d399" : "#ef4444") + "'>" + H3E(m.h1) + "% 1h</span> <span style='color:var(--ink-dim)'>" + H3E(m.m5) + "% 5m &middot; $" + Math.round(m.liq / 1000) + "k liq &middot; " + H3E(m.vr1h) + "x pace</span></span>";
     }).join("");
     document.getElementById("ss-scan").innerHTML = (sc.quotes != null ?
-      ("<div style='color:var(--ink-dim); margin-bottom:4px;'>" + sc.quotes + " live pairs from discovery &middot; fetch " + (sc.fetch_ms || "?") + " ms (batched + 45s cache)</div>" + lines.join("") + "<div style='margin-top:6px;'>" + mv + "</div>") :
+      ("<div style='color:var(--ink-dim); margin-bottom:4px;'>" + H3E(sc.quotes) + " live pairs from discovery &middot; fetch " + (H3E(sc.fetch_ms || "") || "?") + " ms (batched + 45s cache)</div>" + lines.join("") + "<div style='margin-top:6px;'>" + mv + "</div>") :
       "<span style='color:var(--ink-dim)'>run a cycle to populate the board</span>");
   }
   window.ssCycle = async function () {

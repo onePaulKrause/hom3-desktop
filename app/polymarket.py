@@ -35,7 +35,7 @@ GAMMA_BASE = "https://gamma-api.polymarket.com"
 DATA_BASE = "https://data-api.polymarket.com"
 
 # ---- Cache + display tunables ----
-# v16 tuning: bumped from 60s -> 180s. Reduces routine API hits 3x.
+# Three minutes between routine API hits.
 # Strategy scoring still uses force=True to bypass when needed.
 MARKETS_CACHE_TTL = 180.0
 LEADERBOARD_CACHE_TTL = 3600.0    # 1 hour, per spec
@@ -81,7 +81,7 @@ class PolyMarket:
     arb_edge_pct: float = 0.0
     # severity
     severity: str = "normal"
-    # v22: closed/resolved state fields (used by per-market lookup)
+    # closed/resolved state fields (used by per-market lookup)
     is_closed: bool = False
     resolved_outcome: str = ""  # 'yes', 'no', or '' if not resolved
 
@@ -201,14 +201,14 @@ async def fetch_top_markets(client: httpx.AsyncClient, limit: int = 50) -> list[
 
 
 # =============================================================================
-# v22: Per-market lookup -- for picks on markets that fall off the top-50
+# Per-market lookup -- for picks on markets that fall off the top-50
 # snapshot (long-tail positions, markets near resolution, etc).
 # Gamma API supports slug-filter queries; we use that plus a settled-market
 # fallback (closed=true) so resolved markets remain queryable.
 # =============================================================================
 
 async def fetch_market_by_slug(client: httpx.AsyncClient, slug: str) -> PolyMarket | None:
-    """Look up one market by slug. v22b: Three endpoint strategies tried
+    """Look up one market by slug. Three endpoint strategies tried
     in order because Gamma's slug-query support is inconsistent:
 
     Strategy 1: GET /markets?slug={slug} -- works for some markets
@@ -276,7 +276,7 @@ async def fetch_market_by_slug(client: httpx.AsyncClient, slug: str) -> PolyMark
 
 
 def _parse_market_from_json(m: dict, closed_via_flag: bool = False) -> PolyMarket | None:
-    """v22b: Shared parser for Gamma market JSON. Returns None if unparseable.
+    """Shared parser for Gamma market JSON. Returns None if unparseable.
     Extracted from fetch_market_by_slug so all three strategies use identical
     parsing + closed/outcome detection."""
     try:
@@ -347,13 +347,11 @@ async def fetch_leaderboard(client: httpx.AsyncClient, days: int = 30, limit: in
     """Top traders by PnL over the window. Polymarket exposes this via the
     leaderboard API.
 
-    home2f: the prior candidate endpoints (data-api/leaderboard?window=,
-    gamma/leaderboards) were guesses that didn't match the live API -- which
-    is why whale-follow never worked. Polymarket's current public
-    leaderboard is lb-api.polymarket.com with rankType=PROFIT|VOLUME and a
-    window (DAY/WEEK/MONTH/ALL). We request the MONTH profit board (the
-    operator's "most profitable traders this month"). Falls back through the
-    older shapes so a future change degrades rather than breaks.
+    Polymarket's current public leaderboard is lb-api.polymarket.com with
+    rankType=PROFIT|VOLUME and a window (DAY/WEEK/MONTH/ALL). We request the
+    MONTH profit board (the operator's "most profitable traders this month").
+    Falls back through the older shapes so a future change degrades rather
+    than breaks.
     """
     window_map = {1: "DAY", 7: "WEEK", 30: "MONTH"}
     window = window_map.get(days, "MONTH")
@@ -511,7 +509,7 @@ class PolymarketService:
         self._leaderboard_status: str = "stale"
 
     async def get_market_by_slug(self, slug: str) -> PolyMarket | None:
-        """v22: Per-market lookup, bypasses the snapshot cache. Used when a
+        """Per-market lookup, bypasses the snapshot cache. Used when a
         pick's market is no longer in the top-50 active snapshot (long-tail
         positions, near-resolution markets, closed markets). Delegates to the
         module-level fetcher with a fresh HTTP client."""
@@ -532,7 +530,7 @@ class PolymarketService:
             return self._snapshot
 
     async def _refresh(self) -> PolySnapshot:
-        """Airgap/error-safe wrapper (hom3airgapfix1). A blocked or down data
+        """Airgap/error-safe wrapper. A blocked or down data
         source degrades to a clean unavailable snapshot with ONE calm log
         line -- never an error-spam or an app-level exception."""
         global _airgap_logged

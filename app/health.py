@@ -1,17 +1,17 @@
 """
-Health — machine-readable status of a running HOME install.
+Health — machine-readable status of a running HOM3 install.
 
 Used by:
-  - GET /api/health      JSON shape consumed by Overwatch / monitoring
+  - GET /api/health      JSON shape for monitoring
   - scripts/doctor.ps1   operator pre-flight CLI
   - The Logbook Shelf    surfaces a subset on the dashboard
 
 The check shape is intentionally flat so it diffs cleanly across builds:
 
   {
-    "version": "home0b",
-    "build_id": "home0b (2026-05-22T03:50:00+00:00)",
-    "ts": "2026-05-22T03:50:00+00:00",
+    "version": "hom3v7q",
+    "build_id": "hom3v7q (2026-12-22T01:00:00+00:00)",
+    "ts": "2026-12-22T01:05:00+00:00",
     "checks": {
        "<name>": {
          "ok": true|false,
@@ -101,7 +101,7 @@ def gather(conn: sqlite3.Connection | None = None) -> dict[str, Any]:
         else:
             checks["key_provisioned"] = _check_warn(
                 "key_provisioned", False,
-                "no device sub-key — run scripts/setup_keys.py",
+                "no signing key yet — make one in Settings > SIGNING KEY",
             )
     except Exception as exc:
         checks["key_provisioned"] = _check_error(

@@ -29,7 +29,10 @@ Threshold for firing a batch (per addendum §4):
 
 The merkle tree:
   - leaves = sha256(signature_bytes) of each event in batch order
-  - duplicate-last-on-odd convention (Bitcoin style)
+  - batches use RFC 6962 (app/merkle6962.py: a
+    leaf and a node are hashed apart, nothing is copied); the functions
+    below are the tree used before, duplicate-last-on-odd (Bitcoin
+    style), kept so older batches still verify
   - Each event records the merkle proof path so individual events can be
     verified against the calendar timestamp independently.
 """
@@ -156,23 +159,29 @@ def verify_merkle_proof(
 def pending_batch_ready(conn: sqlite3.Connection) -> tuple[bool, str]:
     """Should we fire a batch now? Returns (ready, reason).
 
-    Ready when:
+    Ready when at least one pending event is not an anchor entry, AND
       - >= BATCH_MIN_EVENTS pending, OR
-      - any pending event > BATCH_MAX_AGE_SECONDS old, AND >= 1 pending
+      - the oldest such event is > BATCH_MAX_AGE_SECONDS old
+
+    An anchor/v1 entry (the note every batch writes about itself) does not
+    start a batch on its own: it rides along with the next real entry, or
+    each note would call for another batch. "anchor now" anchors whatever is
+    pending (prepare_batch_sync, force=True).
     """
     from app import logbook as _lb
     pending = _lb.pending_anchor_count(conn)
     if pending == 0:
         return False, "no pending events"
-    if pending >= BATCH_MIN_EVENTS:
-        return True, f"{pending} pending >= {BATCH_MIN_EVENTS}"
-    # Check the age of the oldest pending event
+    # the oldest pending event that is not an anchor entry
     row = conn.execute(
         "SELECT ts FROM logbook.logbook_events "
-        "WHERE anchor_batch_id IS NULL ORDER BY id ASC LIMIT 1"
+        "WHERE anchor_batch_id IS NULL AND kind != 'anchor/v1' "
+        "ORDER BY id ASC LIMIT 1"
     ).fetchone()
     if row is None:
-        return False, "no pending events"
+        return False, f"{pending} pending, anchor entries only (they ride with the next entry)"
+    if pending >= BATCH_MIN_EVENTS:
+        return True, f"{pending} pending >= {BATCH_MIN_EVENTS}"
     try:
         oldest_ts = datetime.fromisoformat(row[0]).timestamp()
     except Exception:
@@ -201,7 +210,10 @@ def build_batch(conn: sqlite3.Connection) -> dict[str, Any]:
     sig_leaves = [
         hashlib.sha256(bytes.fromhex(r[1])).hexdigest() for r in rows
     ]
-    root = merkle_root(sig_leaves)
+    # An RFC 6962 tree (app/merkle6962.py); the batch says which in
+    # logbook_anchor_trees, so batches made before keep their own
+    from app import merkle6962 as _m6962
+    root = _m6962.root_hex(sig_leaves, _m6962.CURRENT)
     submitted_ts = _now_iso()
     cur = conn.execute(
         """INSERT INTO logbook.logbook_anchors
@@ -210,6 +222,7 @@ def build_batch(conn: sqlite3.Connection) -> dict[str, Any]:
         (submitted_ts, json.dumps(CALENDARS), root, len(event_ids)),
     )
     batch_id = cur.lastrowid
+    _m6962.set_version(conn, batch_id, _m6962.CURRENT)
     # Link events to this batch (per-event)
     conn.executemany(
         "UPDATE logbook.logbook_events SET anchor_batch_id = ? WHERE id = ?",
@@ -222,23 +235,20 @@ def build_batch(conn: sqlite3.Connection) -> dict[str, Any]:
         "merkle_root": root,
         "submitted_ts": submitted_ts,
         "leaves": sig_leaves,
+        "merkle_tree": _m6962.CURRENT,
     }
 
 
 async def submit_to_calendars(merkle_root_hex: str) -> dict[str, Any]:
     """Submit the merkle root to all calendars.
 
-    Uses the opentimestamps-client library if installed; otherwise it
-    just records intent so the scheduler can retry when the dependency
-    becomes available.
+    One HTTP POST to each calendar, by HOM3's own code, so one calendar
+    that fails does not stop the others.
 
     Returns a dict mapping calendar URL → status string.
     """
     results: dict[str, Any] = {}
     try:
-        # opentimestamps-client provides programmatic access to the
-        # remote calendar HTTP API. We'll do per-calendar HTTP POST so
-        # we can survive individual failures.
         import httpx
     except ImportError:
         return {c: "httpx-unavailable" for c in CALENDARS}
@@ -265,7 +275,11 @@ async def submit_to_calendars(merkle_root_hex: str) -> dict[str, Any]:
                     return url, {
                         "status": "submitted",
                         "receipt_bytes": len(r.content),
-                        "receipt_hex": r.content.hex()[:200],  # truncated
+                        "receipt_hex": r.content.hex()[:200],  # the first 100 bytes, as before
+                        # The whole answer too, so app/anchor_proofs.py can
+                        # complete the proof later (a real answer is a few hundred
+                        # bytes; anything huge is not kept)
+                        "ots_hex": r.content.hex() if len(r.content) <= 16384 else "",
                     }
                 return url, {"status": f"http-{r.status_code}"}
             except Exception as exc:
@@ -279,16 +293,13 @@ async def submit_to_calendars(merkle_root_hex: str) -> dict[str, Any]:
 
 
 async def submit_existing_anchor(batch_id: int) -> dict[str, Any]:
-    """home1d: do the network IO for an already-persisted anchor row.
+    """Do the network IO for an already-persisted anchor row.
 
     Called as a background task from the anchor-fire route to keep the
     HTTP route handler from blocking on OTS calendar submission.
 
-    home1q: no longer takes a connection. Previously the caller did
-    `with db.connect() as conn: await submit_existing_anchor(conn, ...)`,
-    which held a SQLite connection across the network await -- the
-    home1m event-loop-deadlock bug class. Now this function manages its
-    own short-lived connections in three discrete phases:
+    Takes no connection: it manages its own short-lived ones in three
+    discrete phases, so none is held across the network await:
       1. open conn, read merkle_root, close
       2. await submit_to_calendars (NO connection held)
       3. open conn, write receipt_blob, close; then emit anchor/v1
@@ -324,9 +335,11 @@ async def submit_existing_anchor(batch_id: int) -> dict[str, Any]:
     # Emit anchor/v1 chain event (opens its own connection internally)
     try:
         from app import ops_chain
+        from app import merkle6962 as _m6962  # The tree, in the signed entry
         ops_chain.emit("anchor/v1", {
             "batch_id": batch_id,
             "merkle_root": merkle_root,
+            "merkle_tree": _m6962.tree_id(batch_id),
             "calendars_contacted": [c for c in CALENDARS],
             "submission_summary": {
                 c: r.get("status", "?") if isinstance(r, dict) else str(r)
@@ -341,7 +354,7 @@ async def submit_existing_anchor(batch_id: int) -> dict[str, Any]:
 
 def prepare_batch_sync(conn: sqlite3.Connection,
                        force: bool = False) -> dict[str, Any]:
-    """home1d: synchronous prepare-only path for the route handler.
+    """Synchronous prepare-only path for the route handler.
 
     Builds the batch, commits the local logbook_anchors row, returns
     immediately. The OTS calendar submission is queued as a background
@@ -355,7 +368,7 @@ def prepare_batch_sync(conn: sqlite3.Connection,
         On internal failure:
             {ok: False, error: reason}
 
-    home1l: changed no-batch-ready from ok:False to ok:True. Operator-
+    Changed no-batch-ready from ok:False to ok:True. Operator-
     observed that the UI showed ok:false for the common "nothing to
     anchor" case which read as failure. Skipped-because-nothing-to-do
     is success, not failure — the operation completed normally.
@@ -363,7 +376,7 @@ def prepare_batch_sync(conn: sqlite3.Connection,
     """
     ready, reason = pending_batch_ready(conn)
     if force and not ready:
-        # homev2k: the OPERATOR pressed "anchor now" — the button means NOW.
+        # The OPERATOR pressed "anchor now" — the button means NOW.
         # Thresholds (10 events / 1 hour) exist to keep the BACKGROUND
         # batcher polite to OTS calendars; an explicit operator action
         # overrides them whenever there is anything pending at all.
@@ -371,12 +384,9 @@ def prepare_batch_sync(conn: sqlite3.Connection,
         if _lb.pending_anchor_count(conn) > 0:
             ready, reason = True, "operator force (anchor now)"
     if not ready:
-        # home1n: surface the actual pending count and threshold so the
-        # operator can see why nothing was anchored. Previously the
-        # "skipped: no pending events" message was technically accurate
-        # but read as "broken." Now: includes pending count, oldest age,
-        # threshold info — operator can see the system is working as
-        # designed (waiting for N more events or T more seconds).
+        # Surface the pending count, oldest age and threshold so the
+        # operator can see why nothing was anchored (waiting for N more
+        # events or T more seconds).
         from app import logbook as _lb
         pending = _lb.pending_anchor_count(conn)
         result = {
@@ -392,7 +402,8 @@ def prepare_batch_sync(conn: sqlite3.Connection,
         if pending > 0:
             row = conn.execute(
                 "SELECT ts FROM logbook.logbook_events "
-                "WHERE anchor_batch_id IS NULL ORDER BY id ASC LIMIT 1"
+                "WHERE anchor_batch_id IS NULL AND kind != 'anchor/v1' "
+                "ORDER BY id ASC LIMIT 1"
             ).fetchone()
             if row:
                 try:
@@ -441,8 +452,9 @@ async def fire_batch_if_ready(conn: sqlite3.Connection) -> dict[str, Any]:
 
     submission = await submit_to_calendars(batch["merkle_root"])
 
-    # Record receipt blob (concatenate per-calendar results as JSON for now;
-    # Pass 3 will parse and persist each calendar's proof properly).
+    # Record the per-calendar results as JSON. Each calendar's whole answer
+    # is in it ("ots_hex"); app/anchor_proofs.py keeps the
+    # proofs and completes them from there.
     receipt_blob = json.dumps(submission).encode("utf-8")
     conn.execute(
         "UPDATE logbook.logbook_anchors SET receipt_blob = ? WHERE id = ?",
@@ -456,9 +468,11 @@ async def fire_batch_if_ready(conn: sqlite3.Connection) -> dict[str, Any]:
     # batch). This is the "chain knows about its own anchoring" property.
     try:
         from app import ops_chain
+        from app import merkle6962 as _m6962  # The tree, in the signed entry
         ops_chain.emit("anchor/v1", {
             "batch_id": batch["batch_id"],
             "merkle_root": batch["merkle_root"],
+            "merkle_tree": _m6962.tree_id(batch["batch_id"]),
             "event_count": len(batch["event_ids"]),
             "calendars_contacted": [c for c in CALENDARS],
             "submission_summary": {
@@ -485,7 +499,7 @@ async def scheduler_loop(get_conn) -> None:
     `get_conn` is a callable that returns a context manager yielding a
     fresh DB connection (typically `db.connect`).
 
-    Pass3b: the loop sleeps in 1-second slices so Ctrl-C / lifespan
+    The loop sleeps in 1-second slices so Ctrl-C / lifespan
     shutdown gets caught within ~1s instead of waiting up to 60s for
     the next tick.  And it checks `is_shutting_down()` between iterations
     to exit before doing any new network work.
@@ -498,11 +512,10 @@ async def scheduler_loop(get_conn) -> None:
             import time as _t
             tick_started_ms = _t.monotonic() * 1000
 
-            # home1m: split into two distinct connection scopes.
+            # Split into two distinct connection scopes.
             # Phase 1: prepare batch in a SHORT-LIVED connection. Connection
-            # is fully closed before any await of HTTP. This is required
-            # because home1m removed the process-wide _LOCK from
-            # db.connect(); if we hold the connection across the await,
+            # is fully closed before any await of HTTP. db.connect() has no
+            # process-wide lock: if we hold the connection across the await,
             # SQLite's WAL still permits readers but writers wait for
             # busy_timeout, and excess holds can cascade.
             from app import db as _db
@@ -539,9 +552,7 @@ async def scheduler_loop(get_conn) -> None:
 
                 # Phase 3: write the receipt back. The function opens its
                 # own short-lived connection internally; we do NOT hold a
-                # connection across this call (home1q: was previously
-                # `with _db.connect() as conn2: await ...` which held a
-                # connection across an await -- the home1m bug class).
+                # connection across this call.
                 if submission_result is not None:
                     try:
                         _write_submission_receipt(
@@ -557,7 +568,7 @@ async def scheduler_loop(get_conn) -> None:
                         except Exception:
                             pass
 
-            # home1m: per-tick heartbeat. Only logs on non-trivial tick
+            # per-tick heartbeat. Only logs on non-trivial tick
             # (something actually happened) to avoid log noise.
             elapsed_ms = _t.monotonic() * 1000 - tick_started_ms
             if prep.get("ok") and not prep.get("skipped"):
@@ -592,6 +603,16 @@ async def scheduler_loop(get_conn) -> None:
                 )
             except Exception:
                 pass
+        # Complete the calendars' proofs (app/anchor_proofs.py): keep
+        # them whole, ask again for the Bitcoin block, send old batches
+        # again. It opens its own short connections and never raises.
+        try:
+            from app import anchor_proofs as _ap
+            await _ap.tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
         # Sleep in 1-second slices to be responsive to cancellation/shutdown
         slept = 0.0
         while slept < SCHEDULER_TICK_SECONDS:
@@ -605,12 +626,12 @@ def _write_submission_receipt(
     batch_id: int,
     submission_result: dict[str, Any],
 ) -> None:
-    """home1m: split out the receipt write so the scheduler's connection
+    """Split out the receipt write so the scheduler's connection
     scopes are explicit. This function is the ONLY place that does the
     UPDATE + anchor/v1 emit, and it's called only when network submission
     already returned a result.
 
-    home1q: made synchronous (it never awaited anything) and
+    Made synchronous (it never awaited anything) and
     self-contained (opens + closes its own short-lived connection rather
     than receiving one held open by the caller). This removes a
     held-connection-across-await in the scheduler loop -- the receipt
@@ -634,9 +655,11 @@ def _write_submission_receipt(
     if merkle_root is not None:
         try:
             from app import ops_chain
+            from app import merkle6962 as _m6962  # The tree, in the signed entry
             ops_chain.emit("anchor/v1", {
                 "batch_id": batch_id,
                 "merkle_root": merkle_root,
+                "merkle_tree": _m6962.tree_id(batch_id),
                 "calendars_contacted": [c for c in CALENDARS],
                 "submission_summary": {
                     c: r.get("status", "?") if isinstance(r, dict) else str(r)
@@ -665,8 +688,16 @@ def anchor_status(conn: sqlite3.Connection) -> dict[str, Any]:
             "event_count": row[3] if not hasattr(row, "keys") else row["event_count"],
             "confirmed_ts": row[4] if not hasattr(row, "keys") else row["confirmed_ts"],
         }
+    # What the calendars' proofs say so far (app/anchor_proofs.py)
+    bitcoin: dict[str, Any] = {}
+    try:
+        from app import anchor_proofs as _ap
+        bitcoin = _ap.summary(conn)
+    except Exception:
+        bitcoin = {}
     return {
         "pending_events": pending,
+        "bitcoin": bitcoin,
         "last_batch": last_batch,
         "calendars": CALENDARS,
         "threshold_events": BATCH_MIN_EVENTS,

@@ -1,6 +1,6 @@
-# open_browser.ps1 - launch default browser to the running HOME instance
+# open_browser.ps1 - launch default browser to the running HOM3 instance
 #
-# home0h: with ephemeral ports the operator can't bookmark a URL. This script
+# With ephemeral ports the operator can't bookmark a URL. This script
 # reads data/runtime-port and launches the OS default browser to the right URL.
 #
 # Usage:
@@ -14,7 +14,7 @@ $portFile   = Join-Path $repoRoot "data\runtime-port"
 
 if (-not (Test-Path $portFile)) {
     Write-Host "No runtime-port file found at $portFile" -ForegroundColor Red
-    Write-Host "Is HOME running? Start with .\scripts\run.ps1 first." -ForegroundColor Yellow
+    Write-Host "Is HOM3 running? Start with .\scripts\run.ps1 first." -ForegroundColor Yellow
     exit 1
 }
 

@@ -10,8 +10,8 @@
             <span class="tile-sub">agentic content creation · scheduled campaigns · multi-platform</span>
         </div>
         <div style="color: var(--ink-dim); font-size: 11px; line-height: 1.6; padding: 6px 0 12px;">
-            Media generation and posting workflows. The compose panel uses your cloud bots to draft copy;
-            scheduling hooks in when you connect a provider in Settings → Social Accounts (direct per-platform, or a swappable aggregator).
+            Draft posts with your bots, queue them, and publish them once you connect Ayrshare in
+            Settings → Social Accounts and open the live gate. Pictures and video are made in <a href="/marketing" style="color:#5a7ab3;">Create</a>.
         </div>
     </section>
 
@@ -26,7 +26,7 @@
             <div class="media-compose-grid">
                 <div>
                     <label class="media-label">TOPIC / THEME</label>
-                    <input type="text" id="media-topic" class="media-input" placeholder="e.g. Charis Energy waste-to-power pilot launch" required>
+                    <input type="text" id="media-topic" class="media-input" placeholder="e.g. our spring product launch" required>
                 </div>
                 <div>
                     <label class="media-label">PLATFORM</label>
@@ -94,15 +94,15 @@
         </div>
         <div class="platform-foot" id="platform-foot">
             <div style="margin-bottom:8px; font-size:11px; color:var(--ink-dim);">
-                Connect platforms in <a href="/settings" style="color:#5a7ab3;">Settings → Social Accounts</a> —
-                direct per-platform (sovereign default, no middleman) or a swappable
-                aggregator. Once a provider is connected and the live-posting gate is
-                open, posts go live; until then they queue + chain-witness.
+                Posts go out through Ayrshare, which sees them first: connect it in
+                <a href="/settings" style="color:#5a7ab3;">Settings → Social Accounts</a>. Once it is connected
+                and the live-posting gate is open, posts go live; until then they queue
+                + chain-witness.
             </div>
             <div id="gate-status" style="font-size:10px; line-height:1.6; color:var(--ink-dim);">
                 Posts queue + chain-witness immediately. Live posting is
                 gated — requires provider connected AND the live gate open.
-                <b style="color:#d4a017;">Opening the live gate requires an Overwatch security pass.</b>
+                <b style="color:#d4a017;">Open the live gate only when you mean queued posts to publish.</b>
             </div>
             <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
                 <button class="media-btn" id="gate-toggle-btn" onclick="toggleGate()"
@@ -115,7 +115,7 @@
         </div>
     </section>
 
-    <!-- AUTOMATION WORKFLOWS (home2t: wired to the auto-draft + queue backend) -->
+    <!-- AUTOMATION WORKFLOWS (wired to the auto-draft + queue backend) -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>AUTOMATION WORKFLOWS</h2>
@@ -162,7 +162,7 @@
             const d = await r.json();
             out.innerHTML = d.ok
                 ? '<span style="color:#5a9;">✓ queued (chain-witnessed). Review in the queue; live posting stays gated.</span>'
-                : '<span style="color:#c77;">failed: ' + (d.error || '?') + '</span>';
+                : '<span style="color:#c77;">failed: ' + (H3E(d.error || "") || '?') + '</span>';
         } catch (e) { out.textContent = 'error: ' + e.message; }
     }
     async function wfRunDue() {
@@ -171,16 +171,16 @@
         try {
             const r = await fetch('/api/social/run_due', { method:'POST', credentials:'same-origin' });
             const d = await r.json();
-            out.innerHTML = '<span style="color:var(--ink-dim);">due: ' + (d.due||0) + ' · published: ' + (d.published||0) + ' · blocked(gated): ' + (d.blocked||0) + '</span>';
+            out.innerHTML = '<span style="color:var(--ink-dim);">due: ' + (H3E(d.due || "")||0) + ' \u00b7 published: ' + (H3E(d.published || "")||0) + ' \u00b7 blocked(gated): ' + (H3E(d.blocked || "")||0) + '</span>';
         } catch (e) { out.textContent = 'error: ' + e.message; }
     }
     </script>
 
-    <!-- MEDIA GENERATION (home2t: wired to the two-gate pipeline) -->
+    <!-- IMAGE & VIDEO: where a prompt would go (the two-gate check) -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>IMAGE & VIDEO</h2>
-            <span class="tile-sub">local-default · cloud is explicit opt-in</span>
+            <span class="tile-sub">checks where a prompt would go · nothing is sent or made here</span>
         </div>
         <div style="padding: 14px;">
             <div id="gen-status" style="font-size:11px; color:var(--ink-dim); margin-bottom:10px;">checking backends…</div>
@@ -193,7 +193,7 @@
                 <label style="font-size:11px; color:var(--ink-dim);">Type</label>
                 <select id="gen-kind" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:5px 8px; border-radius:3px; font-size:12px;">
                     <option value="image">Image</option>
-                    <option value="video">Video (cloud-only on this hardware)</option>
+                    <option value="video">Video (cloud only)</option>
                 </select>
                 <label style="font-size:11px; color:var(--ink-dim); margin-left:8px;">Source (Library, optional)</label>
                 <select id="gen-source" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:5px 8px; border-radius:3px; font-size:12px; max-width:220px;">
@@ -201,26 +201,24 @@
                 </select>
             </div>
 
-            <button id="gen-btn" class="lb-btn" onclick="mediaGenerate()" style="padding:8px 16px; cursor:pointer;">GENERATE</button>
+            <button id="gen-btn" class="lb-btn" onclick="mediaGenerate()" style="padding:8px 16px; cursor:pointer;">CHECK</button>
             <div id="gen-out" style="font-size:11px; margin-top:10px; min-height:16px;"></div>
 
             <!-- cloud egress confirmation (shown only when the gate blocks) -->
             <div id="gen-cloud-confirm" style="display:none; margin-top:10px; padding:10px; border:1px solid #7a6a2a; background:#1e1e14; border-radius:4px;">
                 <div id="gen-cloud-msg" style="font-size:11px; color:#cabf8a; margin-bottom:8px;"></div>
-                <button class="lb-btn" onclick="mediaGenerateConfirmed()" style="padding:6px 12px; cursor:pointer; border-color:#7a6a2a;">CONFIRM CLOUD EGRESS (this generation)</button>
+                <button class="lb-btn" onclick="mediaGenerateConfirmed()" style="padding:6px 12px; cursor:pointer; border-color:#7a6a2a;">CONFIRM CLOUD EGRESS (this prompt)</button>
                 <button class="lb-btn" onclick="mediaGenSessionConsent()" style="padding:6px 12px; cursor:pointer; margin-left:6px;">ACCEPT FOR SESSION (30 min)</button>
                 <button class="lb-btn" onclick="document.getElementById('gen-cloud-confirm').style.display='none'" style="padding:6px 12px; cursor:pointer; margin-left:6px;">CANCEL</button>
             </div>
 
             <div style="margin-top:12px; font-size:10px; color:var(--ink-dim); line-height:1.6; border-top:1px solid var(--rule); padding-top:8px;">
-                <b>Sovereign by default:</b> if a local backend (ComfyUI/SD on 127.0.0.1)
-                is running, generation happens locally — zero egress, your prompt never
-                leaves the box. Cloud is a per-use opt-in that names what leaves (prompt
-                + any source draft). Video has no local fallback on this hardware, so
-                every video generation is a cloud egress. Every generation is recorded
-                + chain-witnessed (salted prompt commitment) — you can audit which ones
-                egressed. Cloud provider must pass a TOS review (no training-rights /
-                retention) before it's wired in Settings.
+                <b>What this does:</b> it looks for a local image program (ComfyUI or
+                Stable Diffusion on 127.0.0.1) and for a cloud provider in Settings, and
+                says which one your prompt would go to and what would leave this machine.
+                It sends nothing. Make pictures in the local program itself, or in
+                <a href="/marketing" style="color:#5a7ab3;">Create</a>, which sends your prompt to the
+                provider you pick and keeps the result in your Library.
             </div>
         </div>
     </section>
@@ -236,11 +234,11 @@
             _genState = { local: d.local_available, cloud: d.cloud_configured, session: d.session_cloud_consent };
             const parts = [];
             parts.push(d.local_available
-                ? '<span style="color:#5a9;">● local backend ready (zero egress)</span>'
-                : '<span style="color:var(--ink-dim);">○ no local backend (start ComfyUI/SD on 127.0.0.1 for sovereign gen)</span>');
+                ? '<span style="color:#5a9;">● local image program found (nothing would leave this machine)</span>'
+                : '<span style="color:var(--ink-dim);">○ no local image program found (ComfyUI or Stable Diffusion on 127.0.0.1)</span>');
             parts.push(d.cloud_configured
-                ? '<span style="color:#cabf8a;">● cloud configured: ' + (d.cloud_provider||'?') + '</span>'
-                : '<span style="color:var(--ink-dim);">○ no cloud provider (wire one in Settings after TOS review)</span>');
+                ? '<span style="color:#cabf8a;">\u25cf cloud configured: ' + (H3E(d.cloud_provider || "")||'?') + '</span>'
+                : '<span style="color:var(--ink-dim);">○ no cloud provider in Settings</span>');
             if (d.session_cloud_consent) parts.push('<span style="color:#cabf8a;">cloud accepted this session</span>');
             el.innerHTML = parts.join(' &nbsp;·&nbsp; ');
         } catch (e) { el.textContent = 'status unavailable'; }
@@ -261,20 +259,20 @@
             const d = await r.json();
             const dec = d.decision || {};
             if (dec.backend === 'local') {
-                out.innerHTML = '<span style="color:#5a9;">→ local backend (zero egress). Run the generation on your local ComfyUI/SD; results record to the Library. (Live round-trip runs on your box.)</span>';
+                out.innerHTML = '<span style="color:#5a9;">→ your local image program: nothing would leave this machine. Make the picture there.</span>';
                 document.getElementById('gen-cloud-confirm').style.display = 'none';
             } else if (dec.backend === 'cloud') {
-                out.innerHTML = '<span style="color:#cabf8a;">→ cloud (egress confirmed): ' + (dec.egress_message||'') + ' Generation proceeds on your box; result records to the Library + chain (salted commitment).</span>';
+                out.innerHTML = '<span style="color:#cabf8a;">\u2192 cloud: ' + (H3E(dec.egress_message || "")||'') + ' Nothing was sent. Make it in Create.</span>';
                 document.getElementById('gen-cloud-confirm').style.display = 'none';
             } else if (dec.backend === 'cloud_blocked') {
                 // gate fired — surface the named egress + confirm options
                 document.getElementById('gen-cloud-msg').innerHTML =
-                    '⚠ ' + (dec.egress_message || 'This would send your prompt to the cloud provider.')
-                    + (dec.video_every_gen_egresses ? '<br><b>Video has no local fallback — every video generation egresses.</b>' : '');
+                    '\u26a0 ' + (H3E(dec.egress_message || "") || 'Your prompt would go to the cloud provider.')
+                    + (dec.video_every_gen_egresses ? '<br><b>Video is made in the cloud only.</b>' : '');
                 document.getElementById('gen-cloud-confirm').style.display = 'block';
                 out.textContent = 'cloud egress requires confirmation ↓';
             } else {
-                out.innerHTML = '<span style="color:var(--ink-dim);">' + (dec.reason || 'no backend available — start a local backend or configure cloud in Settings') + '</span>';
+                out.innerHTML = '<span style="color:var(--ink-dim);">' + (H3E(dec.reason || "") || 'no backend available \u2014 start a local backend or configure cloud in Settings') + '</span>';
             }
         } catch (e) { out.textContent = 'error: ' + e.message; }
     }
@@ -318,7 +316,7 @@ async function composeMedia(ev) {
     const drafts = document.getElementById('media-drafts');
     status.textContent = 'drafting...';
     status.className = 'media-status working';
-    drafts.innerHTML = '<div class="empty" style="padding:20px;">generating ' + variants + ' draft(s) via Researcher bot...</div>';
+    drafts.innerHTML = '<div class="empty" style="padding:20px;">generating ' + H3E(variants) + ' draft(s) via Researcher bot...</div>';
 
     const fd = new FormData();
     fd.append('topic', topic);
@@ -334,7 +332,7 @@ async function composeMedia(ev) {
         if (!data.ok) {
             status.textContent = 'error';
             status.className = 'media-status fail';
-            drafts.innerHTML = '<div class="empty" style="padding:20px;color:var(--bad);">' + (data.error || 'failed') + '</div>';
+            drafts.innerHTML = '<div class="empty" style="padding:20px;color:var(--bad);">' + (H3E(data.error || "") || 'failed') + '</div>';
             return;
         }
         status.textContent = 'drafted · ' + data.drafts.length + ' variant(s)';
@@ -343,25 +341,25 @@ async function composeMedia(ev) {
     } catch (err) {
         status.textContent = 'error';
         status.className = 'media-status fail';
-        drafts.innerHTML = '<div class="empty" style="padding:20px;color:var(--bad);">network error: ' + err + '</div>';
+        drafts.innerHTML = '<div class="empty" style="padding:20px;color:var(--bad);">network error: ' + H3E(err) + '</div>';
     }
 }
 
 function renderDrafts(drafts, platform) {
     const container = document.getElementById('media-drafts');
-    container.innerHTML = '<div class="media-drafts-head">▼ DRAFTS · ' + platform.toUpperCase() + '</div>';
+    container.innerHTML = '<div class="media-drafts-head">\u25bc DRAFTS \u00b7 ' + H3E(platform.toUpperCase()) + '</div>';
     drafts.forEach((d, i) => {
         const el = document.createElement('div');
         el.className = 'media-draft-card';
         el.innerHTML =
             '<div class="media-draft-head">' +
-              '<span class="media-draft-label">VARIANT ' + String.fromCharCode(65 + i) + '</span>' +
+              '<span class="media-draft-label">VARIANT ' + H3E(String.fromCharCode(65 + i)) + '</span>' +
               '<span class="media-draft-meta">' + d.length + ' chars</span>' +
             '</div>' +
             '<div class="media-draft-body"></div>' +
             '<div class="media-draft-actions">' +
               '<button class="media-btn" onclick="copyDraft(this)">📋 COPY</button>' +
-              '<button class="media-btn" onclick="queueDraft(this, \'' + platform + '\')">✦ QUEUE</button>' +
+              '<button class="media-btn" onclick="queueDraft(this, \'' + H3J(platform) + '\')">\u2726 QUEUE</button>' +
               '<span class="media-draft-queue-status" style="font-size:10px;color:var(--ink-dim);margin-left:8px;"></span>' +
             '</div>';
         el.querySelector('.media-draft-body').textContent = d.text;
@@ -369,7 +367,7 @@ function renderDrafts(drafts, platform) {
     });
 }
 
-// home1p: map the compose platform value to the queue platform key.
+// Map the compose platform value to the queue platform key.
 function _platformKey(p) {
     return p === 'twitter' ? 'twitter' : p;  // already aligned
 }
@@ -425,7 +423,7 @@ async function refreshSocialStatus() {
             const item = document.createElement('div');
             item.className = 'platform-item';
             item.innerHTML = '<span class="platform-dot ' + dotClass + '"></span> ' +
-                label + ' <span class="platform-state">' + (p.status || 'unknown') + '</span>';
+                H3E(label) + ' <span class="platform-state">' + (H3E(p.status || "") || 'unknown') + '</span>';
             list.appendChild(item);
         }
         // Gate button
@@ -474,7 +472,7 @@ async function toggleGate() {
     const currentlyOn = btn.dataset.enabled === '1';
     const target = !currentlyOn;
     const msg = target
-        ? 'Open the LIVE POSTING gate?\\n\\nThis allows queued posts to actually publish to social platforms. Per policy this requires an Overwatch security pass FIRST. Proceed only if Overwatch has signed off.'
+        ? 'Open the LIVE POSTING gate?\\n\\nThis allows queued posts to actually publish to social platforms. Open it only after you have checked what is queued and which accounts are connected.'
         : 'Close the live posting gate? Queued posts will stop going live.';
     if (!confirm(msg)) return;
     const r = await fetch('/api/social/gate', {

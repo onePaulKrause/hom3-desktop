@@ -1,5 +1,5 @@
 """
-v16 -- Paulie capital allocator.
+Paulie capital allocator.
 
 Tracks each strategy's track record. Decides stake size per pick based on
 a 3-phase lifecycle:
@@ -27,8 +27,8 @@ from app import db
 # Tunables -- all aggressive since this is shadow-mode play money
 # =============================================================================
 
-BASE_STAKE_PCT      = 0.10      # v18: 10% baseline (doubled -- too much capital sat idle)
-MAX_STAKE_PCT       = 0.30      # v18: 30% conviction cap (doubled)
+BASE_STAKE_PCT      = 0.10      # 10% baseline (doubled -- too much capital sat idle)
+MAX_STAKE_PCT       = 0.30      # 30% conviction cap (doubled)
 MIN_STAKE_PCT       = 0.02      # 2% floor (probation losers stay alive cheaply)
 
 PHASE_THRESHOLDS = {
@@ -58,7 +58,7 @@ AUTO_PAUSE_MIN_PICKS   = 10
 # =============================================================================
 
 def _ensure_tables() -> None:
-    """Create v16 tables if missing. Idempotent."""
+    """Create the tables if missing. Idempotent."""
     with db.connect() as conn:
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS arena.arena_strategy_state (
@@ -274,15 +274,13 @@ def recalculate_all_performance() -> dict:
 def compute_stake(strategy_name: str, bankroll: float,
                   open_exposure: float = 0.0,
                   edge: float | None = None) -> float:
-    """v17: dollar stake for a new pick, sized off AVAILABLE capital.
+    """Dollar stake for a new pick, sized off AVAILABLE capital.
 
-    Fixes the two sizing sins of v16:
-      1) sizes were computed off TOTAL bankroll, ignoring capital already
-         deployed in open picks -> concurrent picks over-deployed. Now every
-         percentage is of (bankroll - open_exposure).
-      2) the candidate's edge never mattered. Now a normalized edge in [0,1]
-         scales the stake 0.7x..1.4x, so conviction in the PICK compounds
-         with conviction in the STRATEGY, and weak edges size down.
+      1) Every percentage is of (bankroll - open_exposure), so concurrent
+         picks do not over-deploy.
+      2) A normalized edge in [0,1] scales the stake 0.7x..1.4x, so
+         conviction in the PICK compounds with conviction in the STRATEGY,
+         and weak edges size down.
     Hard rails: never above half of what's actually free, never above the
     MAX pct of free capital, zero when nothing is free."""
     state = get_strategy_state(strategy_name)
@@ -304,7 +302,7 @@ def compute_stake(strategy_name: str, bankroll: float,
 
 
 # =============================================================================
-# v17 -- the learning layer: Paulie tests strategies on market FINGERPRINT
+# The learning layer: Paulie tests strategies on market FINGERPRINT
 # CLASSES, tracks what actually resolved, and explores what it hasn't tried.
 # =============================================================================
 

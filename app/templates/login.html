@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HOME — login</title>
+    <title>HOM3 // LOGIN</title>
     <style>
         body {
             background: #05060f;
@@ -16,7 +16,7 @@
             justify-content: center;
             overflow: hidden;
         }
-        /* home2a: celestial sky backdrop behind the unlock box (pre-auth,
+        /* Celestial sky backdrop behind the unlock box (pre-auth,
            sovereign -- positions computed server-side, offline). */
         #login-sky {
             position: fixed;
@@ -117,26 +117,26 @@
             The Lord bless thee and keep thee.
         </div>
 
-        <h1>HOME</h1>
-        <div class="subtitle">Office room access · enter your room:office PIN</div>
+        <h1>HOM3</h1>
+        <div class="subtitle">Office door · enter your PIN</div>
 
         <form id="login-form" onsubmit="doLogin(event)">
-            <label for="pin">Room:Office PIN</label>
+            <label for="pin">Office PIN</label>
             <input id="pin" type="password" autocomplete="off" autofocus required>
             <button id="login-btn" type="submit">Unlock Office</button>
             <div id="error" class="error"></div>
         </form>
 
         <div class="footer">
-            Layer 1 of 2 · this is the UI entry gate.
-            Chain signing requires the home PIN, unlocked inside the dashboard.
+            This PIN opens the door. It wakes your signing key too,
+            unless you made that key with another PIN.
             <br>
             <code>{{ version }}</code>
         </div>
     </div>
 
     <script>
-        // home2a: celestial sky backdrop on the login/lock surface.
+        // Celestial sky backdrop on the login/lock surface.
         // Positions computed server-side (offline, sovereign); this only
         // draws. Pre-auth surface -- no sensitive data, just the sky.
         (function () {
@@ -221,14 +221,10 @@
                 raf = requestAnimationFrame(frame);
             }
 
-            fetch('/api/celestial/sky', { credentials: 'same-origin' })
-                .then(r => r.json()).then(d => { sky = d; }).catch(() => { sky = { available: false }; })
-                .finally(() => { frame(); });
-            // refresh positions each minute while the lock screen is up
-            setInterval(() => {
-                fetch('/api/celestial/sky', { credentials: 'same-origin' })
-                    .then(r => r.json()).then(d => { sky = d; }).catch(() => {});
-            }, 60000);
+            // The real sky says where this machine is, so it waits until
+            // someone has signed in; here it is stars only.
+            sky = { available: false };
+            frame();
         })();
 
         async function doLogin(event) {
@@ -251,10 +247,17 @@
                 if (r.ok) {
                     // Clear the PIN from memory before redirect
                     pinEl.value = '';
-                    // home3bf: unlock lands in the PARLOR (the room), not the
+                    // Unlock lands in the PARLOR (the room), not the
                     // flat dashboard. A specific ?next= (deep link) still wins.
+                    // Only a path on this HOM3 (never //other.host).
                     var _np = new URLSearchParams(window.location.search).get('next');
-                    window.location.href = (_np && _np.indexOf('/') === 0) ? _np : '/parlor';
+                    var _go = (_np && /^\/(?!\/)[A-Za-z0-9\/_\-.~%?=&+]*$/.test(_np)) ? _np : '/parlor';
+                    // ONE door. This unlock opened the office room too, so
+                    // the room door does not ask again; its unlock sound plays here.
+                    try { new Audio('/api/soundtrack').play(); } catch (e) {}
+                    document.body.style.transition = 'opacity 1.1s';
+                    document.body.style.opacity = '0.25';
+                    setTimeout(function () { window.location.href = _go; }, 1150);
                 } else {
                     let detail = '';
                     try {

@@ -1,41 +1,73 @@
 HOM3 -- LINUX INSTALL (step by step)
 ====================================
-Tested shape: Debian/Ubuntu family; Fedora/Arch notes inline. ~10
-minutes. Every optional step is skippable; nothing optional is
+~10 minutes. Every optional step is skippable; nothing optional is
 required to run HOM3.
+
+WHAT IT NEEDS
+  The packages in the folder are for 64-bit Intel or AMD, Python 3.12 and
+  glibc 2.34 or later. Ubuntu 24.04 and Mint 22 have all of it. On other
+  systems install Python 3.12 beside your own (Fedora: sudo dnf install
+  python3.12), or let the same pinned packages come from the network, with
+  Python 3.11 or later:
+    mv vendored-wheels vendored-wheels-off
 
 THE SHORT VERSION
 1. Verify your zip (START_HERE, section 1), then unzip HOM3 anywhere
    (e.g. ~/HOM3). Open a terminal in the HOM3 folder.
-2. Run:   ./START-HOM3-Linux.sh
+2. Run:   ./HOM3.sh
    (Or double-click it where your file manager allows executing.)
-3. The installer runs: checks Python -- and names the exact
-   apt/dnf/pacman line if anything is missing -- builds the
-   environment from the bundled files, offers an app-menu entry.
-4. Your browser opens HOM3 at a local address, on your machine only.
-   Set your PIN -- your front door.
-5. Open FIRST MATE (bottom-left), hold SPACE, talk. Your browser asks
-   for microphone permission on the first Space-press -- that's the
-   browser, not HOM3 phoning anywhere.
+3. The installer runs: checks Python -- and names the exact line to run
+   if anything is missing -- builds the environment from the bundled
+   packages, offers an app-menu entry.
+4. Your browser opens HOM3 at a local address, on your machine only. If
+   it doesn't, copy the address from the terminal. Accept the license,
+   set your PIN -- your front door -- and make your signing key.
 
 AI MODELS (optional)
-  HOM3 never picks a provider for you. Settings -> MODELS accepts any
-  local model server (for example Ollama, LM Studio, or llama.cpp) or
-  API keys for any provider you choose -- or none at all.
+  HOM3 never picks a model for you, and runs without one. It looks on
+  this machine for Ollama (port 11434) and for a server with the OpenAI
+  interface on port 1234, such as LM Studio or llama.cpp. Name the model
+  for First Mate in Settings -> MODELS, and one for each bot in Settings
+  -> BOT MODELS. LOCAL_MODEL=name and CLOUD_MODEL=name in the file .env
+  in the HOM3 folder set them for all bots at once.
+  Keys for cloud providers go in on HOM3's first page. To add one later,
+  put it in .env as NAME=your-key, one line each, and start HOM3 again.
+  The names HOM3 looks for:
+    ANTHROPIC_API_KEY  OPENAI_API_KEY  GEMINI_API_KEY  RUNWAY_API_KEY
+  HOM3 starts with AIRGAP on. Cloud providers, market data and feeds work
+  once you turn it off in the Security room.
+
+VOICE (optional)
+  First Mate's voice needs two programs that HOM3 does not bundle for
+  Linux. Without them everything else works.
+  1. whisper.cpp, which listens: https://github.com/ggml-org/whisper.cpp
+     Put its program  whisper-cli  in  firstmate/models/whisper/
+  2. Piper, which talks: https://github.com/rhasspy/piper/releases
+     Unpack the build for Linux and copy everything in its piper
+     folder into  firstmate/models/piper/
+  3. Run this again. It fetches the voice files that are missing (210 MB
+     at most) and checks them.
+       ./scripts/install_linux.sh
 
 FALLBACKS
-- "python3-venv missing":  sudo apt install python3-venv python3-pip
-  (Fedora: dnf install python3-pip . Arch: pacman -S python-pip)
-- "Permission denied":  chmod +x START-HOM3-Linux.sh scripts/*.sh
+- "cannot make environments yet":  sudo apt install python3.12-venv
+- To choose the Python yourself:
+    PYTHON=/path/to/python3.12 ./HOM3.sh
+- "Permission denied":  chmod +x HOM3.sh scripts/*.sh
   then run it again.
 - No menu entry appeared: the launcher always works from the folder;
   re-run scripts/install_linux.sh to retry the menu entry.
 
 UPDATING (your data is never touched)
   Verify the new zip's SHA first (START_HERE, section 1). Then:
-    ./scripts/update.sh ~/Downloads/<new-version>.zip && ./scripts/run.sh
-  Keep the previous zip -- rolling back is applying it the same way.
+    ./scripts/update.sh ~/Downloads/<new-version>.zip
+  and start HOM3 as usual. Keep the previous zip -- rolling back is
+  applying it the same way.
+  A copy made before December 2026: unzip the new version into a new
+  folder, and copy your data folder and your .env file into it before
+  you start it for the first time.
 
 UNINSTALL
   Delete the folder (plus ~/.local/share/applications/hom3.desktop if
-  you accepted the menu entry).
+  you accepted the menu entry). Your data is in that folder too: copy the
+  data folder out first if you want to keep it.

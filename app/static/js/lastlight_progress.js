@@ -1,11 +1,10 @@
-/* HOM3 v4l -- LastLight PROGRESSION BANNER. Driven by the game's own
+/* LastLight PROGRESSION BANNER. Driven by the game's own
    /api/lastlight/journey (the derived read-model over the signed
    quest chain). Makes the shore legible: where you are, what clears
    the stage, and the moment the next stage opens. Additive only. */
 (function () {
   "use strict";
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   var last = null;
 
   function mount() {

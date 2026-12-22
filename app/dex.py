@@ -1,5 +1,5 @@
 """
-v17 -- DEX foundation layer.
+DEX foundation layer.
 
 Pure-fetch tools for on-chain data. No swap math, no validation logic, just
 reliable reads that other modules consume.
@@ -503,9 +503,9 @@ async def cross_chain_spread(token_pair_symbol: str = "WETH/USDC") -> dict:
 
 
 # =============================================================================
-# v20b: Catalog verification -- read on-chain token0/token1 and check vs
-# the catalog labels. This catches the ARB/WETH-style bug where the catalog
-# labels are swapped relative to what the contract actually has.
+# Catalog verification -- read on-chain token0/token1 and check vs
+# the catalog labels. This catches labels that are swapped relative to what
+# the contract actually has.
 # =============================================================================
 
 # Common token addresses we know on each chain (for verifying catalog symbols)
@@ -580,7 +580,7 @@ async def verify_pool_token_order(chain: str, pool_address: str,
 async def verify_full_catalog() -> dict:
     """Verify every pool in POOL_CATALOG against on-chain token order.
     Returns {pools: [{name, chain, status, ...}, ...], swapped_count, mismatched_count}.
-    Run on demand or at startup to catch labeling bugs."""
+    Run on demand or at startup to catch wrong labels."""
     rows = []
     swapped_count = 0
     mismatched_count = 0

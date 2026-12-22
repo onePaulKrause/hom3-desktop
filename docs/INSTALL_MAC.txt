@@ -1,53 +1,84 @@
 HOM3 -- macOS INSTALL (step by step)
 ====================================
-Works on Apple Silicon and Intel, macOS 12+. ~10 minutes. Every
+For Apple Silicon and Intel, macOS 12+. ~15 minutes. The first setup needs
+a network connection; the bundled packages are for Windows and Linux. Every
 optional step is skippable; nothing optional is required to run HOM3.
 
 THE SHORT VERSION
-1. Verify your zip (START_HERE, section 1), then unzip HOM3 anywhere
+1. Install Python 3.12 from this page, if you don't have it. Near the
+   bottom, choose "macOS 64-bit universal2 installer":
+     https://www.python.org/downloads/release/python-31210/
+   (The python3 that comes with Apple's Command Line Tools is too old.)
+2. Verify your zip (START_HERE, section 1), then unzip HOM3 anywhere
    you like (e.g. your home folder). Open the HOM3 folder.
-2. RIGHT-CLICK START-HOM3-Mac.command -> Open -> "Open".
-   Apple blocks software it hasn't approved; HOM3 doesn't ask Apple's
-   permission to run on YOUR machine -- that's rather the point.
-   Right-click -> Open is the one-time goodbye; after it, double-click
-   works like it always should.
-   (Cleanest alternative -- in Terminal, inside this folder:
+3. Apple blocks software it hasn't approved; HOM3 doesn't ask Apple's
+   permission to run on YOUR machine -- that's rather the point. Open
+   Terminal in this folder and paste, one time:
       xattr -dr com.apple.quarantine .
-   then double-click works immediately.)
-3. The installer runs: checks Python, builds HOM3's environment from
-   the bundled files, offers extras, puts HOM3 on your Desktop. Answer
-   its questions; skip anything.
-4. Your browser opens HOM3 at a local address, on your machine only.
-   Set your PIN -- your front door.
-5. Open FIRST MATE (bottom-left), hold SPACE, talk. macOS asks for the
-   microphone once -- that's the system asking, not HOM3 phoning
-   anywhere.
+   Then double-click HOM3.command.
+4. The installer runs: checks Python, downloads HOM3's pinned packages,
+   offers extras, puts HOM3 on your Desktop. Answer its questions; skip
+   anything.
+5. Your browser opens HOM3 at a local address, on your machine only. If
+   it doesn't, copy the address from the Terminal window. Accept the
+   license, set your PIN -- your front door -- and make your signing key.
 
 AI MODELS (optional)
-  HOM3 never picks a provider for you. Settings -> MODELS accepts any
-  local model server (for example Ollama, LM Studio, or llama.cpp) or
-  API keys for any provider you choose -- or none at all. Rule of
-  thumb for local models: more memory, larger model. On 8 GB, start
-  small or skip and add later.
+  HOM3 never picks a model for you, and runs without one. It looks on
+  this machine for Ollama (port 11434) and for a server with the OpenAI
+  interface on port 1234, such as LM Studio or llama.cpp. Name the model
+  for First Mate in Settings -> MODELS, and one for each bot in Settings
+  -> BOT MODELS. LOCAL_MODEL=name and CLOUD_MODEL=name in the file .env
+  in the HOM3 folder set them for all bots at once.
+  Keys for cloud providers go in on HOM3's first page. To add one later,
+  put it in .env as NAME=your-key, one line each, and start HOM3 again.
+  The names HOM3 looks for:
+    ANTHROPIC_API_KEY  OPENAI_API_KEY  GEMINI_API_KEY  RUNWAY_API_KEY
+  HOM3 starts with AIRGAP on. Cloud providers, market data and feeds work
+  once you turn it off in the Security room.
+  Rule of thumb for local models: more memory, larger model. On 8 GB,
+  start small or skip and add later.
+
+VOICE (optional)
+  First Mate's voice needs two programs that HOM3 does not bundle for
+  macOS. Without them everything else works.
+  1. whisper.cpp, which listens: https://github.com/ggml-org/whisper.cpp
+     Put its program  whisper-cli  in  firstmate/models/whisper/
+  2. Piper, which talks: https://github.com/rhasspy/piper/releases
+     The macOS build there lacks two libraries it needs (Piper's issue
+     404), so use a build that carries them. Copy everything in its
+     piper folder into  firstmate/models/piper/
+  3. Run this again. It fetches the voice files that are missing (210 MB
+     at most) and checks them.
+       ./scripts/install_mac.command
+  The first time you hold SPACE, macOS asks for the microphone once --
+  that's the system asking, not HOM3 phoning anywhere.
 
 FALLBACKS
-- "python3 not found": macOS pops an "Install Command Line Tools"
-  dialog -- click Install, wait, run the launcher again. One time.
-- "can't be opened": you double-clicked before the one-time
-  right-click -> Open. Do the right-click -> Open once.
+- "can't be opened": step 3 clears it. Or let the Mac refuse once, then
+  System Settings -> Privacy & Security -> "Open Anyway". Before macOS
+  15, right-click -> Open works too.
 - "Permission denied": Terminal -> cd into the HOM3 folder ->
-    chmod +x START-HOM3-Mac.command scripts/*.sh scripts/*.command
+    chmod +x HOM3.command scripts/*.sh scripts/*.command
   -> try again.
-- No Desktop shortcut appeared: use START-HOM3-Mac.command in the
+- A package had to be compiled and failed: install Apple's tools with
+    xcode-select --install
+  and double-click HOM3.command again.
+- No Desktop shortcut appeared: use HOM3.command in the
   folder, or drag HOM3.app to your Dock.
 
 UPDATING (your data is never touched)
   Verify the new zip's SHA first (START_HERE, section 1). Then:
-    ./scripts/update.sh ~/Downloads/<new-version>.zip && ./scripts/run.sh
-  Updates through the Author's channel require a valid license file
-  (data/license.json). The installed software itself never contacts
-  anyone -- see the EULA, sections 9 and 12. Keep the previous zip --
-  rolling back is applying it the same way.
+    ./scripts/update.sh ~/Downloads/<new-version>.zip
+  and start HOM3 as usual. Updates through the Author's channel require a
+  valid license file (data/license.json). The installed software itself
+  never contacts the Author -- see the EULA, sections 9 and 12. Keep the
+  previous zip -- rolling back is applying it the same way.
+  A copy made before December 2026: unzip the new version into a new
+  folder, and copy your data folder and your .env file into it before
+  you start it for the first time.
 
 UNINSTALL
-  Delete the HOM3 folder. That's it -- nothing else was touched.
+  Delete the HOM3 folder, and the HOM3 link on your Desktop if you made
+  one. Your data is in that folder too: copy the data folder out first if
+  you want to keep it.

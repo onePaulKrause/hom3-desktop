@@ -1,5 +1,5 @@
 """
-Bitcoin P2P wire protocol — native pure-Python (Neutrino N1).
+Bitcoin P2P wire protocol — native pure-Python.
 
 The transport layer for the watch-only Neutrino client: TCP to Bitcoin
 nodes, the version/verack handshake, and serialization for the messages the
@@ -8,12 +8,11 @@ getcfilters/cfilter, getdata/block, ping/pong, inv).
 
 No keys, no signing, no spending -- watch-only. This module is pure wire
 protocol + the message codecs; verification (PoW, checkpoints, cfheader
-commitments) lives in bitcoin_neutrino. Pure-Python, no dependency
-(operator's pick): no-dep + fully auditable.
+commitments) lives in bitcoin_neutrino. Pure-Python, no dependency:
+fully auditable.
 
-Mainnet magic + DNS seeds bundled. The sandbox has no network/peer, so the
-codecs are unit-tested against fixtures; the live socket round-trip
-verifies on the operator's box.
+Mainnet magic + DNS seeds bundled. The codecs are unit-tested against
+fixtures. Nothing in HOM3 opens a connection with this module yet.
 """
 from __future__ import annotations
 
@@ -31,7 +30,7 @@ PROTOCOL_VERSION = 70016          # supports compact filters (BIP157/158)
 SERVICE_NODE_COMPACT_FILTERS = 1 << 6   # NODE_COMPACT_FILTERS (BIP157)
 USER_AGENT = b"/HOME-neutrino:0.1/"
 
-# DNS seeds for peer discovery (operator's box resolves these).
+# DNS seeds for peer discovery.
 DNS_SEEDS_MAINNET = (
     "seed.bitcoin.sipa.be",
     "dnsseed.bluematt.me",
@@ -266,18 +265,16 @@ def filter_header(filter_bytes: bytes, prev_filter_header: bytes) -> bytes:
     return dsha256(filter_hash + prev_filter_header)
 
 
-# ---- live connection (verifies on operator's box; sandbox has no peer) ----
+# ---- live connection ----
 
 @dataclass
 class PeerConnection:
     """A live TCP connection to a Bitcoin peer. Thin synchronous socket
-    wrapper; the Neutrino client drives the message flow. Not exercised in
-    the sandbox (no network); validated on the operator's box.
+    wrapper; the Neutrino client drives the message flow.
 
-    home2r: optional Tor (SOCKS5) connect, off by default. Tor gives
+    Optional Tor (SOCKS5) connect, off by default. Tor gives
     IP-level privacy AND peer diversity (peers from diverse exit nodes makes
-    a colluding peer set harder -- the second reason Overwatch wanted the
-    toggle, beyond privacy)."""
+    a colluding peer set harder, a second reason for the toggle)."""
     host: str
     port: int = DEFAULT_PORT
     timeout: float = 15.0
@@ -385,7 +382,7 @@ class PeerConnection:
 
 
 def discover_peers(max_peers: int = 8) -> list[str]:
-    """Resolve DNS seeds to candidate peer IPs (operator's box does DNS)."""
+    """Resolve DNS seeds to candidate peer IPs."""
     ips: list[str] = []
     for seed in DNS_SEEDS_MAINNET:
         try:

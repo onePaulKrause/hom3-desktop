@@ -1,8 +1,7 @@
 """
-plainspeak_sys: the system layer of the plainspeak terminal (spec:
-plainspeak_terminal_spec_a).
+plainspeak_sys: the system layer of the plainspeak terminal.
 
-Pipeline (as ratified):
+Pipeline:
   intent (NL) -> parse -> plan (native commands) -> preview -> confirm ->
   execute -> ATTEST command_exec/v1 (real exit code, written AFTER) ->
   offer inverse (as a NEW proposal -- human-confirmed, never automatic).
@@ -16,7 +15,7 @@ Invariants held here:
   - Verb-limited: only vocabulary intents exist. There is no raw-shell verb.
   - argv lists, shell=False -- shell metacharacters are never interpreted.
   - Conservative argument validation (no flags, no traversal, no injection).
-  - user scope only: sudo/admin intents are refused in this drop.
+  - user scope only: sudo/admin intents need a separate confirmation.
   - egress intents are recognized but refused while the guard is closed
     (egress off by default -- the guard is the door).
   - NO key/secret surface: intents referencing secret-adjacent names are
@@ -404,7 +403,7 @@ def is_read_only(steps: list[dict[str, Any]]) -> bool:
     return all(not s["mutating"] for s in steps)
 
 
-# v6d: hard DESTRUCTIVE class. These are never covered by plan-level confirm
+# Hard DESTRUCTIVE class. These are never covered by plan-level confirm
 # or session elevation; the operator must type the target name to proceed.
 # Detection is on the lowered argv (what actually runs), not the words.
 _DESTRUCTIVE_TOKENS = (
@@ -483,8 +482,11 @@ def run_steps(steps: list[dict[str, Any]], intent_text: str,
 
 def _run_exec(s: dict[str, Any]) -> tuple[int, str]:
     try:
-        r = subprocess.run(s["argv"], cwd=_CWD, capture_output=True,
-                           text=True, timeout=TIMEOUT_S, shell=False)
+        # Started through app/child_procs.py, so HOM3 stops it when HOM3
+        # stops or when it runs past the timeout
+        from app import child_procs
+        r = child_procs.run(s["argv"], what="PlainSpeak: " + str(s.get("display") or "")[:60],
+                            cwd=_CWD, capture_output=True, text=True, timeout=TIMEOUT_S)
         out = (r.stdout or "") + (("\n" + r.stderr) if r.stderr else "")
         code = int(r.returncode)
     except subprocess.TimeoutExpired:

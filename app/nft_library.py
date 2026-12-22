@@ -1,4 +1,4 @@
-"""NFT library viewer (homev1p). Read-only, provider-agnostic, egress
+"""NFT library viewer. Read-only, provider-agnostic, egress
 DISCLOSED: chains/RPCs are config in data/nft_settings.json (your own node,
 a public RPC, or a keyed endpoint via env-var NAME — keys never in files),
 and every configured RPC + the IPFS gateway shows up in the Security tab's

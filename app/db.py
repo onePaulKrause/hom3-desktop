@@ -12,6 +12,7 @@ thing zero-dependency beyond the Python packages.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -24,13 +25,15 @@ from app.config import settings
 
 _LOCK = threading.Lock()
 
-# v15: One-time baseline offset for total tokens shown on dashboard.
-# Real token usage from before the v9 wipe + early v8c-e debugging sessions
-# isn't recorded in the current DB. This offset brings the displayed total
-# closer to actual lifetime usage. Cost is NOT offset (would distort budget tracking).
-TOKEN_BASELINE_OFFSET = 2_000_000
+# Tokens used before this database began, added to the total on the dashboard:
+# HOM3_TOKENS_BEFORE in .env, for someone who kept count elsewhere. Zero unless
+# it is set. Cost is NOT offset (would distort budget tracking).
+try:
+    TOKEN_BASELINE_OFFSET = max(0, int(os.environ.get("HOM3_TOKENS_BEFORE", "0") or 0))
+except ValueError:
+    TOKEN_BASELINE_OFFSET = 0
 
-# v15: Multi-file architecture using SQLite ATTACH DATABASE.
+# Multi-file architecture using SQLite ATTACH DATABASE.
 # Main file is ops.db. The other three are attached as logical schemas
 # so queries can still reference them by table name (resolved by SQLite)
 # while files stay physically separate on disk for backup isolation.
@@ -44,26 +47,24 @@ TOKEN_BASELINE_OFFSET = 2_000_000
 # But for most queries you don't need to qualify -- SQLite finds the table
 # by name across all attached schemas as long as table names are unique.
 
-# home1e: import DATA_DIR from config so LLM_OPS_DATA_DIR env override
-# propagates here. Previously this module hardcoded Path("data") which was
-# relative to cwd, causing migration script and CI tests to fail when the
-# operator's working directory wasn't the repo root.
+# Import DATA_DIR from config so LLM_OPS_DATA_DIR env override
+# propagates here, whatever the working directory is.
 from app.config import DATA_DIR
 ATTACHED_DBS = {
     "arena":   DATA_DIR / "arena.db",
     "vc":      DATA_DIR / "vc.db",
     "secrets": DATA_DIR / "secrets.db",
-    # v23a: Logbook chain (Sprint 1). Physically isolated for forensic
-    # export and Overwatch independent audit. See app/logbook.py.
+    # Logbook chain. A file of its own, for forensic export and
+    # independent audit. See app/logbook.py.
     "logbook": DATA_DIR / "logbook.db",
 }
 
-# Tables that belong in each attached file. Used by the v14→v15 migration.
+# Tables that belong in each attached file. Used to split an old single-file database.
 TABLES_BY_DB = {
     "arena":   ["arena_accounts", "arena_picks", "arena_pick_fingerprints"],
     "vc":      ["vc_companies", "vc_rounds", "vc_scraper_runs"],
     "secrets": ["secrets"],
-    # v23a: logbook tables — no migration entries needed (created fresh,
+    # Logbook tables — no migration entries needed (created fresh,
     # never lived in monolithic ops.db).
     "logbook": [],
 }
@@ -138,7 +139,7 @@ CREATE TABLE IF NOT EXISTS action_items (
 );
 CREATE INDEX IF NOT EXISTS idx_actions_project ON action_items(project_id);
 
--- v12/v15 ARENA tables (live in arena.db via ATTACH) ------------------------
+-- ARENA tables (live in arena.db via ATTACH) ------------------------
 
 CREATE TABLE IF NOT EXISTS arena.arena_accounts (
     id                  TEXT PRIMARY KEY,
@@ -169,7 +170,7 @@ CREATE TABLE IF NOT EXISTS arena.arena_picks (
 CREATE INDEX IF NOT EXISTS arena.idx_arena_picks_account ON arena_picks(account_id);
 CREATE INDEX IF NOT EXISTS arena.idx_arena_picks_status  ON arena_picks(status);
 
--- v15: Paulie strategy fingerprinting (1-to-1 with arena_picks) -------------
+-- Paulie strategy fingerprinting (1-to-1 with arena_picks) -------------
 CREATE TABLE IF NOT EXISTS arena.arena_pick_fingerprints (
     pick_id              TEXT PRIMARY KEY,         -- FK to arena_picks.id
     strategy_name        TEXT NOT NULL,            -- e.g. 'volume_breakout_v1'
@@ -181,7 +182,7 @@ CREATE TABLE IF NOT EXISTS arena.arena_pick_fingerprints (
 );
 CREATE INDEX IF NOT EXISTS arena.idx_fp_strategy ON arena_pick_fingerprints(strategy_name);
 
--- v16: monthly bankroll snapshots (for monthly ROI tracking) ----------------
+-- Monthly bankroll snapshots (for monthly ROI tracking) ----------------
 CREATE TABLE IF NOT EXISTS arena.arena_monthly_snapshots (
     id                  TEXT PRIMARY KEY,
     account_id          TEXT NOT NULL,
@@ -194,7 +195,7 @@ CREATE TABLE IF NOT EXISTS arena.arena_monthly_snapshots (
 );
 CREATE INDEX IF NOT EXISTS arena.idx_monthly_account ON arena_monthly_snapshots(account_id, month_iso);
 
--- v13/v15 Secrets vault (lives in secrets.db via ATTACH) --------------------
+-- Secrets vault (lives in secrets.db via ATTACH) --------------------
 
 CREATE TABLE IF NOT EXISTS secrets.secrets (
     id              TEXT PRIMARY KEY,
@@ -232,34 +233,27 @@ def connect() -> Iterator[sqlite3.Connection]:
     other 3 files as logical schemas. All 4 files visible by table name.
 
     ===================================================================
-    CONNECTION MODEL INVARIANT (do not violate; per Overwatch sign-off):
+    CONNECTION MODEL INVARIANT (do not violate):
     There is NO process-wide lock around connections. Concurrency is
     managed entirely by SQLite WAL (many concurrent readers + one writer
     at a time) plus busy_timeout for brief writer contention. Do NOT
     reintroduce a threading.Lock/RLock here thinking you are preventing
     a race -- WAL already handles it, and a Python-level lock held across
-    an `await` deadlocks the event loop (this was the home1m bug). If you
+    an `await` deadlocks the event loop. If you
     believe you need serialization, you almost certainly need a narrower
     BEGIN IMMEDIATE transaction, not a global lock.
     ===================================================================
 
-    home1m: removed the process-wide threading.Lock that previously
-    serialized every connect() call. That lock was added defensively in
-    v15 to "serialize writes" but became the cause of an event-loop
-    deadlock: when an async background task (notably the anchor scheduler
-    submitting to OTS calendars) held the lock across an `await`, every
-    subsequent async coroutine attempting connect() blocked the entire
-    event loop, freezing the app for up to OTS_SUBMIT_TIMEOUT_SECONDS
-    per submission cycle. With the lock removed, we rely on SQLite WAL
-    journaling for concurrent readers + busy_timeout for brief writer
-    contention. SQLite WAL is specifically designed for this pattern.
+    We rely on SQLite WAL journaling for concurrent readers + busy_timeout
+    for brief writer contention. SQLite WAL is specifically designed for
+    this pattern.
 
     A consequence: connect() callers that perform multi-statement
     transactions must use `BEGIN IMMEDIATE` if they need write-lock
     acquisition up-front (rather than at first write). Most callers do
     a single INSERT/UPDATE which is atomic under WAL.
 
-    v21-demo: if DEMO_MODE=1, opens DB read-only via SQLite URI mode.
+    If DEMO_MODE=1, opens DB read-only via SQLite URI mode.
     Even if buggy code attempts a write, SQLite refuses at the engine
     level.
     """
@@ -281,10 +275,10 @@ def connect() -> Iterator[sqlite3.Connection]:
     try:
         if not demo_mode:
             conn.execute("PRAGMA journal_mode=WAL")
-            # home1m: 15s busy_timeout gives SQLite room to retry under
-            # contention before raising OperationalError. Previously 5s.
+            # 15s busy_timeout gives SQLite room to retry under
+            # contention before raising OperationalError.
             conn.execute("PRAGMA busy_timeout=15000")
-        # v15: attach the other 3 DB files. Create empty if missing.
+        # Attach the other 3 DB files. Create empty if missing.
         for schema_name, path in ATTACHED_DBS.items():
             if demo_mode:
                 if not path.exists():
@@ -309,7 +303,7 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
-    # home1m: recover stale WAL state from prior force-kill.
+    # Recover stale WAL state from prior force-kill.
     # When the operator force-killed python.exe mid-write, the WAL file
     # (-wal) and shared-memory file (-shm) can be left in a state that
     # makes subsequent boots slow or hang during normal queries. A
@@ -320,17 +314,17 @@ def init_db() -> None:
 
     with connect() as conn:
         conn.executescript(SCHEMA)
-    # v15: ensure VC tables exist (they're created in vc_database._ensure_tables
+    # Ensure VC tables exist (they're created in vc_database._ensure_tables
     # but migration needs them to exist before copying)
     try:
         from app import vc_database
         vc_database._ensure_tables()
     except Exception:
         pass
-    # v15: after schema is in place, run one-time migration to move
+    # After schema is in place, run one-time migration to move
     # existing rows from monolithic ops.db into the attached files.
     migrate_v14_to_v15_split()
-    # v23a (Sprint 1): initialize Logbook chain tables in logbook.db
+    # Initialize Logbook chain tables in logbook.db
     # and PIN tables (PIN records co-located with logbook for forensic
     # symmetry; see app/pin.py).
     try:
@@ -343,10 +337,9 @@ def init_db() -> None:
         from app import outbox as _outbox
         from app import paul as _paul
         from app import social_publish as _social_publish
-        # home3a: each init is independently guarded so one failure can't
-        # abort the others (the home2k addr_hmac regression cascaded because
-        # a single shared try/except killed the whole chain). Each gets its
-        # own connection + commit so a partial failure is isolated.
+        # Each init is independently guarded so one failure can't abort
+        # the others. Each gets its own connection + commit so a partial
+        # failure is isolated.
         for name, mod in (("logbook", _logbook), ("pin", _pin), ("peers", _peers),
                           ("vault", _vault), ("comms", _comms), ("inbox", _inbox),
                           ("outbox", _outbox), ("paul", _paul),
@@ -364,7 +357,7 @@ def init_db() -> None:
 
 
 def _wal_recovery_pass() -> None:
-    """home1m: run PRAGMA wal_checkpoint(TRUNCATE) on every DB file at boot.
+    """Run PRAGMA wal_checkpoint(TRUNCATE) on every DB file at boot.
 
     Recovers from stale WAL state left by force-kill. SQLite normally
     handles WAL recovery automatically on first connection, but if the
@@ -438,7 +431,7 @@ def _wal_recovery_pass() -> None:
 
 
 def migrate_v14_to_v15_split() -> None:
-    """v15 migration: move tables from monolithic ops.db into attached files.
+    """Move tables from an old single-file ops.db into attached files.
 
     Idempotent: detects whether each table still has rows in main db that
     need migrating, and whether the corresponding attached-db table is empty.
@@ -482,7 +475,7 @@ def migrate_v14_to_v15_split() -> None:
                 moves_made.append(f"{tbl}: moved {moved} rows to {schema_name}.db")
     if moves_made:
         log_event("system", "info",
-                  "v15 split migration complete: " + " | ".join(moves_made))
+                  "Database split into attached files: " + " | ".join(moves_made))
 
 
 # ---------- write helpers ----------------------------------------------------
@@ -511,7 +504,7 @@ def log_request(
 
 
 def log_event(kind: str, severity: str, message: str) -> None:
-    # v21-demo: silent no-op in demo mode (DB is read-only)
+    # Silent no-op in demo mode (DB is read-only)
     import os as _os
     if _os.environ.get("DEMO_MODE", "").strip().lower() in ("1","true","yes","on"):
         return
@@ -523,7 +516,7 @@ def log_event(kind: str, severity: str, message: str) -> None:
 
 
 def log_heartbeat(model: str, ok: bool, note: str | None = None) -> None:
-    # v21-demo: silent no-op in demo mode (DB is read-only)
+    # Silent no-op in demo mode (DB is read-only)
     import os as _os
     if _os.environ.get("DEMO_MODE", "").strip().lower() in ("1","true","yes","on"):
         return

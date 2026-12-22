@@ -1,6 +1,6 @@
-# Explicit DB migration runner.
+﻿# Explicit DB migration runner.
 #
-# home1f: schema migrations are operator-attested, not automatic-on-connect.
+# Schema migrations are operator-attested, not automatic-on-connect.
 # This script:
 #   1. Snapshots affected DB files to data/backups/pre_migration/
 #   2. Reads PRAGMA user_version for each registered DB
@@ -62,7 +62,7 @@ if (Test-Path $runtimePort) {
 }
 
 Write-Host ""
-Write-Host ">> HOME — DB migration runner" -ForegroundColor Green
+Write-Host ">> HOM3 - database migration runner" -ForegroundColor Green
 Write-Host ""
 
 if ($DryRun) {

@@ -47,17 +47,17 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 # ---------------------------------------------------------------------------
 # Event kind registry
 # ---------------------------------------------------------------------------
-# Sprint 1 ships these kinds. Each kind has:
+# Each kind has:
 #   - a semantic-versioned string ("kind/v1")
 #   - a severity bucket (info/warn/error) used by the Shelf filter
 #   - a one-line description
 #
 # Adding a kind: append here. Removing: never. Use vN+1 for breaking changes.
 
-# Sprint 1 + home1h: each kind has:
+# Each kind has:
 #   - a semantic-versioned string ("kind/v1")
 #   - severity bucket (info/warn/error) used by the Shelf filter
-#   - classification (HIGH_STAKES/ACTIVE/SYSTEM) per CONSTELLATION.md v1
+#   - classification (HIGH_STAKES/ACTIVE/SYSTEM)
 #       HIGH_STAKES: requires Vault passphrase re-prompt (irreversible/expensive)
 #       ACTIVE:      active-session-sufficient (operator unlocked, no re-prompt)
 #       SYSTEM:      emitted by system, no operator action implied
@@ -65,8 +65,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 #
 # Adding a kind: append here. Removing: never. Use vN+1 for breaking changes.
 #
-# Classification axis is orthogonal to severity per Overwatch's home1g
-# adjudication. A delegate/v1 is severity:info but classification:HIGH_STAKES
+# The classification axis is separate from severity. A delegate/v1 is severity:info but classification:HIGH_STAKES
 # because registering a cross-process delegate is consequential. A
 # conversation/v1 is severity:info classification:ACTIVE — frequent, can't
 # gate each on Vault.
@@ -81,20 +80,25 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
                         "desc": "Device sub-key registered"},
     "key-rotation/v1": {"severity": "warn", "classification": CLASSIFICATION_HIGH_STAKES,
                         "desc": "Device key rotation handoff"},
+    # post-quantum signing (app/pq_sign.py). The first entry a signer
+    # with an ML-DSA-87 key makes; from it on, each of its entries carries
+    # an ML-DSA-87 signature beside its Ed25519 one.
+    "pq-key/v1":       {"severity": "info", "classification": CLASSIFICATION_HIGH_STAKES,
+                        "desc": "Post-quantum signing key (ML-DSA-87) of this signer"},
 
-    # home1h: cross-process delegate lifecycle (per CONSTELLATION.md v1)
+    # cross-process delegate lifecycle
     "delegate/v1":     {"severity": "info", "classification": CLASSIFICATION_HIGH_STAKES,
                         "desc": "Cross-process delegate registered"},
     "delegate-revoke/v1": {"severity": "warn", "classification": CLASSIFICATION_HIGH_STAKES,
                         "desc": "Cross-process delegate revoked"},
 
-    # homev1o: security shipment 2
+    # Security shipment 2
     "media_witness/v1": {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                         "desc": "Tamper-evident witness of a media file (sha256 chained)"},
     "security_audit/v1": {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                         "desc": "Security tab audit run: per-tool verdicts"},
 
-    # home1h: First Mate operational kinds
+    # First Mate operational kinds
     "conversation/v1":  {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                         "desc": "Operator/avatar conversation utterance"},
     "anchorage_change/v1": {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
@@ -102,7 +106,7 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
     "provisioning_extension/v1": {"severity": "warn", "classification": CLASSIFICATION_ACTIVE,
                         "desc": "Provisioning ceremony window extended"},
 
-    # home0d: comms primitives
+    # Comms primitives
     "message/v1":        {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                           "desc": "Cross-peer signed message"},
     "outbox/v1":         {"severity": "info", "classification": CLASSIFICATION_SYSTEM,
@@ -137,8 +141,7 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
                        "desc": "Broadband Gateway recorded"},
     "mesh/v1":        {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                        "desc": "Mesh-transport message"},
-    # home1s: mesh presence-witness (Sprint 4 bump, narrow presence-only
-    # per Overwatch adjudication). mesh_witness/v1 records a peer's signed
+    # Mesh presence-witness (presence only). mesh_witness/v1 records a peer's signed
     # attestation that a subject was in LoRa radio range at a time.
     # mesh_gate/v1 is the operator consent act enabling RF presence
     # broadcast (HIGH_STAKES: enables a new location-exposure surface).
@@ -146,6 +149,14 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
                         "desc": "Mesh presence witness (peer attests subject in radio range)"},
     "mesh_gate/v1":    {"severity": "warn", "classification": CLASSIFICATION_HIGH_STAKES,
                         "desc": "Mesh RF presence-broadcast consent gate changed"},
+    # The LAN door (app/lan_door.py) opened or closed: a second
+    # listener, on a LAN address, that takes messages from this network
+    "lan_door/v1":     {"severity": "warn", "classification": CLASSIFICATION_HIGH_STAKES,
+                        "desc": "LAN door for messages opened or closed"},
+    # Messages opened back to readable for a rollback, or sealed again
+    # (app/at_rest.py)
+    "at_rest/v1":      {"severity": "warn", "classification": CLASSIFICATION_HIGH_STAKES,
+                        "desc": "Messages at rest opened for a rollback, or sealed again"},
 
     # Vault primitives
     "wallet/v1":      {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
@@ -155,7 +166,7 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
     "anchor/v1":      {"severity": "info", "classification": CLASSIFICATION_SYSTEM,
                        "desc": "OTS batch anchor submitted"},
 
-    # home1a — Library room
+    # Library room
     "library_artifact/v1": {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                             "desc": "Artifact ingested into Library"},
     "library_export/v1":   {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
@@ -169,15 +180,14 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
     "command/v1":          {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                             "desc": "Command-layer dispatch (verb/target/origin/result; HIGH-reaching verbs flagged)"},
 
-    # home1f
     "ship/v1":        {"severity": "info", "classification": CLASSIFICATION_HIGH_STAKES,
                        "desc": "Operator-attested release shipped"},
 
-    # home1o: proof package exports
+    # Proof package exports
     "proof_export/v1": {"severity": "info", "classification": CLASSIFICATION_HIGH_STAKES,
                         "desc": "Self-verifying audit-trail package exported"},
 
-    # home1p: social publishing pipeline
+    # Social publishing pipeline
     "eula_accept/v1": {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                        "description": "the operator accepted the EULA at first run"},
     "distribution/v1": {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
@@ -186,11 +196,11 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
                        "desc": "Social post queued or published"},
     "social_gate/v1": {"severity": "warn", "classification": CLASSIFICATION_HIGH_STAKES,
                        "desc": "Social live-posting gate changed"},
-    # home1t: independent post-publication verification (Overwatch item 4)
+    # Independent post-publication verification
     "social_post_verified/v1": {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                                 "desc": "Social post independently verified on-platform"},
 
-    # home1h: reserved-but-not-implemented (per Overwatch lock-gate)
+    # reserved-but-not-implemented
     # These names are reserved in the registry so future implementations
     # don't reinvent them. v0.1 verifiers surface equivalent state in the
     # audit viewer rather than emitting these events.
@@ -201,15 +211,15 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
     "witness_partial/v1":      {"severity": "info", "classification": CLASSIFICATION_SYSTEM,
                                 "desc": "[reserved] Single-implementation partial verification", "reserved": "true"},
     "celestial_witness/v1":    {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
-                                "desc": "Celestial witness: first-principles sky signature on events (home2d)"},
+                                "desc": "Celestial witness: first-principles sky signature on events"},
     "bitcoin_send/v1":         {"severity": "high", "classification": CLASSIFICATION_HIGH_STAKES,
-                                "desc": "Bitcoin send intent (PSBT + external signer; HOME holds no key)"},
+                                "desc": "Bitcoin send intent (PSBT + external signer; HOM3 holds no key)"},
     "home_binding/v1":         {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                                 "desc": "home:// authority claim: address->content binding (salted target)"},
     "home_unbinding/v1":       {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                                 "desc": "home:// authority revocation"},
 
-    # LastLight (sovereign gaming, Drop 1): Ed25519-bound character identity
+    # LastLight (sovereign gaming): Ed25519-bound character identity
     # + append-only signed progression. Rides the Logbook like any other
     # signed event; signing stays in core under the confirm gate. Game-content
     # cadence is decoupled from the OS version cadence (never on the critical
@@ -219,7 +229,7 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
     "legacy/v1":               {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                                 "desc": "family legacy: kin forged and heirlooms declared (append-only, signed)"},
     "plainspeak/v1":           {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
-                                "desc": "plainspeak terminal: human-confirmed verb execution attest (A2/A3 seam)"},
+                                "desc": "plainspeak terminal: a run you confirmed, signed after it"},
     "command_exec/v1":         {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                                 "desc": "plainspeak system layer: native command execution attest (intent, shell, exit)"},
     "portal_session/v1":       {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
@@ -228,20 +238,15 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
                                 "desc": "home:// selective mount: explicit disk-root registration"},
     "home_web_allow/v1":       {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
                                 "desc": "home://web allowlist host registration (configured egress)"},
-    # home1r: reserved for Identity Trusts B-track (watermark provenance).
-    # Requested by the B-track agent + ratified in Overwatch's B-track
-    # approval. Reserved here so emit_witness binds against the real
-    # registry instead of a stub; B-track implements the emit path when
-    # its tolerance bands are re-characterized on the real avatar set.
-    # Classifications are provisional -- B-track + Overwatch confirm at
-    # implementation time. watermark_witness is a provenance assertion
-    # (ACTIVE); consent_record is a consent/legal artifact (HIGH_STAKES).
+    # Reserved for watermark provenance: watermark_witness is a provenance
+    # assertion (ACTIVE); consent_record is a consent/legal artifact
+    # (HIGH_STAKES). HOM3 does not emit them.
     "watermark_witness/v1":    {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
-                                "desc": "[reserved] Watermark provenance witness (Identity Trusts B-track)", "reserved": "true"},
+                                "desc": "[reserved] Watermark provenance witness", "reserved": "true"},
     "consent_record/v1":       {"severity": "info", "classification": CLASSIFICATION_HIGH_STAKES,
-                                "desc": "[reserved] Consent record for likeness/identity use (Identity Trusts B-track)", "reserved": "true"},
+                                "desc": "[reserved] Consent record for likeness/identity use", "reserved": "true"},
 
-    # home3bj: Helm -- the logbook goes to sea. Voyage lifecycle, Merkle
+    # Helm -- the logbook goes to sea. Voyage lifecycle, Merkle
     # segment seals with position-bound celestial witness, owner's log,
     # cargo binding and cold-chain break semantics (AZ.MRV+ reference).
     "voyage/v1":               {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
@@ -254,7 +259,28 @@ KIND_REGISTRY: dict[str, dict[str, str]] = {
                                 "desc": "Pallet bound to voyage with envelope + phytosanitary attachment hash"},
     "chain_break/v1":          {"severity": "warn", "classification": CLASSIFICATION_SYSTEM,
                                 "desc": "Cold-chain envelope break opened/cleared"},
+
+    # CREATOR -- a release stamped by its maker: title, artist, notes
+    # and the name, kind, size and SHA-256 of each file (app/creator.py).
+    "creator_release/v1":      {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
+                                "desc": "Studio release stamped: title, artist and each file's SHA-256"},
 }
+
+
+# Fail closed and the outside witness (app/fail_closed.py,
+# app/head_witness.py). Added, never removed.
+KIND_REGISTRY.update({
+    "action_intent/v1":  {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
+                          "desc": "About to run an action on the fail-closed list: what, and its plan's SHA-256"},
+    "action_result/v1":  {"severity": "info", "classification": CLASSIFICATION_ACTIVE,
+                          "desc": "How an action on the fail-closed list ended, or why it was refused"},
+    "boot/v1":           {"severity": "info", "classification": CLASSIFICATION_SYSTEM,
+                          "desc": "Unlocked: version, the code files' SHA-256 (self-reported), what was not signed while locked"},
+    "airgap/v1":         {"severity": "warn", "classification": CLASSIFICATION_ACTIVE,
+                          "desc": "Airgap turned on or off (never waited on; recorded at the next unlock when locked)"},
+    "witness_config/v1": {"severity": "warn", "classification": CLASSIFICATION_ACTIVE,
+                          "desc": "Outside witness settings changed: where each entry's head goes"},
+})
 
 
 # Genesis prev_hash sentinel: 64 hex zeros for the first event in any chain.
@@ -281,7 +307,7 @@ CREATE TABLE IF NOT EXISTS logbook.logbook_events (
     signature                TEXT NOT NULL,             -- ed25519 sig hex
     anchor_batch_id          INTEGER,                   -- FK to logbook_anchors.id
     severity                 TEXT NOT NULL DEFAULT 'info',
-    -- home1h: v1 envelope fields
+    -- v1 envelope fields
     client_event_id          TEXT UNIQUE,               -- emitter-generated UUID/ULID (idempotency)
     timestamp_unix_seconds   INTEGER,                   -- integer unix seconds
     classification           TEXT DEFAULT 'SYSTEM'      -- HIGH_STAKES/ACTIVE/SYSTEM
@@ -296,7 +322,7 @@ CREATE INDEX IF NOT EXISTS logbook.idx_lb_client_event_id
 
 CREATE TABLE IF NOT EXISTS logbook.logbook_signers (
     pubkey_hex      TEXT PRIMARY KEY,
-    name            TEXT NOT NULL,             -- e.g. 'H2/device-0/signing'
+    name            TEXT NOT NULL,             -- e.g. 'device-0/signing'
     derivation_path TEXT NOT NULL,             -- BIP32 path
     registered_ts   TEXT NOT NULL,
     revoked_ts      TEXT
@@ -319,17 +345,12 @@ CREATE TABLE IF NOT EXISTS logbook.logbook_anchors (
 # Canonical serialization
 # ---------------------------------------------------------------------------
 #
-# HOME signs through the JCS canonicalizer in app/canonical.py (proven
-# byte-identical to the Rust First Mate implementation and the independent
-# Python reference against canonical_bytes_corpus_v1.json). There is NO
-# json.dumps-based signing path: an earlier `_canonical_payload_json` helper
-# here used ensure_ascii=True, which emits \uXXXX escapes for non-ASCII and
-# would NOT cross-verify with JCS's literal-UTF-8 rule. It was never wired
-# into the v1 signing path and was removed (homev1a scrub) so no future
-# caller can reach for the wrong canonicalizer. Use app.canonical.canonicalize.
+# HOM3 signs through the JCS canonicalizer in app/canonical.py. There is NO
+# json.dumps-based signing path: its \uXXXX escapes for non-ASCII would NOT
+# cross-verify with JCS's literal-UTF-8 rule. Use app.canonical.canonicalize.
 
 # ---------------------------------------------------------------------------
-# Canonical bytes (v1) — CONSTELLATION.md v1 Section 4
+# Canonical bytes (v1)
 # ---------------------------------------------------------------------------
 #
 # v1 envelope (seven fields):
@@ -377,7 +398,7 @@ def _storage_bytes_v1(envelope_with_sig: dict) -> bytes:
 
     The next event in this signer's chain uses sha256 of these bytes as
     its prev_hash. Includes the signature — defense-in-depth tying
-    sig integrity to chain integrity (per Overwatch adjudication).
+    sig integrity to chain integrity.
     """
     from app.canonical import canonicalize
     return canonicalize(envelope_with_sig)
@@ -440,6 +461,9 @@ class Signer:
     pubkey_hex: str
     name: str
     derivation_path: str
+    # The signer's ML-DSA-87 key (app/pq_sign.py), or None for a key
+    # made before post-quantum signing. With one, emit signs twice.
+    pq: Any = None
 
     @classmethod
     def from_private_bytes(
@@ -456,12 +480,20 @@ class Signer:
         pub_bytes = pk.public_key().public_bytes(
             encoding=Encoding.Raw, format=PublicFormat.Raw
         )
-        return cls(
+        signer = cls(
             private_key=pk,
             pubkey_hex=pub_bytes.hex(),
             name=name,
             derivation_path=derivation_path,
         )
+        # When keys.load_device_private_key opened the device's
+        # ML-DSA-87 key along with this one, the signer carries it
+        try:
+            from app import pq_sign as _pq_sign
+            signer.pq = _pq_sign.loaded_for(signer.pubkey_hex)
+        except Exception:
+            signer.pq = None
+        return signer
 
 
 def init_db(conn: sqlite3.Connection) -> None:
@@ -471,16 +503,12 @@ def init_db(conn: sqlite3.Connection) -> None:
     1. Fresh install: CREATE TABLE creates the table with full v1 shape.
     2. Already-v1 install: CREATE TABLE IF NOT EXISTS is a no-op; ALTER
        checks find columns already present; indices already exist.
-    3. **Pre-existing v0 install** (operator never ran migrate_v1.ps1):
+    3. **Pre-existing v0 install** (from before the v1 logbook):
        CREATE TABLE IF NOT EXISTS is a no-op leaving the v0-shape table.
        The ALTER TABLE block then adds missing v1 columns. Existing v0
        rows keep NULL in those columns — they're identifiable as "v0
        row" by the verifier, which returns a clear "missing v1 envelope
        fields" message rather than crashing.
-
-    This handles the operator state where home1h's CREATE INDEX on
-    client_event_id was failing because the column didn't exist on a
-    pre-existing v0-shape table.
 
     Caller passes a conn that already has 'logbook' attached.
     """
@@ -506,11 +534,10 @@ def init_db(conn: sqlite3.Connection) -> None:
     # present. If the table pre-existed at v0 shape, the columns are
     # missing -- ALTER TABLE ADD COLUMN to bring them in.
     #
-    # SCOPE BOUNDARY (per Overwatch home1i-1p adjudication, 2026-05-28):
+    # SCOPE BOUNDARY:
     # This ALTER-on-init behavior is BOUNDED to the v0->v1 transition
-    # recovery path. It exists ONLY because home1h could crash before
-    # the operator ran migrate_v1.ps1, leaving a v0-shape table that
-    # needs its v1 columns added at next boot. It is NOT a general
+    # recovery path. It exists ONLY because a v0-shape table can still be
+    # there and needs its v1 columns added at next boot. It is NOT a general
     # "auto-migrate schema on connect" pattern -- that pattern is locked
     # AGAINST by the migration discipline (explicit runner + PRAGMA
     # user_version + operator acknowledgment). This block MUST be removed
@@ -656,6 +683,14 @@ def _last_signature_for_signer(
     return row[0] if not hasattr(row, "keys") else row["signature"]
 
 
+def hold_write_lock(conn: sqlite3.Connection) -> None:
+    """Before the chain's last entry is read and a new one is linked to it:
+    from here to the caller's commit no other thread and no other program
+    can add an entry in between. The statement changes no row; it takes the
+    logbook's write lock (and only that one)."""
+    conn.execute("UPDATE logbook.logbook_events SET id = id WHERE 0")
+
+
 def _gen_client_event_id() -> str:
     """Generate a fresh UUID v4 hex for emitter-generated client_event_id."""
     import uuid
@@ -687,6 +722,16 @@ def emit(
             f"event kind {kind} is reserved-but-not-implemented in v0.1"
         )
 
+    # The sky for this minute is worked out first (and kept for the
+    # minute), so that the lock below is held only for a moment
+    if kind != "celestial_witness/v1" and "_celestial_witness" not in payload:
+        try:
+            from app import celestial_witness as _sky
+            _sky.compute_global_layer(_now_unix())
+        except Exception:
+            pass
+    hold_write_lock(conn)
+
     if client_event_id is None:
         client_event_id = _gen_client_event_id()
     else:
@@ -700,12 +745,18 @@ def emit(
         if existing is not None:
             return existing[0] if not hasattr(existing, "keys") else existing["id"]
 
+    # A signer with a post-quantum key signs its key entry (pq-key/v1)
+    # before anything else; a signer whose entries carry ML-DSA-87
+    # signatures and has no such key loaded signs nothing (PQError)
+    from app import pq_sign as _pq_sign
+    _pq_sign.before_emit(conn, signer, kind, payload)
+
     timestamp_unix = _now_unix()
     ts_iso = datetime.fromtimestamp(timestamp_unix, timezone.utc).isoformat(
         timespec="seconds"
     )
 
-    # home2d: celestial witness. Add the DEFAULT global/time-binding layer
+    # Celestial witness. Add the DEFAULT global/time-binding layer
     # to every event's payload BEFORE signing, so it's covered by the
     # signature. The global layer is latitude-INDEPENDENT (no location
     # disclosure). The location-binding layer is per-event opt-in (caller
@@ -715,7 +766,9 @@ def emit(
     # Fences: first-principles only (no weather/observed/fetch), minimal-
     # disclosure default (global only). If Skyfield/ephemeris is absent the
     # witness records available:false -- the event still emits (the witness
-    # is additive tamper-evidence, not a hard dependency of emitting).
+    # is an additive record of the sky for the claimed time -- not tamper
+    # evidence, as the signer can compute it for any time -- and not a hard
+    # dependency of emitting).
     #
     # The witness is NOT added to celestial_witness/v1 events themselves
     # (avoid recursion) nor to the witness on a witness.
@@ -788,6 +841,19 @@ def emit(
          prev_hash, signature_hex, severity,
          client_event_id, timestamp_unix, classification),
     )
+    # The entry's head, signed with the same key and kept with the
+    # entry in this transaction, for the outside witness
+    # (app/head_witness.py): no head, no entry
+    from app import head_witness as _head_witness
+    _head_witness.record_head(
+        conn, event_id=cur.lastrowid, kind=kind, ts=timestamp_unix, prev_hash=prev_hash,
+        entry_hash=_v1_prev_hash_for_event(dict(envelope_for_sig, signature=signature_hex)),
+        signer=signer)
+    # The entry's ML-DSA-87 signature, over its stored bytes (the
+    # envelope with its Ed25519 signature), kept with it in this
+    # transaction: no post-quantum signature, no entry
+    _pq_sign.after_emit(conn, cur.lastrowid,
+                        _storage_bytes_v1(dict(envelope_for_sig, signature=signature_hex)), signer)
     return cur.lastrowid
 
 
@@ -863,7 +929,10 @@ def verify_event(
     except Exception as exc:
         return False, f"v1 verify error: {exc}"
 
-    return True, ""
+    # And its ML-DSA-87 signature, when its signer has a post-quantum
+    # key entry at or before it (app/pq_sign.py)
+    from app import pq_sign as _pq_sign
+    return _pq_sign.check_event(conn, event_id, dict(envelope_for_sig, signature=r["signature"]))
 
 
 def verify_chain(
@@ -900,6 +969,10 @@ def verify_chain(
             params = (signer_hex, from_id)
         q += " ORDER BY id ASC"
 
+        # From this signer's post-quantum key entry on, every entry
+        # also needs an ML-DSA-87 signature that checks (app/pq_sign.py)
+        from app import pq_sign as _pq_sign
+        _pq_check = _pq_sign.ChainCheck(conn, signer_hex)
         expected_prev = GENESIS_PREV_HASH
         if from_id is not None and from_id > 1:
             first = conn.execute(q, params).fetchone()
@@ -949,7 +1022,7 @@ def verify_chain(
                 )
                 pub.verify(bytes.fromhex(r["signature"]), signing_bytes)
             except InvalidSignature:
-                # home3g: multi-algorithm — a silicon device key may be
+                # multi-algorithm — a silicon device key may be
                 # ECDSA-P256. Fall back to the multi-algo verifier (Ed25519
                 # already failed above; try P256) before declaring bad-sig.
                 from app import root_of_trust as _rot
@@ -970,8 +1043,35 @@ def verify_chain(
                 signature=r["signature"],
             )
             expected_prev = _v1_prev_hash_for_event(full_envelope)
+            _pq_ok, _pq_why = _pq_check.entry(r, full_envelope)
+            if not _pq_ok:
+                return False, r["id"], _pq_why
 
     return True, None, ""
+
+
+def time_steps_back(conn: sqlite3.Connection, limit: int = 20) -> dict[str, Any]:
+    """Entries whose signed time is earlier than the entry before
+    them in the same signer's chain. Not a broken chain -- a clock can be
+    set back -- but it is also what a backdated entry looks like, so the
+    verify paths report it. Returns {count, first: [...]} (at most
+    `limit` listed)."""
+    count, first = 0, []
+    prev: dict[str, tuple[int, int]] = {}
+    for row in conn.execute(
+        "SELECT id, signer, timestamp_unix_seconds FROM logbook.logbook_events "
+        "WHERE timestamp_unix_seconds IS NOT NULL ORDER BY signer, id"
+    ):
+        eid, signer, t = int(row[0]), str(row[1]), int(row[2])
+        p = prev.get(signer)
+        if p is not None and t < p[1]:
+            count += 1
+            if len(first) < limit:
+                first.append({"event_id": eid, "previous_event_id": p[0],
+                              "ts_unix": t, "previous_ts_unix": p[1],
+                              "seconds_back": p[1] - t, "signer": signer[:16]})
+        prev[signer] = (eid, t)
+    return {"count": count, "first": first}
 
 
 def list_events(
@@ -1022,7 +1122,7 @@ def list_events(
 def pending_anchor_count(conn: sqlite3.Connection) -> int:
     """How many events are waiting for an OpenTimestamps anchor.
 
-    The anchor scheduler (Sprint 1 days 11-12) reads this to decide when
+    The anchor scheduler reads this to decide when
     to fire a batch. Threshold: 10 events OR 1 hour, whichever first.
     """
     row = conn.execute(

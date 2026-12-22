@@ -21,14 +21,14 @@ PIN don't lock out the home PIN, and vice versa.
 
 Rate limiting (per addendum §1):
     5 attempts allowed in a window, then 30s backoff, escalating on
-    repeated failures. After 3 backoff cycles in 1 hour, an Overwatch
+    repeated failures. After 3 backoff cycles in 1 hour, a review
     alert event fires.
 
-Argon2id parameters (default; calibrate on the actual H2 in Day 5):
+Argon2id parameters (default; calibrate on the actual hardware):
     memory_cost  = 65536  (64 MB)
     time_cost    = 3
     parallelism  = 4
-    Target unlock latency ≈ 500ms on H2.
+    Target unlock latency ≈ 500ms on the reference machine.
 """
 from __future__ import annotations
 
@@ -46,6 +46,13 @@ DEFAULT_MEMORY_COST = 65536   # 64 MB
 DEFAULT_TIME_COST = 3
 DEFAULT_PARALLELISM = 4
 HASH_LEN = 32                  # bytes of derived key output
+
+
+# A new PIN is six characters or more, in every scope. A PIN that was
+# set before this rule keeps working: verify_pin puts no length on what it is
+# given, so nobody is locked out by it.
+MIN_NEW_PIN_LEN = 6
+MAX_PIN_LEN = 64
 
 
 # Rate limit parameters
@@ -87,10 +94,7 @@ CREATE INDEX IF NOT EXISTS logbook.idx_pin_attempts_scope_ts
 
 
 # ---------------------------------------------------------------------------
-# PIN scope constants — single source of truth for the constellation.
-#
-# Locked positions per Overwatch's PIN architecture clarification
-# (2026-05-22 evening response):
+# PIN scope constants — the single source of truth.
 #
 #   - SCOPE_HOME      — session unlock at parlor open / First Mate wake.
 #                       Required to decrypt the device sub-key for use.
@@ -103,11 +107,11 @@ CREATE INDEX IF NOT EXISTS logbook.idx_pin_attempts_scope_ts
 #                       changes (see the per-route PIN gate middleware in
 #                       main.py).
 #
-#   - SCOPE_LIBRARY   — reserved for Library/Bunker room (Sprint 2+).
+#   - SCOPE_LIBRARY   — reserved for Library/Bunker room.
 #                       Not yet checked at any code path; named here so
-#                       the constellation has a stable identifier.
+#                       it has a stable identifier.
 #
-#   - SCOPE_VAULT     — reserved for sensitive vault operations (Sprint 5+).
+#   - SCOPE_VAULT     — reserved for sensitive vault operations.
 #                       Same reservation discipline as SCOPE_LIBRARY.
 #
 # Avatar selection is intentionally NOT a PIN scope — persona switching
@@ -121,8 +125,8 @@ CREATE INDEX IF NOT EXISTS logbook.idx_pin_attempts_scope_ts
 
 SCOPE_HOME: str = "home"
 SCOPE_OFFICE: str = "room:office"
-SCOPE_LIBRARY: str = "room:library"    # reserved, Sprint 2+
-SCOPE_VAULT: str = "room:vault"        # reserved, Sprint 5+
+SCOPE_LIBRARY: str = "room:library"    # reserved
+SCOPE_VAULT: str = "room:vault"        # reserved
 
 # Tuple of currently-active scopes (used by tests and CLI validators)
 ACTIVE_SCOPES: tuple[str, ...] = (SCOPE_HOME, SCOPE_OFFICE)
@@ -130,7 +134,7 @@ ACTIVE_SCOPES: tuple[str, ...] = (SCOPE_HOME, SCOPE_OFFICE)
 # Tuple of reserved-for-future scopes (recognized names, not yet enforced)
 RESERVED_SCOPES: tuple[str, ...] = (SCOPE_LIBRARY, SCOPE_VAULT)
 
-# Full set of named scopes the constellation knows about
+# Full set of named scopes
 KNOWN_SCOPES: tuple[str, ...] = ACTIVE_SCOPES + RESERVED_SCOPES
 
 
@@ -208,8 +212,9 @@ def _compute_rate_limit(
     # Pull recent attempts for this scope
     rows = list(conn.execute(
         "SELECT ts, ok FROM logbook.pin_attempts "
-        "WHERE scope = ? AND ts >= ? ORDER BY id DESC LIMIT 100",
-        (scope, cutoff_iso),
+        "WHERE scope = ? AND ts >= ? AND COALESCE(note, '') != ? "
+        "ORDER BY id DESC LIMIT 100",
+        (scope, cutoff_iso, NOT_CHECKED),       # tries during a wait are not checked and do not count
     ))
 
     if not rows:
@@ -263,6 +268,17 @@ def _compute_rate_limit(
     )
 
 
+NOT_CHECKED = "blocked-by-rate-limit"
+
+
+def _log_failure(conn: sqlite3.Connection, scope: str, note: str) -> None:
+    """A failed try is written down for good at once. The caller leaves its
+    connection with the exception raised next, and what is not committed by
+    then is undone, the count of wrong tries with it."""
+    _log_attempt(conn, scope, False, note)
+    conn.commit()
+
+
 def _log_attempt(
     conn: sqlite3.Connection, scope: str, ok: bool, note: str = ""
 ) -> None:
@@ -291,7 +307,7 @@ class PinAlreadySetError(PinError):
 
 class PinLockedOutError(PinError):
     def __init__(self, remaining_seconds: float, message: str = ""):
-        super().__init__(message or f"locked out for {remaining_seconds:.0f}s")
+        super().__init__(message or f"too many wrong tries: wait {max(1, round(remaining_seconds))} seconds")
         self.remaining_seconds = remaining_seconds
 
 
@@ -308,6 +324,14 @@ def is_set(conn: sqlite3.Connection, scope: str) -> bool:
     return row is not None
 
 
+def check_new_pin(pin: str) -> None:
+    """Raise PinError unless `pin` may be set as a new PIN."""
+    if not isinstance(pin, str) or len(pin) < MIN_NEW_PIN_LEN:
+        raise PinError("PIN must be at least %d characters" % MIN_NEW_PIN_LEN)
+    if len(pin) > MAX_PIN_LEN:
+        raise PinError("PIN too long")
+
+
 def set_pin(
     conn: sqlite3.Connection,
     scope: str,
@@ -318,10 +342,7 @@ def set_pin(
     parallelism: int = DEFAULT_PARALLELISM,
 ) -> None:
     """First-time PIN setup for a scope. Raises if already set."""
-    if not pin or len(pin) < 4:
-        raise PinError("PIN must be at least 4 characters")
-    if len(pin) > 64:
-        raise PinError("PIN too long")
+    check_new_pin(pin)
     if is_set(conn, scope):
         raise PinAlreadySetError(
             f"PIN for scope '{scope}' is already set; use change_pin()"
@@ -352,7 +373,7 @@ def verify_pin(
     On failure: logs the attempt, may raise PinLockedOutError or
     PinIncorrectError.
 
-    On lockout-overflow: caller is responsible for emitting an Overwatch
+    On lockout-overflow: caller is responsible for emitting a review
     alert event when rate_limit.alert_required is true. We surface that
     via the raised exception's note, but don't emit the logbook event
     directly here (keeps this module dependency-light).
@@ -369,7 +390,7 @@ def verify_pin(
     now = time.time()
     if rl.locked_until_ts > now:
         remaining = rl.locked_until_ts - now
-        _log_attempt(conn, scope, False, "blocked-by-rate-limit")
+        _log_failure(conn, scope, NOT_CHECKED)
         raise PinLockedOutError(remaining)
 
     salt = bytes.fromhex(row["salt_hex"])
@@ -382,7 +403,7 @@ def verify_pin(
     )
 
     if not secrets.compare_digest(derived, stored_hash):
-        _log_attempt(conn, scope, False, "wrong-pin")
+        _log_failure(conn, scope, "wrong-pin")
         rl_after = _compute_rate_limit(conn, scope)
         attempts_remaining = max(
             0, ATTEMPTS_BEFORE_BACKOFF - rl_after.consecutive_failures
@@ -406,12 +427,13 @@ def change_pin(
 ) -> None:
     """Change a PIN. Requires verifying the old one first (subject to
     rate limit). Deletes the old record and writes a fresh one."""
+    check_new_pin(new_pin)            # Before anything is removed
     verify_pin(conn, scope, old_pin)  # raises on incorrect
     conn.execute(
         "DELETE FROM logbook.pin_records WHERE scope = ?", (scope,)
     )
     set_pin(conn, scope, new_pin)
-    # v6r: the secrets vault key is wrapped under the room:office PIN --
+    # The secrets vault key is wrapped under the room:office PIN --
     # re-wrap it or a PIN change strands the vault on the old PIN.
     if scope == "room:office":
         try:
@@ -422,7 +444,7 @@ def change_pin(
 
 
 def clear_pin(conn: sqlite3.Connection, scope: str) -> None:
-    """home3c: remove a PIN for a scope. Intended for ROOM scopes
+    """Remove a PIN for a scope. Intended for ROOM scopes
     (room:library, etc.) -- a room PIN is a convenience gate, not the home
     or office PIN, so clearing it needs no master. Callers must restrict
     this to room: scopes."""
@@ -432,13 +454,14 @@ def clear_pin(conn: sqlite3.Connection, scope: str) -> None:
 
 
 def set_or_change_room_pin(conn: sqlite3.Connection, scope: str, new_pin: str) -> None:
-    """home3c: set OR change a ROOM PIN. Room PINs are convenience gates on
+    """Set OR change a ROOM PIN. Room PINs are convenience gates on
     a room (library/vault/comms/...), independent of the home + office PINs.
     Setting over an existing room PIN just replaces it (no old-PIN needed --
     it's not a fund/identity scope; the home unlock already gates reaching
     settings). Restricted to room: scopes."""
     if not scope.startswith("room:"):
         raise PinError("set_or_change_room_pin is only for room: scopes")
+    check_new_pin(new_pin)            # Before the old one is removed
     conn.execute("DELETE FROM logbook.pin_records WHERE scope = ?", (scope,))
     set_pin(conn, scope, new_pin)
 
@@ -455,6 +478,7 @@ def reset_pin_from_master(
     this. This module does NOT verify that — the keys module does, in
     the recovery flow. This function is the low-level escape hatch.
     """
+    check_new_pin(new_pin)            # Before the old one is removed
     conn.execute(
         "DELETE FROM logbook.pin_records WHERE scope = ?", (scope,)
     )

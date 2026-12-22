@@ -1,18 +1,18 @@
 """
-Neutrino client — verification spine + sync orchestration (N1 + N2).
+Neutrino client — verification spine + sync orchestration.
 
 Watch-only Bitcoin light client. Builds on bitcoin_p2p (wire) and
 bitcoin_neutrino (GCS local-match core). The point of this module is the
 VERIFICATION SPINE that makes it trust-no-source:
 
-  N1 (block-header verify):
+  Block-header verify:
     - sync block headers via getheaders/headers
     - validate each header: PoW (hash <= target from bits), prev-hash
       linkage, and match against a deeply-buried bundled checkpoint
     - a forged/low-work header is rejected
     - persist headers (headers-only, ~65MB; data/neutrino/, survives installs)
 
-  N2 (cfheader verify + local scan + balances):
+  Cfheader verify + local scan + balances:
     - sync filter headers via getcfheaders; verify the cfheader commitment
       chain (each filter must hash into its committed cfheader -- a peer
       serving a forged filter is caught)
@@ -22,9 +22,13 @@ VERIFICATION SPINE that makes it trust-no-source:
       (PoW-verified) header; extract txouts to the watched addresses;
       compute balances
 
-No keys, no signing -- watch-only. The live P2P sync verifies on the
-operator's box (sandbox has no peer); the verification logic is unit-tested
-against fixtures here.
+No keys, no signing -- watch-only.
+
+As it stands: the verification pieces below are written and
+unit-tested against fixtures, but nothing in HOM3 connects to peers or
+downloads headers or filters, so none of them runs. The vault's Bitcoin
+balances come from blockstream.info's public API (app/vault.py), which
+sees each address refreshed. client_status() says so.
 """
 from __future__ import annotations
 
@@ -40,7 +44,7 @@ from app import bitcoin_neutrino as bn
 # BIP158 basic filter type
 FILTER_TYPE_BASIC = 0
 
-# Deeply-buried, documented checkpoint (Overwatch ruling): a recent
+# Deeply-buried, documented checkpoint: a recent
 # block-header height+hash bounds initial-sync trust. "Deeply buried" = far
 # enough back to be irreversible. Updated deliberately, documented here.
 # (height, block_hash_hex in display/big-endian order)
@@ -127,21 +131,22 @@ def cfheader_chain_valid(filter_hashes: list[bytes],
     return True, prev
 
 
-# ---- cross-peer cfheader comparison (home2r — Overwatch's required defense) ----
+# ---- cross-peer cfheader comparison ----
 #
 # The cfheader commitment alone catches a peer CONTRADICTING ITSELF, but NOT a
 # colluding peer set serving a self-consistent-but-WRONG cfheader chain (the
 # cfheader is peer-asserted, not consensus-committed in the block header on
 # current mainnet). A wrong-but-consistent chain could omit one of your
 # scriptPubKeys -> you miss a tx -> wrong (too-low) balance. Not fund loss
-# (watch-only), but the honest defense Overwatch requires:
+# (watch-only), but it calls for a defense:
 #
 #   query 3-4 peers, compare their cfheaders PER HEIGHT; on disagreement,
 #   fetch the actual block and compute the filter yourself to resolve who's
 #   lying. This reduces the trust assumption from "trust this one source"
 #   (lite) to "not ALL my peers collude" (much weaker/better).
 #
-# The honest claim: TRUST-MINIMIZED via cross-peer agreement + PoW + cfheader
+# The claim once the sync exists (it does not yet; see the top):
+# TRUST-MINIMIZED via cross-peer agreement + PoW + cfheader
 # commitments + peer diversity -- NOT fully trustless (a full node validates
 # every tx itself). The residual (all peers collude on a consistent-wrong
 # chain) is a wrong balance, not fund loss.
@@ -249,7 +254,7 @@ def _filter_item_count(block_bytes: bytes) -> int:
 
 def _gcs_encode(scripts: list[bytes], key: bytes) -> bytes:
     """Golomb-Rice encode a set of scripts into a BIP158 filter (the inverse
-    of the home2k GCSFilter decode). Used to locally rebuild a filter for
+    of the GCSFilter decode). Used to locally rebuild a filter for
     dispute resolution."""
     n = len(set(scripts))
     f = n * bn.GOLOMB_M
@@ -291,13 +296,9 @@ def extract_outputs_for_scripts(block_bytes: bytes,
     balance; this matched-block extraction sums received outputs. The
     client combines received-minus-spent across matched blocks for the net
     balance; spend detection scans inputs' prevouts, below.)"""
-    total = 0
-    off = 80  # skip header
-    tx_count, off = p2p.read_varint(block_bytes, off)
-    for _ in range(tx_count):
-        off = _scan_tx_outputs(block_bytes, off, watched_spks, lambda v: None)
-        # _scan_tx_outputs advances past the tx; we accumulate via closure
-    return total  # see scan_block for the accumulating version
+    # This called a function that never existed; scan_block (below)
+    # reads the same outputs and sums them
+    return int(scan_block(block_bytes, watched_spks)["received_sats"])
 
 
 def _read_tx(block_bytes: bytes, off: int):
@@ -392,16 +393,15 @@ def client_status() -> dict:
         "headers_synced": tip[0] if tip else 0,
         "header_chain_verified": tip is not None,
         "watch_only": True,
-        "trust_model": "trust-minimized",
-        "trust_basis": ("PoW header chain + cfheader commitments + CROSS-PEER "
-                        "cfheader agreement + peer diversity (Tor optional). NOT "
-                        "fully trustless: if ALL peers collude on a consistent-"
-                        "wrong cfheader chain you get a WRONG BALANCE (a missed "
-                        "tx), never fund loss -- watch-only holds no keys."),
+        "trust_model": "explorer (blockstream.info)",
+        "trust_basis": ("Bitcoin balances come from blockstream.info's public API "
+                        "(app/vault.py), which sees each address you refresh. The "
+                        "light client's checks (PoW headers, cfheader commitments, "
+                        "cross-peer agreement) are written and tested, but nothing "
+                        "connects to peers or downloads headers yet, so none runs."),
+        "built": False,
         "tor_available_toggle": True,
-        "note": ("Watch-only Neutrino: verifies block headers (PoW + "
-                 "checkpoint), cfheader commitments, AND compares cfheaders "
-                 "across peers (resolving disagreement by computing the filter "
-                 "from the actual block); matches filters locally (peers never "
-                 "learn your addresses); headers-only persistence (~65MB)."),
+        "note": ("Not built yet: this module checks headers and "
+                 "filters it is given; no code fetches them. Until it does, the "
+                 "vault's Bitcoin balances are as good as blockstream.info."),
     }

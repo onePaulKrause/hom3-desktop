@@ -1,15 +1,19 @@
 """
-comms_net: the network layer for HOM3 Comms (v4f).
+comms_net: the network layer for HOM3 Comms.
 
 Discord-format messaging -- NETWORKS (group channels) and MEMBERS
 (direct messages) -- built the sovereign way: messages are SIGNED
 EVENTS on hom3sync feeds. A group message is an event of kind
 "comms/msg" tagged with its channel id, readable by anyone who follows
 your feed and has joined the channel. A DM is an event of kind
-"comms/dm" SEALED to the recipient (X25519 ECDH from the identity
-seed -> HKDF -> ChaCha20-Poly1305): the mesh carries it, only the
-recipient opens it. Your own X25519 public key is published once as
-kind "comms/key" so peers can seal to you.
+"comms/dm" SEALED to the recipient, with ML-KEM-1024 and
+ECDH P-384 together (app/sealed_comms.py, app/msg_seal.py), so that a DM
+recorded today is not opened by a quantum computer later. The mesh
+carries it, only the recipient opens it. Your own public message key is
+published once as kind "comms/key" so peers can seal to you. Older
+DMs, sealed with X25519 alone, still open here (they are on the
+feed for good); nothing new is sealed that way, and a member that has
+published only an X25519 key gets no DM from this HOM3 until it updates.
 
 Backend selection is honest and automatic:
 
@@ -194,6 +198,162 @@ def open_dm(my_priv, body: dict) -> str:
 # LOCAL backend (sqlite sidecar) -- always available, clearly labeled
 # --------------------------------------------------------------------
 
+def _local_columns(db) -> None:
+    """A row's seal ref (its text sealed at rest in the logbook,
+    app/at_rest.py), and SQLite told to zero what it frees here."""
+    cols = [r[1] for r in db.execute("PRAGMA table_info(cn_msgs)").fetchall()]
+    if "seal_ref" not in cols:
+        db.execute("ALTER TABLE cn_msgs ADD COLUMN seal_ref TEXT")
+    db.execute("PRAGMA secure_delete = ON")
+
+
+def _logbook_ready() -> bool:
+    """The logbook is there to keep a seal in (never made here: a room
+    that runs without it keeps its text as before)."""
+    try:
+        from pathlib import Path
+        from app import db as _db
+        p = getattr(_db, "ATTACHED_DBS", {}).get("logbook")
+        return p is None or Path(p).exists()
+    except Exception:
+        return False
+
+
+def _seal_local(text: str):
+    """`text` sealed at rest to this device's message key under a new
+    seal ref; the ref, or None when it cannot be sealed now (no key to seal
+    to: kept readable, and sealed at the next unlock)."""
+    if not _logbook_ready():
+        return None
+    try:
+        import secrets
+        from app import at_rest, db as _db
+        ref = secrets.token_hex(16)
+        with _db.connect() as conn:
+            if not at_rest.keep(conn, "local", ref, text):
+                return None
+            conn.commit()
+        return ref
+    except Exception:
+        return None
+
+
+def _open_local(refs: list) -> dict:
+    if not refs:
+        return {}
+    try:
+        from app import at_rest, db as _db
+        with _db.connect() as conn:
+            return at_rest.view(conn, "local", refs)
+    except Exception:
+        return {}
+
+
+def _sidecar(path: str = None):
+    """The sidecar a backlog or the way back works on: the one named, else
+    the one this HOM3 uses (LOCAL_DB) when it is inside this HOM3's data
+    folder, else none. A process whose data folder is elsewhere (a test,
+    with a data folder of its own) never touches the sidecar in the
+    folder it was started from."""
+    if path:
+        return path
+    try:
+        import app.config as app_config
+        data = os.path.normcase(os.path.realpath(str(app_config.DATA_DIR)))
+        here = os.path.normcase(os.path.realpath(LOCAL_DB))
+        if os.path.commonpath([data, here]) == data:
+            return LOCAL_DB
+    except Exception:
+        pass
+    return None
+
+
+def seal_local_backlog(path: str = None) -> int:
+    """At unlock: every message in the sidecar (data/comms.db) still
+    readable, sealed at rest. Returns how many."""
+    path = _sidecar(path)
+    if not path or not os.path.exists(path) or not _logbook_ready():
+        return 0
+    import secrets
+    from app import at_rest, db as _db
+    side = sqlite3.connect(path)
+    try:
+        side.execute(
+            "CREATE TABLE IF NOT EXISTS cn_msgs ("
+            "id INTEGER PRIMARY KEY, scope TEXT NOT NULL, "
+            "author TEXT NOT NULL, ts INTEGER NOT NULL, "
+            "text TEXT NOT NULL)")
+        _local_columns(side)
+        rows = side.execute("SELECT id, text FROM cn_msgs WHERE seal_ref IS NULL").fetchall()
+        done = []
+        if rows:
+            with _db.connect() as conn:
+                for rid, text in rows:
+                    ref = secrets.token_hex(16)
+                    if not at_rest.keep(conn, "local", ref, text):
+                        break
+                    done.append((ref, rid))
+                conn.commit()
+        for ref, rid in done:
+            side.execute("UPDATE cn_msgs SET text = ?, seal_ref = ? WHERE id = ?", (at_rest.TEXT, ref, rid))
+        side.commit()
+        return len(done)
+    finally:
+        side.close()
+
+
+def open_local_all(path: str = None) -> int:
+    """The way back (app/at_rest.py, open_for_rollback): every message
+    in the sidecar sealed at rest that this device's open key opens, put
+    back readable and its record dropped. Returns how many."""
+    path = _sidecar(path)
+    if not path or not os.path.exists(path) or not _logbook_ready():
+        return 0
+    from app import at_rest, db as _db
+    side = sqlite3.connect(path)
+    try:
+        cols = [r[1] for r in side.execute("PRAGMA table_info(cn_msgs)").fetchall()]
+        if "seal_ref" not in cols:
+            return 0
+        rows = side.execute("SELECT id, seal_ref FROM cn_msgs WHERE seal_ref IS NOT NULL").fetchall()
+        if not rows:
+            return 0
+        with _db.connect() as conn:
+            seen = at_rest.view(conn, "local", [r[1] for r in rows])
+        done = []
+        for rid, ref in rows:
+            v = seen.get(str(ref))
+            if v is not None and v["state"] == "open":
+                side.execute("UPDATE cn_msgs SET text = ?, seal_ref = NULL WHERE id = ?", (v["text"], rid))
+                done.append(ref)
+        side.commit()
+        if done:
+            with _db.connect() as conn:
+                for ref in done:
+                    at_rest.drop(conn, "local", ref)
+                conn.commit()
+        return len(done)
+    finally:
+        side.close()
+
+
+def local_readable_count(path: str = None) -> int:
+    """How many messages in the sidecar are still readable on disk."""
+    path = _sidecar(path)
+    if not path or not os.path.exists(path):
+        return 0
+    side = sqlite3.connect(path)
+    try:
+        cols = [r[1] for r in side.execute("PRAGMA table_info(cn_msgs)").fetchall()]
+        if not cols:
+            return 0
+        if "seal_ref" not in cols:
+            return int(side.execute("SELECT COUNT(*) FROM cn_msgs").fetchone()[0])
+        return int(side.execute("SELECT COUNT(*) FROM cn_msgs WHERE seal_ref IS NULL").fetchone()[0])
+    finally:
+        side.close()
+
+
 class LocalBackend:
     mode = "local"
 
@@ -208,6 +368,7 @@ class LocalBackend:
             "text TEXT NOT NULL)")
         self.db.execute(
             "CREATE INDEX IF NOT EXISTS cn_scope ON cn_msgs(scope, id)")
+        _local_columns(self.db)
         self.db.commit()
 
     def me(self) -> str:
@@ -220,19 +381,36 @@ class LocalBackend:
 
     def send(self, scope: str, text: str) -> dict:
         ts = _now()
+        text = str(text)[:4000]
+        # The text is sealed at rest to this device's message key
+        # (app/at_rest.py); the row keeps a line that says so
+        ref = _seal_local(text)
+        kept = text
+        if ref:
+            from app import at_rest
+            kept = at_rest.TEXT
         self.db.execute(
-            "INSERT INTO cn_msgs(scope, author, ts, text) VALUES(?,?,?,?)",
-            (scope, self.me(), ts, str(text)[:4000]))
+            "INSERT INTO cn_msgs(scope, author, ts, text, seal_ref) VALUES(?,?,?,?,?)",
+            (scope, self.me(), ts, kept, ref))
         self.db.commit()
-        return {"from": self.me(), "ts": ts, "text": str(text)[:4000],
+        return {"from": self.me(), "ts": ts, "text": text,
                 "sealed": False}
 
     def msgs(self, scope: str, limit: int = 80) -> list:
         rows = self.db.execute(
-            "SELECT author, ts, text FROM cn_msgs WHERE scope=? "
+            "SELECT author, ts, text, seal_ref FROM cn_msgs WHERE scope=? "
             "ORDER BY id DESC LIMIT ?", (scope, int(limit))).fetchall()
-        out = [{"from": a, "ts": t, "text": x, "sealed": False}
-               for (a, t, x) in rows]
+        opened = _open_local([r[3] for r in rows if r[3]])
+        out = []
+        for (a, t, x, ref) in rows:
+            m = {"from": a, "ts": t, "text": x, "sealed": False,
+                 "at_rest": "plain"}
+            if ref:
+                v = opened.get(ref)
+                m["text"] = v["text"] if v else \
+                    "[sealed at rest: its seal is not here]"
+                m["at_rest"] = v["state"] if v else "missing"
+            out.append(m)
         out.reverse()
         return out
 
@@ -308,24 +486,51 @@ class MeshBackend:
             return {"from": self._my, "ts": ts, "text": text,
                     "sealed": False}
         peer = scope[3:]
-        their = self._peer_dm_key(peer)
-        if not their:
-            raise MeshUnavailable(
-                "peer has not published a sealing key yet -- they must"
-                " open Comms once on their node")
-        body = seal_dm(their, text)
+        # Sealed to the member's published ML-KEM-1024 + P-384 key
+        # (app/sealed_comms.py); who sends, to whom and when are bound
+        # into the seal. Never with X25519 from here.
+        from app import sealed_comms as _sealed
+        their = self._peer_pq_key(peer)
+        try:
+            body = _sealed.dm_seal(their, text, self._my, peer, ts)
+        except Exception as e:
+            raise MeshUnavailable("the DM could not be sealed: %s" % (e,))
         body.update({"to": peer, "ts": ts})
         self._store.append(KIND_DM, body, which="member")
         self._echo.send(scope, text)
         return {"from": self._my, "ts": ts, "text": text,
                 "sealed": True}
 
-    def _peer_dm_key(self, member_id):
+    def _peer_pq_key(self, member_id):
+        """The member's ML-KEM-1024 + P-384 key from its newest
+        comms/key event. Raises MeshUnavailable saying what is missing:
+        a DM is not sent unsealed, and not sealed with X25519."""
+        from app import sealed_comms as _sealed
         for ev in reversed(self._events(member_id)):
             if ev.get("kind") == KIND_KEY and \
                     isinstance(ev.get("body"), dict):
-                return ev["body"].get("x25519")
-        return None
+                try:
+                    pub = _sealed.dm_public(ev["body"])
+                except Exception as e:
+                    raise MeshUnavailable(
+                        "this member's published message key cannot be"
+                        " used: %s" % (e,))
+                if pub is None:
+                    raise MeshUnavailable(
+                        "this member has published only an X25519 key (an"
+                        " older HOM3). A DM is not sealed with X25519 from"
+                        " here: they must update and open Comms once")
+                return pub
+        raise MeshUnavailable(
+            "peer has not published a sealing key yet -- they must"
+            " open Comms once on their node")
+
+    def _my_pq_key(self):
+        """This member's message key, from its member secret."""
+        from app import sealed_comms as _sealed
+        kr = self._store.keyring
+        kr.load()
+        return _sealed.dm_key(kr.member_secret())
 
     def msgs(self, scope: str, limit: int = 80) -> list:
         out = []
@@ -343,23 +548,48 @@ class MeshBackend:
         else:
             peer = scope[3:]
             priv = None
+            pq_key = None
+            from app import sealed_comms as _sealed
             for ev in self._events(peer):
                 if ev.get("kind") == KIND_DM:
                     b = ev.get("body") or {}
                     if b.get("to") == self._my:
-                        if priv is None:
-                            priv = self._my_dm_priv()
+                        # Sealed with ML-KEM-1024 + P-384; an older
+                        # DM (X25519) still opens, and is shown
+                        # as that
+                        v2 = _sealed.dm_is_sealed_v2(b)
                         try:
-                            text = open_dm(priv, b)
+                            if v2:
+                                if pq_key is None:
+                                    pq_key = self._my_pq_key()
+                                text = _sealed.dm_open(pq_key, b, peer,
+                                                       self._my)
+                            else:
+                                if priv is None:
+                                    priv = self._my_dm_priv()
+                                text = open_dm(priv, b)
                         except Exception:
                             text = "[sealed -- cannot open]"
                         out.append({"from": peer,
                                     "ts": int(b.get("ts", 0)),
-                                    "text": text, "sealed": True})
+                                    "text": text, "sealed": True,
+                                    "seal": "pq" if v2 else "x25519"})
+            # How each of this member's own DMs was sealed, read from
+            # its own feed: the DM event of the same moment (the copy kept
+            # here is written just after it)
+            mine = [(int((ev.get("body") or {}).get("ts", 0)),
+                     _sealed.dm_is_sealed_v2(ev.get("body") or {}))
+                    for ev in self._events(self._my)
+                    if ev.get("kind") == KIND_DM and
+                    (ev.get("body") or {}).get("to") == peer]
             for m in self._echo.msgs(scope, limit=limit):
                 m = dict(m)
                 m["from"] = self._my
                 m["sealed"] = True
+                near = [v2 for (t, v2) in mine
+                        if 0 <= int(m.get("ts", 0)) - t <= 2]
+                m["seal"] = ("pq" if near[-1] else "x25519") if near \
+                    else "unknown"
                 out.append(m)
         out.sort(key=lambda m: m["ts"])
         return out[-int(limit):]
@@ -370,12 +600,19 @@ class MeshBackend:
         return dm_private_from_seed(kr.member_secret())
 
     def publish_key_once(self):
+        """Publish this member's ML-KEM-1024 + P-384 message key,
+        once. An older comms/key event (an X25519 key only) does
+        not count: the new one follows it and names no X25519 key, so
+        nothing new is sealed to this member with X25519."""
+        from app import sealed_comms as _sealed
         for ev in self._events(self._my):
-            if ev.get("kind") == KIND_KEY:
+            if ev.get("kind") == KIND_KEY and \
+                    isinstance(ev.get("body"), dict) and \
+                    ev["body"].get("kem") == _sealed.DM_KEM:
                 return
-        pub = dm_public_b64(self._my_dm_priv())
-        self._store.append(KIND_KEY, {"x25519": pub, "ts": _now()},
-                           which="member")
+        body = _sealed.dm_key_fields(self._my_pq_key())
+        body["ts"] = _now()
+        self._store.append(KIND_KEY, body, which="member")
 
 
 # --------------------------------------------------------------------

@@ -1,9 +1,8 @@
-/* HOM3 v4i -- portal security console + site watch. Criticals pop.
+/* Portal security console + site watch. Criticals pop.
    Polls alerts every 5s. Renders after state. ASCII-only. */
 (function () {
   "use strict";
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   function el(i) { return document.getElementById(i); }
   function hm(ts) { var d = new Date(ts * 1000);
     function p(n){return (n<10?"0":"")+n;}
@@ -28,11 +27,11 @@
       stat("hosts", c.hosts) + stat("egress", fb(c.bytes));
     el("sm-recent").innerHTML = S.recent.map(function (r) {
       var hi = r.risk >= 70 ? " hi" : "";
-      return '<div class="sm-line"><span class="sm-verd ' + r.verdict +
-        '">' + r.verdict + '</span><span class="sm-host">' +
+      return '<div class="sm-line"><span class="sm-verd ' + H3E(r.verdict) +
+        '">' + H3E(r.verdict) + '</span><span class="sm-host">' +
         esc(r.host || "?") + '</span><span style="opacity:.5">' +
         esc(r.method) + " " + hm(r.ts) + '</span>' +
-        '<span class="sm-risk' + hi + '">r' + r.risk + '</span></div>';
+        '<span class="sm-risk' + hi + '">r' + H3E(r.risk) + '</span></div>';
     }).join("") || '<div style="opacity:.4;font-size:.7rem">no'
       + ' requests observed yet</div>';
     el("sm-hosts").innerHTML = S.hosts.map(function (h) {
@@ -41,7 +40,7 @@
         esc(h.host || "?") + '</span>' + (isNew ?
         '<span class="sm-new">NEW</span>' : "") +
         '<span class="sm-risk' + (h.worst_risk >= 70 ? " hi" : "") +
-        '">x' + h.hits + ' r' + h.worst_risk + '</span></div>';
+        '">x' + H3E(h.hits) + ' r' + H3E(h.worst_risk) + '</span></div>';
     }).join("") || '<div style="opacity:.4;font-size:.7rem">none</div>';
     el("sm-blocklist").innerHTML = S.blocklist.map(function (b) {
       return '<span class="sm-blockchip">' + esc(b.pattern) +
@@ -58,7 +57,7 @@
       });
   }
   function stat(label, val, cls) {
-    return '<div class="sm-stat ' + (cls || "") + '"><b>' + val +
+    return '<div class="sm-stat ' + (cls || "") + '"><b>' + H3E(val) +
       '</b>' + label + '</div>';
   }
   function loadPortal() {
@@ -125,9 +124,9 @@
       var lc = s.last_check;
       var cls = !lc ? "unknown" : (lc.note ? "unknown" :
         (lc.ok ? "up" : "down"));
-      var statusTxt = !lc ? "not checked" : (lc.note ? lc.note :
-        ((lc.ok ? "UP " : "DOWN ") + (lc.status || "") + " &middot; " +
-         lc.latency_ms + "ms"));
+      var statusTxt = !lc ? "not checked" : (lc.note ? H3E(lc.note) :
+        ((lc.ok ? "UP " : "DOWN ") + (H3E(lc.status || "") || "") + " &middot; " +
+         H3E(lc.latency_ms) + "ms"));
       var regions = (s.traffic && s.traffic.regions || []);
       var copies = (s.mirror_flags || []).filter(function (m) {
         return m.match; });
@@ -141,11 +140,11 @@
           copies.map(function (m) { return esc(m.host); }).join(", ") +
           '</div>' : "") +
         '<div class="sw-meta">traffic ' +
-        (s.traffic ? s.traffic.total : 0) +
+        (s.traffic ? H3E(s.traffic.total) : 0) +
         ' hits<span class="sw-badge node">node-observed</span>' +
         '<div class="sw-regions">' + regions.map(function (r) {
           return '<span class="sw-reg">' + esc(r.region) + " " +
-            r.hits + '</span>'; }).join("") + '</div></div>' +
+            H3E(r.hits) + '</span>'; }).join("") + '</div></div>' +
         '<div class="sm-row">' +
         '<button class="sm-mini" data-op="check">CHECK NOW</button>' +
         '<input data-suspect placeholder="suspect clone url to compare">' +
@@ -153,7 +152,7 @@
         '<button class="sm-mini" data-op="remove">REMOVE</button>' +
         '</div></div>';
     }).join("") || '<div style="opacity:.4;font-size:.72rem">no sites'
-      + ' watched -- add hom3.org, identitytrusts.org, ...</div>';
+      + ' watched -- add a site you own</div>';
     Array.prototype.forEach.call(
       watch.querySelectorAll(".sw-card"), function (card) {
         var id = card.getAttribute("data-id");

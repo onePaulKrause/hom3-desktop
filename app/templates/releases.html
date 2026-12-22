@@ -1,0 +1,209 @@
+{% extends "_base.html" %}
+{# Studio tab: your releases, stamped in your logbook.
+   A release is your own work -- tracks, a cover, also a video, pictures or
+   text -- kept in data\creator on this machine. A release you were sent
+    is someone's proof kit, checked by this HOM3 and kept in
+   data\received only when it checks out. Stamping writes ONE signed
+   logbook entry (device key, chained, anchored like every entry) with the
+   SHA-256 of each file; the release page checks it again every time.
+   The page is drawn by static/js/hom3_creator.js; it uses the MUSIC tab's
+   look (h3m-* classes, loaded on every page) plus hom3_creator.css. Server
+   data is always rendered with DOM nodes and textContent. ASCII-only. #}
+{% block title %}STUDIO{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/hom3_creator.css">
+<main class="grid">
+<section class="span-12 h3m-page h3c-page" id="h3c-root">
+  <div class="h3m-head">
+    <h2>STUDIO</h2>
+    <span class="h3m-hsub">your releases &middot; stamped in your logbook &middot; your files stay on this machine</span>
+  </div>
+
+  <div id="h3c-home">
+    <div class="h3m-card-box h3c-box">
+      <h3>NEW RELEASE</h3>
+      <form class="h3m-bar" id="h3c-new" autocomplete="off">
+        <input class="h3m-in" id="h3c-new-title" maxlength="120" placeholder="title" aria-label="Title">
+        <input class="h3m-in" id="h3c-new-artist" maxlength="120" placeholder="artist name" aria-label="Artist name">
+        <button type="submit" class="h3m-pillbtn h3m-main">Make the release</button>
+      </form>
+      <div class="h3m-out" id="h3c-new-out" role="status"></div>
+      <div class="h3m-note">A release is your own work: your tracks, and if you like a cover, a video, pictures or
+        text (lyrics, credits). Add the files, then stamp it: HOM3 hashes every file and writes one signed entry
+        in your logbook with the date, the title and each file's SHA-256 fingerprint. That is tamper-evident proof
+        these exact files were yours at that time. The files stay in data\creator on this machine.</div>
+    </div>
+    <h3 class="h3c-h">YOUR RELEASES</h3>
+    <div class="h3m-out" id="h3c-list-out" role="status"></div>
+    <div class="h3m-albums" id="h3c-list"></div>
+
+    <h3 class="h3c-h">RELEASES YOU WERE SENT</h3>
+    <div class="h3m-card-box h3c-box">
+      <h3>CHECK A RELEASE YOU WERE SENT</h3>
+      <div class="h3m-bar">
+        <label class="h3m-pillbtn h3m-main" for="h3c-got-add">Choose a proof kit (.zip)</label>
+        <input type="file" id="h3c-got-add" hidden accept=".zip,application/zip,application/x-zip-compressed">
+      </div>
+      <div class="h3m-out" id="h3c-got-out" role="status"></div>
+      <div class="h3c-gotbad" id="h3c-got-bad" hidden></div>
+      <div class="h3m-drop" id="h3c-got-drop">Drop a proof kit here: the .zip someone made with "Download the proof kit".</div>
+      <div class="h3m-note">HOM3 opens the zip without running anything in it and checks it with its own checker: the
+        signature, every file against its fingerprint in the signed entry, and the anchor as far as the kit carries
+        it. A kit that checks out is kept in data\received on this machine and plays in MUSIC; one that does not is
+        not kept. The check says these exact files were signed by one key, in an entry that says when. It does not
+        say who holds that key: match it against a key the maker published, then give it a name here.</div>
+    </div>
+    <div class="h3m-out" id="h3c-got-list-out" role="status"></div>
+    <div class="h3m-albums" id="h3c-got-list"></div>
+  </div>
+
+  <div id="h3c-got" hidden>
+    <div class="h3m-bar">
+      <button type="button" class="h3m-pillbtn" id="h3c-got-back">All releases</button>
+      <span class="h3m-pill" id="h3c-got-state"></span>
+    </div>
+    <div class="h3m-card-box h3c-box h3c-top">
+      <div class="h3c-cover" id="h3c-got-cover"></div>
+      <div class="h3c-meta">
+        <div class="h3m-kicker" id="h3c-got-kicker"></div>
+        <div class="h3m-title" id="h3c-got-title"></div>
+        <div class="h3m-sub" id="h3c-got-artist"></div>
+        <div class="h3c-notes" id="h3c-got-notes"></div>
+        <div class="h3m-bar h3c-playbar">
+          <button type="button" class="h3m-pillbtn h3m-main" id="h3c-got-play">Play</button>
+          <button type="button" class="h3m-pillbtn" id="h3c-got-shuffle">Shuffle</button>
+          <a class="h3m-link" href="/music#releases">Releases in MUSIC</a>
+        </div>
+        <div class="h3m-out" id="h3c-got-play-out" role="status"></div>
+      </div>
+    </div>
+    <div class="h3m-card-box h3c-box">
+      <h3>WHAT THE CHECK SAYS</h3>
+      <div class="h3c-facts" id="h3c-got-facts"></div>
+      <form class="h3m-bar" id="h3c-got-keyf" autocomplete="off" style="margin-top:10px;">
+        <input class="h3m-in" id="h3c-got-keyname" maxlength="80" placeholder="your name for this key, once you have matched it"
+               aria-label="Your name for this key">
+        <button type="submit" class="h3m-pillbtn">Name this key</button>
+        <button type="button" class="h3m-pillbtn" id="h3c-got-recheck">Check again</button>
+      </form>
+      <div class="h3m-out" id="h3c-got-facts-out" role="status"></div>
+      <div class="h3m-note">Title, artist, notes, the file list and the date are part of the signed entry: changing
+        any of them breaks the check. The date is the signing device's clock; a Bitcoin block, when the kit's proof
+        reaches one, puts a latest date on the entry that does not rest on anyone's clock. HOM3 looks a block up
+        only when you press Check the block. This copy is tamper-evident, not tamper-proof: HOM3 checks it again
+        every time you open it.</div>
+    </div>
+    <div class="h3m-card-box h3c-box">
+      <h3 id="h3c-got-files-h">FILES</h3>
+      <div class="h3m-list" id="h3c-got-files"></div>
+      <div class="h3c-viewer" id="h3c-got-viewer" hidden></div>
+    </div>
+    <div class="h3m-bar h3c-danger">
+      <button type="button" class="h3m-link" id="h3c-got-remove">Remove this release from HOM3</button>
+    </div>
+    <div class="h3m-out" id="h3c-got-rel-out" role="status"></div>
+  </div>
+
+  <div id="h3c-rel" hidden>
+    <div class="h3m-bar">
+      <button type="button" class="h3m-pillbtn" id="h3c-back">All releases</button>
+      <span class="h3m-pill" id="h3c-state"></span>
+    </div>
+    <div class="h3m-card-box h3c-box h3c-top">
+      <div class="h3c-cover" id="h3c-cover"></div>
+      <div class="h3c-meta">
+        <div class="h3m-kicker" id="h3c-kicker"></div>
+        <div class="h3m-title" id="h3c-title"></div>
+        <div class="h3m-sub" id="h3c-artist"></div>
+        <div class="h3c-notes" id="h3c-notes"></div>
+        <div class="h3m-bar h3c-playbar">
+          <button type="button" class="h3m-pillbtn h3m-main" id="h3c-play">Play</button>
+          <button type="button" class="h3m-pillbtn" id="h3c-shuffle">Shuffle</button>
+          <a class="h3m-link" id="h3c-inmusic" href="/music#releases">Releases in MUSIC</a>
+        </div>
+        <div class="h3m-out" id="h3c-play-out" role="status"></div>
+      </div>
+    </div>
+
+    <div class="h3m-card-box h3c-box" id="h3c-edit" hidden>
+      <h3>TITLE, ARTIST, NOTES</h3>
+      <form id="h3c-edit-f" autocomplete="off">
+        <div class="h3m-bar">
+          <input class="h3m-in" id="h3c-e-title" maxlength="120" placeholder="title" aria-label="Title">
+          <input class="h3m-in" id="h3c-e-artist" maxlength="120" placeholder="artist name" aria-label="Artist name">
+        </div>
+        <textarea class="h3m-in h3c-ta" id="h3c-e-notes" maxlength="4000" rows="4"
+                  placeholder="notes: credits, where and when you made it, anything you want in the stamp" aria-label="Notes"></textarea>
+        <div class="h3m-bar"><button type="submit" class="h3m-pillbtn h3m-main">Save</button>
+          <span class="h3m-out" id="h3c-edit-out" role="status" style="margin:0;"></span></div>
+      </form>
+      <h3>ADD FILES</h3>
+      <div class="h3m-bar">
+        <label class="h3m-pillbtn" for="h3c-add">Add files</label>
+        <input type="file" id="h3c-add" multiple hidden
+               accept="audio/*,video/*,image/*,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.wav,.weba,.mp4,.m4v,.webm,.mov,.mkv,.jpg,.jpeg,.png,.webp,.gif,.txt,.md,.pdf">
+        <label class="h3m-pillbtn" for="h3c-addcover">Set the cover</label>
+        <input type="file" id="h3c-addcover" hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+      </div>
+      <div class="h3m-out" id="h3c-up-out" role="status"></div>
+      <div class="h3m-drop" id="h3c-drop">Drop files here: tracks (mp3, m4a, flac, ogg, opus, wav...), a video (mp4, webm,
+        mov, mkv), pictures (jpg, png, webp, gif) or text (txt, md, pdf). Up to 100 files, 4 GB each.</div>
+    </div>
+
+    <div class="h3m-card-box h3c-box">
+      <h3 id="h3c-files-h">FILES</h3>
+      <div class="h3m-list" id="h3c-files"></div>
+      <div class="h3c-viewer" id="h3c-viewer" hidden></div>
+    </div>
+
+    <div class="h3m-card-box h3c-box" id="h3c-stampbox" hidden>
+      <h3>STAMP IT</h3>
+      <div class="h3m-note h3c-lead">HOM3 reads every file again, takes its SHA-256 fingerprint and writes ONE signed
+        entry in your logbook with this device's signing key: the date, the title, the artist, your notes and each
+        file's name, size and fingerprint. The entry is chained to your logbook's previous entry and goes into the
+        next anchor batch like every other entry; the batch's fingerprint (a hash, nothing of yours) goes to
+        timestamp calendars that put it into Bitcoin. After that this release is frozen: it is what the entry
+        says. None of your files is uploaded.</div>
+      <div class="h3m-bar" style="margin-top:10px;">
+        <button type="button" class="h3m-pillbtn h3m-main" id="h3c-stamp">Stamp this release</button>
+      </div>
+      <form class="h3m-bar" id="h3c-unlock" autocomplete="off" style="margin-top:10px;" hidden>
+        <input class="h3m-in" id="h3c-pin" type="password" inputmode="numeric" maxlength="64" placeholder="your PIN"
+               aria-label="Your PIN" style="flex:0 1 200px;">
+        <button type="submit" class="h3m-pillbtn h3m-main">Unlock and stamp</button>
+      </form>
+      <div class="h3m-out" id="h3c-stamp-out" role="status"></div>
+    </div>
+
+    <div class="h3m-card-box h3c-box" id="h3c-proof" hidden>
+      <h3>THE STAMP</h3>
+      <div class="h3c-facts" id="h3c-facts"></div>
+      <div class="h3m-bar" style="margin-top:10px;">
+        <a class="h3m-pillbtn h3m-main h3c-btnlink" id="h3c-kit" href="#">Download the proof kit</a>
+        <button type="button" class="h3m-pillbtn" id="h3c-recheck">Check again</button>
+      </div>
+      <div class="h3m-out" id="h3c-proof-out" role="status"></div>
+      <div class="h3m-note">The proof kit is one zip to post anywhere: your files, a page anyone can open in a
+        browser (index.html: the cover, the tracks with a player, your notes and the stamp), the signed entry
+        (release.json), SHA256SUMS.txt, a checker anyone can run with Python 3 alone (check_release.py) and
+        HOW_TO_CHECK.txt. It proves these exact files were signed by your key, in an entry that says when. Once
+        the anchor reaches a Bitcoin block (the Anchor line above; it takes hours), a kit made after that also
+        carries the proof that the entry existed by that block's time, which does not rest on your clock. It
+        does not say who holds the key: publish the key shown above somewhere that is clearly yours, so people
+        can match it. If there is an Identity line above, your key signs with ML-DSA-87 (post-quantum) as well
+        as Ed25519: publish the identity too. It stands for both keys. If there is a Root line, publish the
+        root identity: it stands for every device key made from your 24 words, and the kit carries the
+        root's certificate for this key.</div>
+    </div>
+
+    <div class="h3m-bar h3c-danger">
+      <button type="button" class="h3m-link" id="h3c-delete">Remove this release from HOM3</button>
+    </div>
+    <div class="h3m-out" id="h3c-rel-out" role="status"></div>
+  </div>
+  <div class="h3m-note" style="margin:12px 4px 0;">Not in this version: posting a release to social sites (Create has
+    the gated pipeline), selling it, and sharing it over the mesh.</div>
+</section>
+</main>
+<script src="/static/js/hom3_creator.js" defer></script>
+{% endblock %}

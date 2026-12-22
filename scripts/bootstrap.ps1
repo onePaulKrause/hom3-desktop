@@ -1,27 +1,23 @@
-# bootstrap.ps1 — one-shot pre-ceremony bootstrap.
+# bootstrap.ps1 - sets up HOM3's environment on Windows. Safe to run again.
 #
-# Replaces the manual 6-step venv-create / install-deps / init-DB sequence
-# with a single command.  Idempotent — safe to re-run.
-#
-# What this does:
-#   1. Stops any running python (defensive)
-#   2. Validates Python is available (3.10+ required)
-#   3. Creates a fresh .venv if missing OR broken
-#   4. Activates the venv (in this PowerShell session)
-#   5. Upgrades pip
-#   6. Installs requirements.txt (PyPI first, falls back to vendored-wheels/)
-#   7. Runs db.init_db()
-#   8. Reports READY FOR CEREMONY (or what's still missing)
+# What it does:
+#   1. Stops this copy of HOM3 if it is running. Other programs are left alone.
+#   2. Finds Python. The packages that come with HOM3 need 64-bit Python 3.12.
+#   3. Makes the .venv folder, or makes it again if it is unfinished, broken or
+#      was made by another Python.
+#   4. Installs the packages: from vendored-wheels with no network, or, if you
+#      removed that folder, the same pinned versions from PyPI.
+#   5. Creates the database.
 #
 # Usage:
-#   .\scripts\bootstrap.ps1                # default: PyPI then vendored fallback
-#   .\scripts\bootstrap.ps1 -OfflineOnly   # use only vendored wheels (no PyPI)
-#   .\scripts\bootstrap.ps1 -Force         # delete existing .venv and recreate
+#   .\scripts\bootstrap.ps1                # use vendored-wheels if it is there
+#   .\scripts\bootstrap.ps1 -OfflineOnly   # never use the network
+#   .\scripts\bootstrap.ps1 -Force         # make .venv again from scratch
 #
 # Exit codes:
-#   0 = ready for ceremony
-#   1 = warnings (proceed at operator's discretion)
-#   2 = errors (do not proceed)
+#   0 = ready
+#   2 = not ready (the message says why)
+#   3 = the right Python was not found
 
 param(
     [switch]$OfflineOnly = $false,
@@ -33,184 +29,159 @@ $ErrorActionPreference = "Stop"
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projectRoot = Split-Path -Parent $scriptDir
-Set-Location $projectRoot
+Set-Location -LiteralPath $projectRoot
 
-Write-Host ""
-Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "  HOME — bootstrap (pre-ceremony)" -ForegroundColor Cyan
-Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Project: $projectRoot"
-Write-Host ""
-
-# --- Step 1: stop running python ---------------------------------------------
-Write-Host "[1/7] Stopping any running python processes..." -ForegroundColor Yellow
-Get-Process python, pythonw -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 500
-
-# --- Step 2: Python available + version --------------------------------------
-Write-Host "[2/7] Checking Python..." -ForegroundColor Yellow
-$pythonCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $pythonCmd) {
-    Write-Host "  ERROR: 'python' not on PATH. Install Python 3.10+ first." -ForegroundColor Red
-    exit 2
-}
-$pyVerString = & python --version 2>&1
-$pyVerMatch = [regex]::Match($pyVerString, "(\d+)\.(\d+)\.(\d+)")
-if (-not $pyVerMatch.Success) {
-    Write-Host "  ERROR: could not parse Python version: $pyVerString" -ForegroundColor Red
-    exit 2
-}
-$major = [int]$pyVerMatch.Groups[1].Value
-$minor = [int]$pyVerMatch.Groups[2].Value
-if ($major -lt 3 -or ($major -eq 3 -and $minor -lt 10)) {
-    Write-Host "  ERROR: Python $major.$minor is too old. Need 3.10+." -ForegroundColor Red
-    exit 2
-}
-Write-Host "  $pyVerString" -ForegroundColor Green
-
-# --- Step 3: venv create/validate --------------------------------------------
 $venvDir = Join-Path $projectRoot ".venv"
 $venvPython = Join-Path $venvDir "Scripts\python.exe"
-$venvPip = Join-Path $venvDir "Scripts\pip.exe"
-$venvActivate = Join-Path $venvDir "Scripts\Activate.ps1"
-
-Write-Host "[3/7] Setting up venv..." -ForegroundColor Yellow
-
-$needsCreate = $false
-if ($Force -and (Test-Path $venvDir)) {
-    Write-Host "  -Force: removing existing .venv" -ForegroundColor Yellow
-    Remove-Item -Recurse -Force $venvDir
-    $needsCreate = $true
-} elseif (-not (Test-Path $venvDir)) {
-    Write-Host "  no .venv yet — creating fresh" -ForegroundColor DarkGray
-    $needsCreate = $true
-} elseif (-not (Test-Path $venvPython) -or -not (Test-Path $venvPip)) {
-    Write-Host "  .venv is broken (missing python or pip) — recreating" -ForegroundColor Yellow
-    Remove-Item -Recurse -Force $venvDir
-    $needsCreate = $true
-} else {
-    # Validate pip actually works inside it
-    try {
-        $pipVer = & $venvPip --version 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "  .venv pip didn't respond — recreating" -ForegroundColor Yellow
-            Remove-Item -Recurse -Force $venvDir
-            $needsCreate = $true
-        } else {
-            Write-Host "  .venv is healthy: $pipVer" -ForegroundColor Green
-        }
-    } catch {
-        Write-Host "  .venv pip threw an error — recreating" -ForegroundColor Yellow
-        Remove-Item -Recurse -Force $venvDir
-        $needsCreate = $true
-    }
-}
-
-if ($needsCreate) {
-    & python -m venv $venvDir
-    if (-not (Test-Path $venvPython)) {
-        Write-Host "  ERROR: venv creation failed" -ForegroundColor Red
-        exit 2
-    }
-    Write-Host "  fresh .venv created" -ForegroundColor Green
-}
-
-# --- Step 4: activate (in current session) ----------------------------------
-Write-Host "[4/7] Activating venv..." -ForegroundColor Yellow
-& $venvActivate
-$whichPip = (Get-Command pip -ErrorAction SilentlyContinue).Source
-if ($whichPip -ne $venvPip) {
-    Write-Host "  WARNING: pip resolves to $whichPip instead of $venvPip" -ForegroundColor Yellow
-    Write-Host "  This is the silent-fallback failure mode. Aborting." -ForegroundColor Red
-    exit 2
-}
-Write-Host "  pip: $whichPip" -ForegroundColor Green
-
-# --- Step 5: upgrade pip -----------------------------------------------------
-Write-Host "[5/7] Upgrading pip..." -ForegroundColor Yellow
-if (-not $OfflineOnly -and -not (Test-Path (Join-Path $projectRoot "vendored-wheels"))) { & $venvPython -m pip install --upgrade pip --timeout 15 --quiet 2>&1 | Out-Null }
-Write-Host "  done" -ForegroundColor Green
-
-# --- Step 6: install requirements (with vendored-wheels fallback) -----------
-Write-Host "[6/7] Installing dependencies..." -ForegroundColor Yellow
-
+$wheelsDir = Join-Path $projectRoot "vendored-wheels"
 $reqFile = Join-Path $projectRoot "requirements.txt"
 $lockFile = Join-Path $projectRoot "requirements.lock.txt"
-$wheelsDir = Join-Path $projectRoot "vendored-wheels"
-$hasVendored = (Test-Path $wheelsDir) -and ((Get-ChildItem $wheelsDir -Filter "*.whl" -ErrorAction SilentlyContinue).Count -gt 0)
+$unfinished = Join-Path $projectRoot "setup-not-finished.txt"
+$hasWheels = @(Get-ChildItem -LiteralPath $wheelsDir -Filter "*.whl" -ErrorAction SilentlyContinue).Count -gt 0
+$needs = "3.12 win-amd64"
 
-if ($OfflineOnly -or $hasVendored) {
-    if (-not $hasVendored) {
-        Write-Host "  ERROR: -OfflineOnly but no vendored wheels in $wheelsDir" -ForegroundColor Red
-        Write-Host "  Run .\scripts\cache_wheels.ps1 first (requires PyPI access once)" -ForegroundColor Yellow
-        exit 2
+function Stop-Setup($code, $lines) {
+    Write-Host ""
+    foreach ($line in $lines) { Write-Host "  $line" -ForegroundColor Yellow }
+    Write-Host ""
+    exit $code
+}
+
+function Get-PythonInfo($exe) {
+    # "3.12 win-amd64" for 64-bit Python 3.12; empty if this is not a working Python
+    if (-not $exe) { return "" }
+    try {
+        $out = & $exe -c "import sys, sysconfig; print('%d.%d %s' % (sys.version_info[0], sys.version_info[1], sysconfig.get_platform()))" 2>$null
+        if ($LASTEXITCODE -eq 0) { return ([string]$out).Trim() }
+    } catch {}
+    return ""
+}
+
+function Find-Python {
+    # The Pythons this PC may have: on the PATH, in the registry, in the usual folders
+    $list = @()
+    foreach ($name in "python", "python3") {
+        $cmd = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) { $list += $cmd.Path }
     }
-    Write-Host "  using vendored wheels only (no PyPI)" -ForegroundColor Cyan
-    & $venvPython -m pip install -r $reqFile --no-index --find-links $wheelsDir --timeout 30
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "  ERROR: offline install failed. Some wheels may be missing." -ForegroundColor Red
-        exit 2
+    foreach ($hive in "HKCU:", "HKLM:") {
+        $key = Get-ItemProperty -Path "$hive\Software\Python\PythonCore\3.12\InstallPath" -ErrorAction SilentlyContinue
+        if ($key) { $list += $key.ExecutablePath }
     }
+    if ($env:LOCALAPPDATA) { $list += (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe") }
+    if ($env:ProgramFiles) { $list += (Join-Path $env:ProgramFiles "Python312\python.exe") }
+    return $list
+}
+
+function Stop-ThisCopy {
+    # Only Python programs that run from this folder's .venv
+    $prefix = $venvDir + "\"
+    $mine = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -like "python*" -and (
+            ([string]$_.ExecutablePath).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or
+            ([string]$_.CommandLine).IndexOf($prefix, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+    })
+    foreach ($p in $mine) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($mine.Count -gt 0) { Start-Sleep -Seconds 1 }
+}
+
+Write-Host ""
+Write-Host "  HOM3 - setting up" -ForegroundColor Cyan
+Write-Host "  Folder: $projectRoot"
+Write-Host ""
+
+if ($OfflineOnly -and -not $hasWheels) {
+    Stop-Setup 2 @("-OfflineOnly needs the vendored-wheels folder, and it is not here.",
+                   "Copy it back from your HOM3 download and run this again.")
+}
+
+# --- 1. stop this copy ------------------------------------------------------
+Write-Host "[1/5] Stopping this copy of HOM3 if it is running..." -ForegroundColor Yellow
+try { Stop-ThisCopy } catch {}
+
+# --- 2. which Python --------------------------------------------------------
+Write-Host "[2/5] Checking Python..." -ForegroundColor Yellow
+$venvInfo = ""
+if (-not $Force -and -not (Test-Path -LiteralPath $unfinished)) { $venvInfo = Get-PythonInfo $venvPython }
+$venvGood = $venvInfo -ne ""
+if ($hasWheels) { $venvGood = $venvInfo -eq $needs }
+if ($venvGood) {
+    & $venvPython -m pip --version | Out-Null
+    $venvGood = $LASTEXITCODE -eq 0
+}
+
+$pythonExe = ""
+if ($venvGood) {
+    Write-Host "  .venv is there and works: Python $venvInfo" -ForegroundColor Green
 } else {
-    # Try PyPI first; fall back to vendored wheels on network failure
-    Write-Host "  trying PyPI..." -ForegroundColor DarkGray
-    $onlineReq = if (Test-Path $lockFile) { $lockFile } else { $reqFile }
-    $pypiArgs = @("-m", "pip", "install", "-r", $onlineReq, "--only-binary", ":all:", "--no-binary", "crcmod", "--timeout", "60")
-    if ($hasVendored) {
-        # Also point pip at vendored wheels as fallback
-        $pypiArgs += @("--find-links", $wheelsDir)
-        Write-Host "  (with vendored-wheels/ as fallback)" -ForegroundColor DarkGray
-    }
-    & $venvPython @pypiArgs
-    if ($LASTEXITCODE -ne 0) {
-        if ($hasVendored) {
-            Write-Host "  PyPI failed.  Retrying with vendored wheels only..." -ForegroundColor Yellow
-            & $venvPython -m pip install -r $reqFile --no-index --find-links $wheelsDir --timeout 30
-            if ($LASTEXITCODE -ne 0) {
-                Write-Host "  ERROR: both PyPI and vendored install failed." -ForegroundColor Red
-                exit 2
-            }
-        } else {
-            Write-Host "  ERROR: PyPI install failed and no vendored wheels available." -ForegroundColor Red
-            Write-Host "  Retry on a network with PyPI access, or run on a network that works." -ForegroundColor Yellow
-            exit 2
+    $seen = @()
+    foreach ($exe in @(Find-Python)) {
+        $info = Get-PythonInfo $exe
+        if (-not $info) { continue }
+        $seen += "$info  $exe"
+        if ($info -eq $needs) { $pythonExe = $exe; break }
+        if (-not $hasWheels -and -not $pythonExe -and ($info -match '^3\.(\d+) win')) {
+            if ([int]$Matches[1] -ge 11) { $pythonExe = $exe }
         }
     }
+    if (-not $pythonExe) {
+        $lines = @("HOM3 needs 64-bit Python 3.12, and it is not on this PC yet.",
+                   "",
+                   "1. Open this page:",
+                   "   https://www.python.org/downloads/release/python-31210/",
+                   "2. Near the bottom, click Windows installer (64-bit).",
+                   "3. Run the file it downloads and click Install Now.",
+                   "4. Start HOM3 again.",
+                   "",
+                   "Other Python versions can stay installed. HOM3 finds 3.12 by itself.")
+        foreach ($s in $seen) { $lines += "Found here: Python $s" }
+        Stop-Setup 3 $lines
+    }
+    Write-Host "  using $pythonExe" -ForegroundColor Green
 }
-Write-Host "  dependencies installed" -ForegroundColor Green
 
-# --- Step 7: init DB --------------------------------------------------------
-Write-Host "[7/7] Initializing database..." -ForegroundColor Yellow
-$initOut = & $venvPython -c "import sys; sys.path.insert(0, '.'); from app import db; db.init_db(); print('init ok')" 2>&1
+# --- 3. .venv ---------------------------------------------------------------
+# This file means setup has not finished. HOM3.cmd runs setup again while it exists.
+Set-Content -LiteralPath $unfinished -Encoding ASCII -Value "HOM3 setup has started and not finished. Start HOM3.cmd to run it again."
+if ($venvGood) {
+    Write-Host "[3/5] Keeping the .venv folder" -ForegroundColor Yellow
+} else {
+    Write-Host "[3/5] Making the .venv folder..." -ForegroundColor Yellow
+    if (Test-Path -LiteralPath $venvDir) { Remove-Item -LiteralPath $venvDir -Recurse -Force }
+    & $pythonExe -m venv $venvDir
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $venvPython)) {
+        Stop-Setup 2 @("Python could not make the .venv folder. The lines above say why.")
+    }
+}
+
+# --- 4. packages ------------------------------------------------------------
+if ($hasWheels) {
+    Write-Host "[4/5] Installing the packages that came with HOM3 (no network)..." -ForegroundColor Yellow
+    & $venvPython -m pip install --disable-pip-version-check --no-index --find-links $wheelsDir -r $reqFile
+} else {
+    Write-Host "[4/5] Installing the pinned packages from PyPI..." -ForegroundColor Yellow
+    & $venvPython -m pip install --disable-pip-version-check --prefer-binary --timeout 60 -r $lockFile
+}
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "  ERROR: db.init_db() failed:" -ForegroundColor Red
-    Write-Host "  $initOut" -ForegroundColor Red
-    exit 2
+    Stop-Setup 2 @("The packages did not install. The lines above say why.",
+                   "Start HOM3.cmd again to retry.")
 }
-Write-Host "  $initOut" -ForegroundColor Green
 
-# --- Summary ---------------------------------------------------------------
+# --- 5. database ------------------------------------------------------------
+Write-Host "[5/5] Creating the database..." -ForegroundColor Yellow
+$ErrorActionPreference = "Continue"
+$initOut = & $venvPython -c "from app import db; db.init_db(); print('ok')" 2>&1 | Out-String
+$initCode = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($initCode -ne 0) {
+    Stop-Setup 2 @("The database could not be created:", $initOut)
+}
+
+Remove-Item -LiteralPath $unfinished -Force
 Write-Host ""
-Write-Host "==========================================" -ForegroundColor Green
-Write-Host "  READY FOR CEREMONY" -ForegroundColor Green
-Write-Host "==========================================" -ForegroundColor Green
+Write-Host "  HOM3 IS SET UP" -ForegroundColor Green
 Write-Host ""
-Write-Host "Next steps:" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "  1. To explore the install without a ceremony (no PIN, inert mode):" -ForegroundColor White
-Write-Host "       .\scripts\run.ps1" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "  2. When ready for the one-time ceremony (paper + pen, ~45 min):" -ForegroundColor White
-Write-Host "       .\scripts\backup_now.ps1            # pre-ceremony snapshot" -ForegroundColor Yellow
-Write-Host "       python scripts\setup_keys.py        # the ceremony" -ForegroundColor Yellow
-Write-Host "       python scripts\setup_pin.py         # (optional) room:office PIN" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "  3. Daily workflow from then on:" -ForegroundColor White
-Write-Host "       .\scripts\run.ps1                   # unlock with home PIN in UI" -ForegroundColor Yellow
-Write-Host "       Ctrl-C  or  .\scripts\stop.ps1      # when done" -ForegroundColor Yellow
+Write-Host "  Start it:  double-click HOM3.cmd   (or run .\scripts\run.ps1)"
+Write-Host "  The first page sets your PIN and your signing key."
 Write-Host ""
 exit 0
-
-
-

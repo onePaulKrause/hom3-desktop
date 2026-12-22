@@ -1,5 +1,5 @@
 """
-v19 -- Watchlist + Alerts.
+Watchlist + Alerts.
 
 Threshold-based monitoring across stocks, crypto, polymarket, VC sectors,
 DEX pools, FRED series. Background tick re-evaluates enabled items every

@@ -6,7 +6,7 @@ using Skyfield + the bundled JPL DE440s ephemeris. ZERO network: the sky
 is computed from physically-determined reference data the operator holds,
 not fetched from any service.
 
-Sovereignty properties (per Overwatch's Build 1 ruling):
+Sovereignty properties:
   - Latitude lives ONLY in data/location.json, set manually, never leaves
     the machine. No geolocation API, no IP-geolocation, never auto-detect.
   - The /api/celestial/sky endpoint returns COMPUTED POSITIONS ONLY, never
@@ -26,13 +26,14 @@ import hashlib
 import json
 import math
 import os
+import threading
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 
-# DE440s validity bound (stated, not a silent surprise per Overwatch item 1):
+# DE440s validity bound (stated, so it is no surprise):
 # DE440s covers roughly 1849-2150. Events/timestamps outside cannot be
 # computed; callers get an out-of-range marker rather than a wrong sky.
 DE440S_MIN_YEAR = 1849
@@ -41,7 +42,7 @@ DE440S_MAX_YEAR = 2150
 LOCATION_FILENAME = "location.json"
 EPHEMERIS_FILENAME = "de440s.bsp"
 
-# The planets we show (Overwatch: Mercury/Venus/Mars/Jupiter/Saturn).
+# The planets we show.
 _PLANETS = ("mercury", "venus", "mars", "jupiter barycenter", "saturn barycenter")
 _PLANET_LABELS = {
     "mercury": "Mercury", "venus": "Venus", "mars": "Mars",
@@ -61,6 +62,25 @@ def location_path() -> Path:
 def ephemeris_path() -> Path:
     # Bundled under the app package so it ships with the release.
     return Path(__file__).resolve().parent / "ephemeris" / EPHEMERIS_FILENAME
+
+
+# The ephemeris is opened once per process and every computation
+# shares it.
+_EPH_LOCK = threading.Lock()
+_EPH: Any = None
+
+
+def ephemeris() -> Any:
+    """The DE440s ephemeris (a Skyfield SpiceKernel), opened on first use
+    and kept open: the same object for every caller. Raises as Skyfield's
+    load_file does when Skyfield or the file is missing (callers check
+    that first)."""
+    global _EPH
+    with _EPH_LOCK:
+        if _EPH is None:
+            from skyfield.api import load_file
+            _EPH = load_file(str(ephemeris_path()))
+        return _EPH
 
 
 @dataclass
@@ -141,7 +161,7 @@ def _skyfield_available() -> bool:
 
 def compute_sky(when: datetime | None = None) -> dict:
     """Compute the current sky for the operator's location. Returns a dict
-    of POSITIONS ONLY (per Overwatch's endpoint condition -- never the raw
+    of POSITIONS ONLY (never the raw
     coordinates). On unavailability (no skyfield / no ephemeris), returns a
     graceful 'unavailable' marker so the lock screen can fall back.
 
@@ -166,9 +186,9 @@ def compute_sky(when: datetime | None = None) -> dict:
     try:
         from skyfield.api import load_file, wgs84, Topos  # noqa
         from skyfield.api import load as sf_load
-        ts = sf_load.timescale(builtin=True)  # home2e: builtin, never download
+        ts = sf_load.timescale(builtin=True)  # Builtin, never download
         t = ts.from_datetime(when.replace(tzinfo=timezone.utc))
-        eph = load_file(str(ephemeris_path()))
+        eph = ephemeris()                    # Opened once, shared
         earth = eph["earth"]
         observer = earth + wgs84.latlon(loc.lat_deg, loc.lon_deg)
 

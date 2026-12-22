@@ -1,4 +1,4 @@
-/* HOM3 v4m -- VOICES OF THE SHORE. Stage-aware characters and
+/* VOICES OF THE SHORE. Stage-aware characters and
    dialogue on every level, driven by the game's own journey API.
    Shows the current stage's characters, rotates their lines, plays
    the entry beat on arrival and the clear beat at the threshold.
@@ -63,8 +63,7 @@
   var ORDER = ["driftwake", "salt_march", "hollowtide"];
   var cur = null, lineIdx = 0, timer = null;
 
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   function el(i) { return document.getElementById(i); }
 
   function slugOf(stage, idx) {
@@ -99,7 +98,7 @@
     if (!z) return;
     el("llv-npcs").innerHTML = z.npcs.map(function (n) {
       return '<span class="llv-npc"><span class="llv-dot"' +
-        ' style="background:' + n[1] + '"></span>' + esc(n[0]) +
+        ' style="background:' + H3E(n[1]) + '"></span>' + esc(n[0]) +
         '</span>';
     }).join("");
     if (isEntry) {

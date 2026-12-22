@@ -48,7 +48,7 @@
     </section>
 
     {% if is_auto %}
-    <!-- v16: Strategy Ledger -->
+    <!-- Strategy Ledger -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>STRATEGY LEDGER</h2>
@@ -57,7 +57,7 @@
         <div id="strategy-ledger">loading…</div>
     </section>
 
-    <!-- v19: Strategy Diagnostics -->
+    <!-- Strategy Diagnostics -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>STRATEGY DIAGNOSTICS</h2>
@@ -135,7 +135,7 @@ function renderStats(d) {
         </div>
         <div class="arena-stat">
             <div class="lbl">OPEN / CLOSED</div>
-            <b>${d.open_count} / ${d.resolved_count}</b>
+            <b>${H3E(d.open_count)} / ${H3E(d.resolved_count)}</b>
         </div>
         <div class="arena-stat">
             <div class="lbl">HIT RATE</div>
@@ -163,19 +163,19 @@ function renderOpen(d) {
         return `
         <div class="arena-pick-row open">
             <div class="pick-main">
-                <a href="${esc(p.market_url)}" target="_blank">${esc(p.market_question)}</a>
+                <a href="${H3U(p.market_url)}" target="_blank">${esc(p.market_question)}</a>
             </div>
             <div class="pick-meta">
-                <span class="${sideClass}"><b>${p.side}</b></span> ·
+                <span class="${sideClass}"><b>${H3E(p.side)}</b></span> \u00b7
                 stake $${p.stake.toFixed(2)} ·
                 entry ${p.entry_price.toFixed(3)} →
                 now ${p.current_price !== null ? p.current_price.toFixed(3) : '--'} ·
                 <span class="${pnlCls}">${pnlSign}$${(p.mark_pnl || 0).toFixed(2)}
                 (${pnlSign}${(p.mark_pnl_pct || 0).toFixed(1)}%)</span>
-                ${p.end_date ? '· ends ' + p.end_date.substring(0, 10) : ''}
-                <button class="cancel-btn" onclick="cancelPick('${ACCOUNT_ID}', '${p.id}')">✕ cancel</button>
-                <button class="cancel-btn" style="border-color:var(--ok); color:var(--ok); margin-left:4px;" onclick="sellPick('${p.id}', ${(p.mark_pnl_pct || 0).toFixed(1)})">▸ SELL</button>
-                <button class="cancel-btn" style="border-color:#9580d8; color:#9580d8; margin-left:4px;" onclick="forceResolvePrompt('${p.id}', '${esc(p.side)}', '${esc(p.market_question)}')" title="Force resolve this pick (use when market clearly resolved but auto-detector missed it)">▸ FORCE</button>
+                ${p.end_date ? '\u00b7 ends ' + H3E(p.end_date.substring(0, 10)) : ''}
+                <button class="cancel-btn" onclick="cancelPick('${ACCOUNT_ID}', '${H3J(p.id)}')">\u2715 cancel</button>
+                <button class="cancel-btn" style="border-color:var(--ok); color:var(--ok); margin-left:4px;" onclick="sellPick('${H3J(p.id)}', ${(p.mark_pnl_pct || 0).toFixed(1)})">\u25b8 SELL</button>
+                <button class="cancel-btn" style="border-color:#9580d8; color:#9580d8; margin-left:4px;" onclick="forceResolvePrompt('${H3J(p.id)}', '${H3J(p.side)}', '${H3J(p.market_question)}')" title="Force resolve this pick (use when market clearly resolved but auto-detector missed it)">\u25b8 FORCE</button>
             </div>
             ${thesisHtml}
             ${reasoningHtml}
@@ -199,10 +199,10 @@ function renderResolved(d) {
         return `
         <div class="arena-pick-row resolved">
             <div class="pick-main">
-                <a href="${esc(p.market_url)}" target="_blank">${esc(p.market_question)}</a>
+                <a href="${H3U(p.market_url)}" target="_blank">${esc(p.market_question)}</a>
             </div>
             <div class="pick-meta">
-                <span class="${sideClass}"><b>${p.side}</b></span> ·
+                <span class="${sideClass}"><b>${H3E(p.side)}</b></span> \u00b7
                 stake $${p.stake.toFixed(2)} ·
                 entry ${p.entry_price.toFixed(3)} →
                 exit ${p.exit_price !== null ? p.exit_price.toFixed(3) : '--'} ·
@@ -245,7 +245,7 @@ async function cancelPick(accountId, pickId) {
     } catch (err) { alert('error: ' + err); }
 }
 
-// v20: Manual sell at current Polymarket mark (v22: enhanced error reporting)
+// Manual sell at current Polymarket mark (enhanced error reporting)
 async function sellPick(pickId, currentPnlPct) {
     const pnlStr = currentPnlPct >= 0 ? '+' + currentPnlPct.toFixed(1) + '%' : currentPnlPct.toFixed(1) + '%';
     if (!confirm(
@@ -272,7 +272,7 @@ async function sellPick(pickId, currentPnlPct) {
     } catch (err) { alert('error: ' + err); }
 }
 
-// v22: Force-resolve a pick whose market clearly resolved but the auto-detector missed
+// Force-resolve a pick whose market clearly resolved but the auto-detector missed
 async function forceResolvePrompt(pickId, side, question) {
     const msg = `Force-resolve this pick?\n\nMarket: ${question}\nYour side: ${side}\n\n` +
                 'Enter outcome:\n' +
@@ -326,7 +326,7 @@ async function triggerPauliePick() {
     }
 }
 
-// v16: Strategy Ledger - shows each strategy's track record, allows pause/revive
+// Strategy Ledger - shows each strategy's track record, allows pause/revive
 async function loadStrategyLedger() {
     const el = document.getElementById('strategy-ledger');
     if (!el) return;
@@ -364,13 +364,13 @@ async function loadStrategyLedger() {
                     <td>${enabled ? '<span style="color:#6BE680">ACTIVE</span>'
                                   : '<span style="color:#FF5C7A">PAUSED</span>'}</td>
                     <td><span style="color:${pcolor}">${esc(s.phase)}</span></td>
-                    <td>${s.n_picks_resolved}/${s.n_picks_total}</td>
+                    <td>${H3E(s.n_picks_resolved)}/${H3E(s.n_picks_total)}</td>
                     <td>${s.n_picks_resolved > 0 ? (s.hit_rate * 100).toFixed(1) + '%' : '--'}</td>
                     <td class="${roiClass}">${s.n_picks_resolved > 0 ? (s.roi_pct).toFixed(1) + '%' : '--'}</td>
                     <td class="${roiClass}">${s.n_picks_resolved > 0 ? '$' + (s.total_pnl).toFixed(2) : '--'}</td>
                     <td>${(s.current_stake_mult || 1).toFixed(2)}x</td>
                     <td>
-                      <button class="strategy-toggle-btn" onclick="toggleStrategy('${esc(s.strategy_name)}', ${enabled ? 'false' : 'true'})">
+                      <button class="strategy-toggle-btn" onclick="toggleStrategy('${H3J(s.strategy_name)}', ${enabled ? 'false' : 'true'})">
                         ${enabled ? 'PAUSE' : 'REVIVE'}
                       </button>
                     </td>
@@ -402,7 +402,7 @@ async function toggleStrategy(name, enable) {
     } catch (err) { alert('error: ' + err); }
 }
 
-// v19: Strategy diagnostics - what would each strategy pick right now
+// Strategy diagnostics - what would each strategy pick right now
 async function loadStrategyDiagnostics() {
     const el = document.getElementById('strategy-diagnostics');
     el.innerHTML = '<span class="dim">scanning all strategies…</span>';
@@ -439,7 +439,7 @@ async function loadStrategyDiagnostics() {
                 <div class="diag-strategy">
                   <div class="diag-strategy-head">
                     <h4>${esc(name)}</h4>
-                    <span style="color:${color}; font-weight:700; margin-left:auto;">${found} candidates</span>
+                    <span style="color:${color}; font-weight:700; margin-left:auto;">${H3E(found)} candidates</span>
                   </div>
                   <div style="font-size:11px; color:var(--ink-dim); margin-bottom:6px;">${esc(d.description || '')}</div>
                   ${candidatesHtml}
@@ -447,8 +447,8 @@ async function loadStrategyDiagnostics() {
                     <summary style="cursor:pointer; font-size:10px; color:var(--ink-faint);">current params (click to view/edit)</summary>
                     <textarea id="params-${esc(name)}" style="width:100%; min-height:140px; background:var(--bg); color:var(--ink); border:1px solid var(--border-lit); font-family:'JetBrains Mono', monospace; font-size:10px; padding:6px; margin-top:6px;">${esc(params)}</textarea>
                     <div style="display:flex; gap:6px; margin-top:6px;">
-                      <button class="strategy-toggle-btn" onclick="previewParams('${esc(name)}')">▸ PREVIEW (count candidates)</button>
-                      <button class="strategy-toggle-btn" onclick="saveParams('${esc(name)}')" style="border-color:var(--ok); color:var(--ok);">▸ SAVE PARAMS</button>
+                      <button class="strategy-toggle-btn" onclick="previewParams('${H3J(name)}')">\u25b8 PREVIEW (count candidates)</button>
+                      <button class="strategy-toggle-btn" onclick="saveParams('${H3J(name)}')" style="border-color:var(--ok); color:var(--ok);">\u25b8 SAVE PARAMS</button>
                       <span id="preview-result-${esc(name)}" style="font-size:10px; color:var(--ink-dim); align-self:center;"></span>
                     </div>
                   </details>

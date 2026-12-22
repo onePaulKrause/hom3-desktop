@@ -7,7 +7,7 @@ THE ETHOS, IN CODE (non-negotiable, per LICENSE_KEYS spec):
     under airgap, identical to every other Ed25519 verify in this tree.
   * Absence or invalidity of a license degrades NOTHING in the running
     product. The ONLY effects anywhere in HOM3 are:
-        1. the footer string  ("Licensed to Harry K." / "Unlicensed")
+        1. the footer string  ("Licensed to Jane D." / "Unlicensed")
         2. update-channel entitlement, which is checked SERVER-SIDE at
            download time on the sales server — never by this client.
   * This module performs no I/O beyond reading data/license.json. It must
@@ -15,8 +15,8 @@ THE ETHOS, IN CODE (non-negotiable, per LICENSE_KEYS spec):
 
 License file format (emitted by the sales server's license_issue.py):
   {
-    "name":            "Harry K.",
-    "email_or_wallet": "harry@example.com",
+    "name":            "Jane D.",
+    "email_or_wallet": "jane@example.com",
     "product":         "HOM3",
     "edition":         "personal",        # personal | commercial
     "issued":          "2026-06-17T00:00:00Z",
@@ -42,7 +42,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 # Generated ONCE on the sales server by tools/license_issue.py keygen;
 # the PRIVATE key never enters this repository or any shipped artifact.
 # ---------------------------------------------------------------------------
-ISSUER_PUBKEY_HEX = "0353dc5ee81b2a906b5640365b43e333ee991dc24591098fc2a730f1032a825f"  # embedded at packaging, 2026-06-11  # 64 hex chars
+ISSUER_PUBKEY_HEX = "0353dc5ee81b2a906b5640365b43e333ee991dc24591098fc2a730f1032a825f"  # 64 hex chars
 
 LICENSE_FILENAME = "license.json"
 

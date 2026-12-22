@@ -1,15 +1,14 @@
 """
 Mesh presence-witness (mesh_witness/v1) — narrow presence-only scope.
 
-Per the spec (SPEC-mesh-presence-witness.md) and Overwatch's review:
-a peer's signed announcement that a subject was within LoRa radio range
+A peer's signed announcement that a subject was within LoRa radio range
 at a time T is a witness. This module is PRESENCE ONLY -- it carries no
 message payloads, no file transfer, no comms content. The schema is
 closed (no field a message body could ride in) AND byte-capped on its
 free-text fields (so an allowed field cannot be abused as a content
 channel).
 
-Overwatch rulings folded in:
+The rules:
   Q1: consent gate is mesh_gate/v1 (HIGH_STAKES), distinct from social.
   Q2: replay freshness window = 120s default (configurable).
   Q3: byte caps on free-text fields (location_ref, mesh_channel = 64B
@@ -25,9 +24,9 @@ Conditions folded in:
   C3: gate-off fails CLOSED at the transport layer -- announce() raises
       if the gate is off, regardless of UI.
 
-NOT in scope (Sprint 4 / comms-privacy layer): mesh/v1 + gateway/v1
+Not in this module: mesh/v1 + gateway/v1
 message-carrying, payload encryption, peer discovery beyond presence,
-satellite, real LoRa hardware (mock ships; serial transport is a stub).
+satellite.
 """
 from __future__ import annotations
 from app.net import guarded_async_client, guarded_client
@@ -40,7 +39,7 @@ from typing import Any, Protocol
 from app import db
 
 
-# ---- Config (Overwatch rulings) --------------------------------------
+# ---- Config --------------------------------------
 FRESHNESS_WINDOW_SECONDS = 120          # Q2: replay window, configurable
 LOCATION_REF_MAX_BYTES = 64             # Q3: free-text byte cap
 MESH_CHANNEL_MAX_BYTES = 64             # Q3: free-text byte cap
@@ -176,7 +175,7 @@ def _prune_nonces(now: float) -> None:
 
 def check_freshness_and_replay(payload: dict[str, Any], now: float | None = None) -> None:
     """Reject stale announcements (outside window) and replays (nonce
-    already seen within window). Window + nonce together (Overwatch C1).
+    already seen within window). Window + nonce together.
     Raises MeshValidationError.
     """
     now = now if now is not None else time.time()
@@ -297,7 +296,7 @@ def has_precise_location_consent() -> bool:
     return bool(_PRECISE_LOCATION_SESSION_CONSENT["granted"])
 
 
-# ---- Transport interface (mock ships; serial is a stub) --------------
+# ---- Transport interface ---------------------------------------------
 
 @dataclass
 class ReceivedAnnouncement:
@@ -345,8 +344,9 @@ class MockMeshTransport:
 
 class _MeshtasticLink:
     """QUARANTINED radio adapter -- the ONLY code that touches the radio
-    dependency. Per Overwatch's LEAN dependency ruling (mesh/LoRa handoff):
-    pyserial + the official Meshtastic protobufs ONLY. NOT the full
+    dependency. Dependencies:
+    pyserial ONLY. The device's messages are read and written by HOM3's own
+    code (app/meshtastic_wire.py). NOT the
     'meshtastic' package; NO bleak, NO pypubsub, NO MQTT/cloud uplink path --
     none of it is installed, so none of it can be left on, carry a bug, or
     surprise us (sovereign-by-absence; simplicity-as-hardening).
@@ -355,33 +355,29 @@ class _MeshtasticLink:
     BLE becomes a mobile-HOM3 feature it is its own designed-and-gated
     capability (mobile core brief), with its own audit + kill-switch.
 
-    Imported LAZILY; the pinned lean stack (pyserial + protobuf) is NOT in
-    requirements.txt and the vendored protobufs live under app/mesh_vendor/.
-    Absent any of them, open() returns False and the transport is inert, so
-    the tree imports and runs with no radio. This keeps the sovereignty-
-    critical control logic in MeshtasticSerialTransport dependency-free and
-    fake-link-testable.
+    pyserial is imported LAZILY. Absent it, open() returns False and the
+    transport is inert, so the tree imports and runs with no radio. This
+    keeps the sovereignty-critical control logic in
+    MeshtasticSerialTransport dependency-free and fake-link-testable.
 
     Wire: Meshtastic stream framing [0x94 0xC3][len BE16][ToRadio/FromRadio
-    protobuf]. Opaque app bytes ride the PRIVATE_APP port so presence/mesh
+    body]. Opaque app bytes ride the PRIVATE_APP port so presence/mesh
     traffic never collides with the device's text channel. No content is
     parsed/trusted here; received PRIVATE_APP payloads are only buffered for
     poll(), which hands them UP to ingest for verification.
 
-    MERGE GATE: the protobuf/serial surface (ToRadio/FromRadio fields,
+    MERGE GATE: the serial surface (ToRadio/FromRadio fields,
     PRIVATE_APP portnum, framing, config handshake) is firmware/version
     dependent and is confirmed by the operator on real hardware before merge.
     Fake-link tests prove the control logic; the radio proves the wire.
     """
     _MAGIC = b"\x94\xc3"
     _BROADCAST = 0xFFFFFFFF
-    _MAX_FRAME = 512                     # protobuf frame ceiling on the stream
+    _MAX_FRAME = 512                     # frame body ceiling on the stream
 
     def __init__(self, device: str | None = None):
         self._device = device
         self._ser = None
-        self._mesh_pb2 = None
-        self._pn = None
         self._thread = None
         self._running = False
         self._lock = None
@@ -462,9 +458,8 @@ class _MeshtasticLink:
             import threading
             import struct  # noqa: F401  (used by reader/sender)
             import serial
-            from app.mesh_vendor.meshtastic import mesh_pb2, portnums_pb2
         except Exception:
-            # lean stack not installed/vendored -> inert (sovereign-by-absence)
+            # pyserial not installed -> inert (sovereign-by-absence)
             self._failed = True
             return False
         port = self._autodetect(serial)
@@ -485,8 +480,6 @@ class _MeshtasticLink:
             self._failed = True
             return False
         try:
-            self._mesh_pb2 = mesh_pb2
-            self._pn = portnums_pb2
             self._lock = threading.Lock()
             self._running = True
             self._thread = threading.Thread(target=self._reader_loop, daemon=True)
@@ -514,15 +507,15 @@ class _MeshtasticLink:
         # FromRadio packets. Best-effort; harmless if firmware differs.
         import os
         try:
-            tr = self._mesh_pb2.ToRadio()
-            tr.want_config_id = int.from_bytes(os.urandom(4), "big")
-            self._ser.write(self._frame(tr.SerializeToString()))
+            from app import meshtastic_wire as wire
+            nonce = int.from_bytes(os.urandom(4), "big")
+            self._ser.write(self._frame(wire.to_radio_want_config(nonce)))
             self._ser.flush()
         except Exception:
             pass
 
     def _reader_loop(self) -> None:
-        mesh_pb2, pn = self._mesh_pb2, self._pn
+        from app import meshtastic_wire as wire
         buf = bytearray()
         while self._running:
             try:
@@ -551,13 +544,12 @@ class _MeshtasticLink:
                 frame = bytes(buf[4:4 + ln])
                 del buf[:4 + ln]
                 try:
-                    fr = mesh_pb2.FromRadio()
-                    fr.ParseFromString(frame)
+                    fr = wire.parse_from_radio(frame)
                     # S3: harvest handshake facts from the config dump. Each
                     # is best-effort and firmware-shape tolerant -- absent
                     # fields simply stay None (HIL confirms the real shape).
                     self._capture_config(fr)
-                    if fr.HasField("packet"):
+                    if fr.packet is not None:
                         pkt = fr.packet
                         # capture signal quality when present (status card)
                         try:
@@ -567,9 +559,8 @@ class _MeshtasticLink:
                                 self._last_snr = float(pkt.rx_snr)
                         except Exception:
                             pass
-                        if pkt.HasField("decoded") and \
-                                pkt.decoded.portnum == pn.PRIVATE_APP:
-                            data = bytes(pkt.decoded.payload)
+                        if pkt.decoded and pkt.portnum == wire.PRIVATE_APP:
+                            data = bytes(pkt.payload)
                             with self._lock:
                                 if len(self._buf) < 8192:   # bounded (anti-DoS)
                                     self._buf.append(data)
@@ -581,76 +572,32 @@ class _MeshtasticLink:
         FromRadio config dump. Tolerant of firmware field-shape differences;
         anything not present stays None. Sets config_complete on the
         config_complete_id marker so the caller knows the dump finished."""
-        try:
-            if fr.HasField("my_info"):
-                mi = fr.my_info
-                nid = getattr(mi, "my_node_num", None)
-                if nid:
-                    self._info["node_id"] = int(nid)
-                # Legacy path: firmware_version rode my_info on early 2.x and
-                # is empty on current firmware. Kept as a fallback only.
-                fw = getattr(mi, "firmware_version", "")
-                if fw:
-                    self._info["firmware"] = str(fw)
-        except Exception:
-            pass
-        try:
-            # Current path (>=2.2-ish, verified on 2.7.26): firmware version
-            # arrives in DeviceMetadata, not my_info.
-            if fr.HasField("metadata"):
-                md = fr.metadata
-                fw = getattr(md, "firmware_version", "")
-                if fw:
-                    self._info["firmware"] = str(fw)
-        except Exception:
-            pass
-        try:
-            if fr.HasField("node_info"):
-                ni = fr.node_info
-                # firmware sometimes rides node_info.user; leave node_id as
-                # my_info's authoritative value.
-                _ = ni
-        except Exception:
-            pass
-        try:
-            if fr.HasField("config"):
-                cfg = fr.config
-                if cfg.HasField("lora"):
-                    reg = getattr(cfg.lora, "region", None)
-                    if reg is not None:
-                        # region is an enum int; 0 == UNSET on Meshtastic.
-                        self._info["region"] = int(reg)
-                if cfg.HasField("network"):
-                    wifi = getattr(cfg.network, "wifi_enabled", None)
-                    if wifi is not None:
-                        self._info["wifi"] = bool(wifi)
-        except Exception:
-            pass
-        try:
-            if fr.HasField("moduleConfig"):
-                mc = fr.moduleConfig
-                if mc.HasField("mqtt"):
-                    en = getattr(mc.mqtt, "enabled", None)
-                    if en is not None:
-                        self._info["mqtt"] = bool(en)
-        except Exception:
-            pass
-        try:
-            if fr.HasField("config_complete_id"):
-                self._info["config_complete"] = True
-        except Exception:
-            pass
+        # `fr` is what app/meshtastic_wire.py read of the frame; a field
+        # the frame does not carry is None. The firmware version is read from
+        # metadata, where 2.7.26 sends it (bench-verified). The old fallback
+        # that also looked for one in my_info is not carried over: only
+        # fields checked against the published layout are read.
+        if fr.my_node_num:
+            self._info["node_id"] = int(fr.my_node_num)
+        if fr.firmware_version:
+            self._info["firmware"] = str(fr.firmware_version)
+        if fr.lora_region is not None:
+            # region is an enum int; 0 == UNSET on Meshtastic.
+            self._info["region"] = int(fr.lora_region)
+        if fr.wifi_enabled is not None:
+            self._info["wifi"] = bool(fr.wifi_enabled)
+        if fr.mqtt_enabled is not None:
+            self._info["mqtt"] = bool(fr.mqtt_enabled)
+        if fr.config_complete_id is not None:
+            self._info["config_complete"] = True
 
     def send(self, data: bytes) -> None:
         import os
-        tr = self._mesh_pb2.ToRadio()
-        pkt = tr.packet
-        pkt.to = self._BROADCAST
-        pkt.want_ack = False
-        pkt.id = int.from_bytes(os.urandom(4), "big")
-        pkt.decoded.portnum = self._pn.PRIVATE_APP
-        pkt.decoded.payload = bytes(data)
-        self._ser.write(self._frame(tr.SerializeToString()))
+        from app import meshtastic_wire as wire
+        body = wire.to_radio_packet(
+            to=self._BROADCAST, packet_id=int.from_bytes(os.urandom(4), "big"),
+            portnum=wire.PRIVATE_APP, payload=bytes(data))
+        self._ser.write(self._frame(body))
         self._ser.flush()
 
     def drain(self) -> list[bytes]:
@@ -683,7 +630,7 @@ class MeshtasticSerialTransport:
     received bytes UP to ingest_presence_announcement for verification. It
     does NOT verify, trust, chain, decrypt, or trigger anything itself.
 
-    Invariants enforced here (Overwatch mesh/LoRa handoff):
+    Invariants enforced here:
       I2 fail-closed: announce() checks is_broadcast_enabled() FIRST -- gate
          off => not one byte reaches the radio.
       I3 transmit surface under the airgap: is_available() reflects REAL
@@ -702,10 +649,10 @@ class MeshtasticSerialTransport:
       I6 carrier-free: serial to a local radio. No network, no cloud relay,
          no net.py client.
 
-    DEPENDENCY (Overwatch LEAN ruling): pyserial + the official Meshtastic
-    protobufs ONLY (vendored under app/mesh_vendor/), quarantined in
-    _MeshtasticLink, imported lazily, pinned for bench install, NOT in
-    requirements.txt -- the tree never depends on it. No full meshtastic lib,
+    DEPENDENCY: pyserial ONLY (the messages
+    are HOM3's own code, app/meshtastic_wire.py), quarantined in
+    _MeshtasticLink, imported lazily -- the tree runs without it. No full
+    meshtastic lib,
     no bleak, no pypubsub, no MQTT path. The radio backend is injectable
     (link=) so this control logic is testable without the dependency.
     """
@@ -815,11 +762,8 @@ class MeshtasticSerialTransport:
     @staticmethod
     def serialize_presence_envelope(payload: dict, signature_hex: str) -> bytes:
         """Presence-only envelope: canonical JSON {"p":payload,"s":sig}.
-        Provided so the (separate, not-yet-built) presence-SEND path and
-        poll() agree on ONE format. Adds NO fields and enforces the SAME
-        total cap; it is not a content channel. NOTE for Overwatch: this is
-        a new on-the-wire detail -- bless it (or point to the canonical
-        envelope) when the presence-send path lands."""
+        Sending and poll() agree on this ONE format. It adds NO fields and
+        enforces the SAME total cap; it is not a content channel."""
         import json
         if not isinstance(payload, dict) or not isinstance(signature_hex, str):
             raise MeshValidationError("invalid presence envelope inputs")
@@ -830,22 +774,22 @@ class MeshtasticSerialTransport:
         return blob
 
 
-# ---- WiFi/LAN mesh transport (home3b) -------------------------------------
+# ---- WiFi/LAN mesh transport -------------------------------------
 #
-# Overwatch-approved (2026-06-08) with conditions: explicit-peer ONLY (no
-# mDNS in v1), LAN-only boundary ENFORCED IN CODE (rejects non-RFC1918/
-# link-local), trust-ring gating + listener hardening. Drops into the same
-# MeshTransport seam. Content privacy is INHERITED from the home2v
+# The conditions: explicit-peer ONLY (no
+# mDNS), LAN-only boundary ENFORCED IN CODE (rejects non-RFC1918/
+# link-local), trust-ring gating + listener hardening. It fits the same
+# MeshTransport interface. Content privacy is INHERITED from the
 # encryption layer -- this moves opaque ciphertext, adds no content surface.
 
 import ipaddress as _ipaddress
 
-# listener-hardening bounds (Overwatch condition 4): reject malformed/oversized
+# listener-hardening bounds: reject malformed/oversized
 MAX_LAN_ENVELOPE_BYTES = 64 * 1024   # a mesh envelope is small; reject oversized
 
 
 def is_lan_target(host: str) -> bool:
-    """Structural LAN-only boundary (Overwatch condition 3): only RFC1918 /
+    """Structural LAN-only boundary: only RFC1918 /
     link-local / loopback targets. A misconfig or injection CANNOT turn
     WiFi-mesh into an arbitrary-internet POST. Cross-network is the
     (already-gated) broadband gateway's job, not this transport."""
@@ -926,7 +870,7 @@ class WifiMeshTransport:
 
 
 def lan_listener_hardening_check(envelope_bytes: bytes) -> tuple[bool, str]:
-    """Listener-hardening (Overwatch condition 4): the LAN is a shared
+    """Listener-hardening: the LAN is a shared
     medium -- anyone on the WiFi can POST to the listener. Validate +
     bound BEFORE any processing: reject malformed / oversized. The
     trust-ring + signature check (the accept-gate) happens after, in the
@@ -1060,7 +1004,7 @@ def self_witness(location_ref: str | None = None, now: float | None = None) -> d
     """Emit a self-attested presence witness signed by the operator's own
     session signer. This is the 'my node was here at T' self-record --
     graded below peer-witnessed presence (a signed self-claim is not
-    independent corroboration, per Overwatch Q4).
+    independent corroboration).
 
     Used by the comms UI 'TEST SELF-PRESENCE' button so the operator can
     see the presence pipeline work today via the mock transport, before

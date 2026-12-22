@@ -1,4 +1,4 @@
-/* HOM3 viewport module (v5a)
+/* HOM3 viewport module
  * Keeps the focused editable visible when viewport height changes (our own
  * keyboard via --h3-kbd-h, or an OS keyboard on roaming phones via
  * visualViewport), and provides a safe scroll helper.

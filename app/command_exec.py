@@ -1,7 +1,7 @@
 """
-Command executor (home3m, C2) — routes an APPROVED command to the GATED
+Command executor (C2) — routes an APPROVED command to the GATED
 room path that performs it. This is the layer below the CommandRouter
-(home3k): the router authorizes WHO may dispatch WHAT (origin + commit
+: the router authorizes WHO may dispatch WHAT (origin + commit
 gate); this executor actually invokes the room's gated entry point for the
 prepare/draft/queue verbs.
 

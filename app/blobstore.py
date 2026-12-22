@@ -1,11 +1,10 @@
 """
-Content-addressed blob store for Library media (home1v).
+Content-addressed blob store for Library media.
 
 Media (photo/video/audio) is stored at data/library/blobs/<sha256> --
 the filename IS the content hash. Documents stay in-zip (unchanged).
-See SPEC-library-media-CAS-v2.md and the Overwatch reviews.
 
-Key properties (per Overwatch rulings):
+Key properties:
   - Content-addressed: filename = sha256(plaintext). Integrity by
     construction; immutable; free dedup.
   - Hash-only path construction: the blob path is built ONLY from a
@@ -13,13 +12,10 @@ Key properties (per Overwatch rulings):
   - Streamed write with a streamed-byte-count cap (5GB), checked against
     ACTUAL bytes written, never a declared Content-Length.
   - Range-streaming read in bounded chunks; NEVER whole-file-in-memory
-    (hard condition -- Ty's 8GB machine would OOM otherwise).
-  - Decrypt seam shaped to per-chunk AES-GCM: a BlobReader exposes a
-    chunk-indexed transform with per-chunk framing shape. v0.1 wires the
-    IDENTITY transform (plaintext at rest, matching the document
-    posture). Encryption-at-rest fills the seam later WITHOUT changing
-    the seam signature -- the interface is GCM-shaped now so the later
-    fill-in is a drop-in, not a re-architecture.
+    (hard condition -- an 8GB machine would run out of memory otherwise).
+  - Decryption by chunk: a BlobReader takes a chunk-indexed transform, so
+    a blob encrypted with per-chunk AES-GCM and a plaintext one are read
+    the same way.
 """
 from __future__ import annotations
 
@@ -69,24 +65,20 @@ def blob_path(blobs_dir: Path, content_hash: str) -> Path:
 
 
 # ----------------------------------------------------------------------
-# The decrypt seam (GCM-shaped, identity in v0.1)
+# Reading a blob chunk by chunk (plaintext, or per-chunk AES-GCM)
 # ----------------------------------------------------------------------
 
 class ChunkTransform(Protocol):
     """Per-chunk transform applied on read. Shaped to per-chunk AES-GCM:
     the transform receives the chunk bytes AND its chunk index (the GCM
-    nonce derivation input), and returns the plaintext chunk. v0.1 wires
-    IdentityTransform; the encryption-at-rest gate wires a GcmTransform
-    with the same signature."""
+    nonce derivation input), and returns the plaintext chunk."""
     def __call__(self, chunk: bytes, chunk_index: int) -> bytes: ...
 
 
 def identity_transform(chunk: bytes, chunk_index: int) -> bytes:
-    """v0.1: plaintext at rest. No-op. The seam exists so encryption is a
-    fill-in later, not a rewrite. When encryption-at-rest lands, this is
-    replaced by a GCM transform that authenticates + decrypts each chunk
-    (failing authentication on a tampered ciphertext chunk before the
-    bytes reach the player)."""
+    """For a blob stored as plaintext: the chunk as it is. An encrypted blob
+    uses a GCM transform instead, which authenticates and decrypts each
+    chunk before the bytes reach the player."""
     return chunk
 
 
@@ -98,9 +90,7 @@ class BlobReader:
     time, applies the (optional) per-chunk transform, yields the bytes
     covering the requested range.
 
-    The transform is chunk-indexed (GCM-shaped). v0.1 uses
-    identity_transform; the signature is final so the encryption fill-in
-    doesn't change the seam.
+    The transform is chunk-indexed; identity_transform is for plaintext.
     """
     path: Path
     transform: ChunkTransform = identity_transform
@@ -252,10 +242,10 @@ def verify_blob(blobs_dir: Path, content_hash: str) -> str:
 
 
 # ----------------------------------------------------------------------
-# Encryption-at-rest (home1w): per-chunk AES-GCM, fills the GCM-shaped seam
+# Encryption-at-rest: per-chunk AES-GCM
 # ----------------------------------------------------------------------
 #
-# Per Overwatch's v2 ruling: per-chunk AES-GCM, NOT CTR. Each chunk carries
+# Per-chunk AES-GCM, NOT CTR. Each chunk carries
 # its own authentication tag, so a tampered ciphertext chunk fails
 # authentication at decrypt time -- before the bytes reach the player. The
 # CAS content-hash protects PLAINTEXT integrity; per-chunk GCM protects the
@@ -280,7 +270,7 @@ _GCM_TAG_LEN = 16
 
 
 def _media_key_candidates() -> list[bytes]:
-    """v6r: media keys, newest first. [0] = domain-separated subkey off the
+    """Media keys, newest first. [0] = domain-separated subkey off the
     PIN-wrapped session vault key (used for all NEW blobs). A legacy key
     carried through the vault re-key rides second so blobs encrypted under
     the old .env master stay readable. Empty while the vault is locked --
@@ -401,7 +391,7 @@ class EncryptedBlobReader:
         with open(self.path, "rb") as f:
             magic = f.read(4)
             if magic != _ENC_MAGIC:
-                raise ValueError("not a HOME encrypted blob")
+                raise ValueError("not a HOM3 encrypted blob")
             ver = f.read(1)
             total = int.from_bytes(f.read(8), "little")
             idx = 0
@@ -425,7 +415,7 @@ class EncryptedBlobReader:
 
     def stream_range(self, start: int, end_inclusive: int) -> Iterator[bytes]:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        # v6r: candidate keys -- session subkey first, then the vault-carried
+        # Candidate keys -- session subkey first, then the vault-carried
         # legacy key; GCM auth failure selects the right one per frame.
         _cands = _media_key_candidates()
         if not _cands:

@@ -1,5 +1,5 @@
 """
-Reasoning-block stripper (home3j) — default to answer-only.
+Reasoning-block stripper — default to answer-only.
 
 Reasoning models (qwen3, deepseek-style, etc.) emit their think-aloud
 alongside the answer. HOME should DEFAULT to showing just the reply, not

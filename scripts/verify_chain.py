@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-HOME — Logbook chain verification CLI.
+HOM3 — Logbook chain verification CLI.
 
 Walks the chain forward, recomputing prev_hash links and verifying every
-signature. Designed to be runnable independently of the web app — Overwatch
+signature. Designed to be runnable independently of the web app — an auditor
 or any auditor can clone the codebase, copy the data dir, and verify the
 chain without needing keys or PINs (public-key cryptography only).
 
@@ -88,7 +88,7 @@ def main() -> None:
         print(json.dumps(result, indent=2))
     else:
         print("=" * 60)
-        print("HOME — Logbook chain verification")
+        print("HOM3 — Logbook chain verification")
         print("=" * 60)
         print(f"Total events:    {total}")
         print(f"Registered signers: {len(signers)}")

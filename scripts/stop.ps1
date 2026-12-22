@@ -1,12 +1,12 @@
-# stop.ps1 — single-command shutdown for HOME (Office room).
+﻿# stop.ps1 - single-command shutdown for HOM3.
 #
 # Replaces "Ctrl-C and wait" with a deterministic shutdown sequence.
 #
 # Usage:
-#   .\scripts\stop.ps1              # graceful → port-based kill → nuclear
-#   .\scripts\stop.ps1 -Force       # skip graceful, go straight to port kill
-#   .\scripts\stop.ps1 -Nuclear     # skip all attempts, kill all python.exe
-#   .\scripts\stop.ps1 -Port 8810   # operate on a non-default port
+#   .\scripts\stop.ps1              # graceful, then by port if it hangs
+#   .\scripts\stop.ps1 -Force       # skip graceful, stop whatever holds the port
+#   .\scripts\stop.ps1 -Nuclear     # stop EVERY Python program on this PC
+#   .\scripts\stop.ps1 -Port 8810   # another port than the one HOM3 noted
 #
 # Sequence (default mode):
 #   1. Try graceful: POST /api/system/shutdown on the running port.
@@ -15,10 +15,12 @@
 #   2. Wait up to 8s for the port to free.
 #   3. If still bound, fall back to force-kill by port (same as
 #      force-kill.ps1 -Port).
-#   4. If THAT fails, last resort: kill every python.exe / pythonw.exe.
+#   4. If that fails too, it says so. Only -Nuclear stops other programs.
+#
+# The port is the one the running HOM3 wrote to data\runtime-port.
 
 param(
-    [int]$Port = 8888,
+    [int]$Port = 0,
     [switch]$Force = $false,
     [switch]$Nuclear = $false
 )
@@ -28,9 +30,18 @@ $ErrorActionPreference = "Continue"
 
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "  HOME — Office room shutdown" -ForegroundColor Cyan
+Write-Host "  HOM3 - shutdown" -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
+
+if ($Port -eq 0 -and -not $Nuclear) {
+    $portFile = Join-Path (Split-Path -Parent $PSScriptRoot) "data\runtime-port"
+    if (Test-Path $portFile) { $Port = [int](([string](Get-Content $portFile -Raw)).Trim() -as [int]) }
+    if ($Port -eq 0) {
+        Write-Host "HOM3 is not running from this folder (it noted no port)." -ForegroundColor Green
+        exit 0
+    }
+}
 
 function Test-PortFree($p) {
     $occupied = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
@@ -93,32 +104,39 @@ if ($Force) {
         exit 0
     }
     $ok = Kill-ByPort $Port
-    if (-not $ok) { Kill-Nuclear }
     Write-Host ""
-    Write-Host "DONE." -ForegroundColor Green
-    exit 0
+    if ($ok) { Write-Host "DONE." -ForegroundColor Green; exit 0 }
+    Write-Host "Port $Port is still in use. To stop EVERY Python program on this PC:" -ForegroundColor Red
+    Write-Host "  .\scripts\stop.ps1 -Nuclear" -ForegroundColor Yellow
+    exit 1
 }
 
-# --- Default: graceful → port → nuclear ---
+# --- Default: graceful, then by port ---
 if (Test-PortFree $Port) {
-    Write-Host "Port $Port is already free — HOME isn't running." -ForegroundColor Green
+    Write-Host "Port $Port is already free - HOM3 isn't running." -ForegroundColor Green
     exit 0
 }
 
+$refused = $false
 Write-Host "[1/3] Attempting graceful shutdown via /api/system/shutdown ..." -ForegroundColor Yellow
 try {
     $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/system/shutdown" `
                               -Method POST -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
     Write-Host "  shutdown signal accepted (HTTP $($resp.StatusCode))" -ForegroundColor Green
 } catch {
-    # 401/403 (locked, or PIN required) is fine — the endpoint exists, just refused.
+    # 401 = HOM3 has a PIN and does not stop on a script's word: no use waiting for it.
     # Network failure is also fine — we'll escalate.
-    Write-Host "  graceful shutdown unavailable ($_)" -ForegroundColor DarkYellow
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $refused = $true }
+    if (-not $refused) { Write-Host "  graceful shutdown unavailable ($_)" -ForegroundColor DarkYellow }
 }
 
-Write-Host "[2/3] Waiting up to 8s for clean exit ..." -ForegroundColor Yellow
+if ($refused) {
+    Write-Host "[2/3] HOM3 has a PIN and does not stop on a script's word: ending it from outside" -ForegroundColor Yellow
+} else {
+    Write-Host "[2/3] Waiting up to 8s for clean exit ..." -ForegroundColor Yellow
+}
 $waited = 0
-while ($waited -lt 8) {
+while (-not $refused -and $waited -lt 8) {
     if (Test-PortFree $Port) {
         Write-Host "  port $Port released after ${waited}s — clean exit" -ForegroundColor Green
         Write-Host ""
@@ -132,16 +150,12 @@ while ($waited -lt 8) {
 
 Write-Host "[3/3] Still bound — escalating to force-kill ..." -ForegroundColor Yellow
 $ok = Kill-ByPort $Port
-if (-not $ok) {
-    Write-Host "  port-kill failed — going nuclear" -ForegroundColor Red
-    Kill-Nuclear
-}
 
 Write-Host ""
 if (Test-PortFree $Port) {
     Write-Host "DONE. Port $Port is free." -ForegroundColor Green
 } else {
-    Write-Host "PORT STILL BOUND. Try again, or manually:" -ForegroundColor Red
+    Write-Host "Port $Port is still in use. Try again, or stop EVERY Python program on this PC:" -ForegroundColor Red
     Write-Host "  .\scripts\stop.ps1 -Nuclear" -ForegroundColor Yellow
 }
 Write-Host "Wait 5s before re-launching to let sockets release." -ForegroundColor DarkGray

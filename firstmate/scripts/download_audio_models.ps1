@@ -1,16 +1,8 @@
-# Audio model placement + verification for First Mate.
-#
-# homev1b: the Day-1 scaffold (placeholder hashes, refused everything) is
-# replaced by the real thing. The pinned SHA-256s below are the SAME
-# constants the Rust side enforces at every launch — they are the trust
-# boundary. Sources are operator-chosen: copy from any prior install
-# (-FromInstall) or fetch from any mirror you trust and drop the files in;
-# this script verifies whatever arrives. Never auto-fetches, never vendor-
-# locked: any source that produces the right bytes is a good source.
-#
-# Usage:
-#   .\scripts\download_audio_models.ps1 -FromInstall "C:\path\to\old\models"
-#   .\scripts\download_audio_models.ps1 -VerifyOnly        # check what's here
+﻿# Checks First Mate's voice files (in firstmate\models) against their SHA-256,
+# or copies them from another HOM3 folder and then checks them. It downloads
+# nothing: HOM3's installer and first page do that. Run it from the HOM3 folder:
+#   .\firstmate\scripts\download_audio_models.ps1 -VerifyOnly
+#   .\firstmate\scripts\download_audio_models.ps1 -FromInstall "C:\path\to\firstmate\models"
 #
 [CmdletBinding()]
 param(
@@ -20,7 +12,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-# Pinned hashes — mirrors of the Rust constants (fm-app / fm-audio).
+# The exact files HOM3 is tested with.
 $Manifest = @(
     @{ Rel = "whisper\whisper-cli.exe"; Sha256 = "d4c598cf97de103f888d1a53b8abddc85bf27ab752f785ca69318cedc8a2cf64"; AltRel = "whisper\main.exe"; AltSha256 = "4833684778081ec8c9f47975f71eb31c1d3724410751a6dc850d6787f3a23b3d" },
     @{ Rel = "whisper\ggml-base.en.bin"; Sha256 = "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002" },
@@ -45,8 +37,7 @@ function Test-Asset($base, $entry) {
         }
     }
     if ($entry.Sha256 -eq "") {
-        # No pinned hash committed for this asset yet: presence-only check,
-        # loudly marked. The Rust side may still enforce its own pin.
+        # No SHA-256 set for this file: only checks that it is there, and says so.
         if (Test-Path $p) { return @{ Ok = $true; Path = $p; Why = "presence-only (no pinned hash committed)" } }
     }
     return @{ Ok = $false; Path = $p; Why = "missing" }

@@ -1,4 +1,4 @@
-"""Lite avatar voice bridge (homev1f).
+"""Lite avatar voice bridge.
 
 The in-browser avatar gets FULL voice parity by routing through HOME:
 browser mic (PCM WAV) -> whisper-cli (same binary, same args as the native
@@ -27,11 +27,10 @@ from app.firstmate_launch import _firstmate_dir
 
 OLLAMA = "http://127.0.0.1:11434"
 _SETTINGS = Path(__file__).resolve().parent.parent / "data" / "lite_settings.json"
-DEFAULT_MODEL = "qwen3:4b"
 
 
 def _selected_voice() -> str:
-    """homev2r: the speaking voice is a SETTING. data/voice.json holds the
+    """The speaking voice is a SETTING. data/voice.json holds the
     choice; Amy ships as the default placeholder; Settings swaps it."""
     import json as _json
     from pathlib import Path as _P
@@ -54,7 +53,7 @@ def is_cloud_model(model: str) -> bool:
 
 def get_model() -> str:
     from app import model_router
-    return model_router.load()["roles"].get("parlor", {}).get("model", DEFAULT_MODEL)
+    return model_router.load()["roles"].get("parlor", {}).get("model", "")
 
 
 def set_model(model: str) -> dict:
@@ -96,10 +95,12 @@ def transcribe_wav(wav_bytes: bytes) -> str:
         f.write(wav_bytes)
         tmp = Path(f.name)
     try:
-        out = subprocess.run(
+        # Started through app/child_procs.py (HOM3 stops it when it stops)
+        from app import child_procs
+        out = child_procs.run(
             [str(binp), "-m", str(model), "-f", str(tmp), "-l", "en",
              "-t", "4", "-nt"],
-            capture_output=True, text=True, timeout=120,
+            what="whisper (voice)", capture_output=True, text=True, timeout=120,
         )
         text = (out.stdout or "").strip()
         # strip any [00:00:00.000 --> ...] stamps if -nt was ignored
@@ -140,10 +141,12 @@ def synthesize(text: str) -> bytes:
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
         tmp = Path(f.name)
     try:
-        subprocess.run(
+        # Started through app/child_procs.py (HOM3 stops it when it stops)
+        from app import child_procs
+        child_procs.run(
             [str(piper), "--model", str(voice), "--config", str(cfg),
              "--output_file", str(tmp)],
-            input=text.encode("utf-8"), capture_output=True, timeout=120,
+            what="piper (voice)", input=text.encode("utf-8"), capture_output=True, timeout=120,
         )
         data = tmp.read_bytes()
         if len(data) < 64:
@@ -153,8 +156,8 @@ def synthesize(text: str) -> bytes:
         tmp.unlink(missing_ok=True)
 
 
-# ---------- B-track (homev1x): PIN ON LITE ----------
-# The avatar is the front door now, so the PIN gate moves onto it. Unlock
+# ---------- PIN on the avatar ----------
+# The avatar is a front door too, so it has the PIN gate. Unlock
 # verifies the house room:office PIN (same Argon2id path the rooms use) and
 # mints a token; /api/lite/turn and /api/lite/say require it. Tokens are
 # stored as sha256 hashes in data/lite_tokens.json so an OBS stage survives
@@ -163,7 +166,7 @@ import hashlib as _hl
 import secrets as _secrets
 
 _TOKENS_FILE = Path(__file__).resolve().parent.parent / "data" / "lite_tokens.json"
-# homev2a (operator: "PIN goes on launch"): regular unlock tokens are
+# Regular unlock tokens are
 # SESSION-SCOPED — in memory, dead on restart — so the PIN ceremony returns
 # at every launch, as a front door should. Long-lived tokens exist ONLY for
 # the OBS stage and only by explicit "mint stage key" choice (persisted
@@ -191,7 +194,7 @@ def unlock_with_pin(pin: str) -> dict:
             return {"ok": False, "error": "wrong PIN"}
     tok = _secrets.token_hex(16)
     _SESSION_TOKENS.add(_hl.sha256(tok.encode()).hexdigest())
-    # v6r: the office PIN also unlocks the secrets vault (PIN-wrapped key);
+    # The office PIN also unlocks the secrets vault (PIN-wrapped key);
     # best-effort -- a vault problem must never block the room unlock, but
     # its honest status rides back to the caller.
     try:
@@ -200,6 +203,16 @@ def unlock_with_pin(pin: str) -> dict:
     except Exception:
         _vault = {"ok": False, "error": "vault hook failed"}
     return {"ok": True, "token": tok, "vault": _vault}
+
+
+def unlock_with_room_session() -> dict:
+    """The room:office PIN was already entered at the office door this
+    boot (main.py checks that room session before calling this). Mints a
+    session token exactly like a PIN unlock; the door already woke the
+    vault. Session tokens die on restart, as before."""
+    tok = _secrets.token_hex(16)
+    _SESSION_TOKENS.add(_hl.sha256(tok.encode()).hexdigest())
+    return {"ok": True, "token": tok, "via": "office door"}
 
 
 def mint_stage_token() -> dict:

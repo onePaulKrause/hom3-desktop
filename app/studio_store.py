@@ -1,5 +1,5 @@
 """
-studio_store: the merged Social + Content Creation pipeline (v4h).
+studio_store: the merged Social + Content Creation pipeline.
 
 One surface, one gate. Items move through a single pipeline:
 
@@ -17,7 +17,7 @@ Nothing is removed, everything is kept and streamlined:
     persists (checkbox progress).
   * PROJECTS spin off from any item: the item gains a project slug and,
     if the item is assigned, the project CONTEXT is bound to that
-    team/agent through the v4g agents registry (guarded import -- the
+    team/agent through the agents registry (guarded import -- the
     Studio works standalone if agents are absent).
   * ASSIGNMENT: every item can carry team:<id> or agent:<id>.
 

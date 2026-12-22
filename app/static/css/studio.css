@@ -1,4 +1,4 @@
-/* HOM3 v4h -- Studio: one surface, one gate. Theme-native accents with
+/* Studio: one surface, one gate. Theme-native accents with
    safe fallbacks; the POST gate is the unmistakable primary. */
 .studio{ --st-acc:var(--lrw-metal,#d9a441); --st-lo:var(--lrw-metal-lo,#7a5518);
   margin:12px 0 18px; border:1px solid var(--st-lo); border-radius:12px;

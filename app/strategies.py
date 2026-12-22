@@ -1,5 +1,5 @@
 """
-v16 -- Paulie strategy plugin system.
+Paulie strategy plugin system.
 
 Each strategy is a self-contained class with a name, default parameters, and
 a score_markets() method. The Paulie orchestrator runs every active strategy

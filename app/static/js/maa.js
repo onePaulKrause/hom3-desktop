@@ -1,4 +1,4 @@
-/* HOM3 v4j -- Master-at-Arms console. Vanilla, fetch-based. ASCII. */
+/* Master-at-Arms console. Vanilla, fetch-based. ASCII. */
 (function () {
   "use strict";
   var root = document.getElementById("hom3-maa");
@@ -6,11 +6,7 @@
   root.setAttribute("data-wired", "1");
 
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>]/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c];
-    });
-  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   function j(url, body) {
     return fetch(url, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -22,12 +18,12 @@
   var SEV = ["info", "warn", "crit"];
 
   function findingRow(f) {
-    return '<div class="maa-f sev-' + f.sev + '">' +
+    return '<div class="maa-f sev-' + H3E(f.sev) + '">' +
       '<span class="maa-sev">' + SEV[f.sev] + "</span>" +
       '<span class="maa-tool">' + esc(f.tool) + "</span>" +
       '<span class="maa-code">' + esc(f.code) + "</span>" +
       '<span class="maa-path">' + esc(f.path || "-") +
-      (f.line ? ":" + f.line : "") + "</span>" +
+      (f.line ? ":" + H3E(f.line) : "") + "</span>" +
       '<span class="maa-detail">' + esc(f.detail) + "</span></div>";
   }
 
@@ -47,9 +43,9 @@
     findings.sort(function (a, b) { return b.sev - a.sev; });
     $("maa-summary").innerHTML =
       '<span class="maa-chip">' + esc(label) + "</span>" +
-      '<span class="maa-chip crit">crit ' + crit + "</span>" +
-      '<span class="maa-chip warn">warn ' + warn + "</span>" +
-      '<span class="maa-chip">findings ' + total + "</span>";
+      '<span class="maa-chip crit">crit ' + H3E(crit) + "</span>" +
+      '<span class="maa-chip warn">warn ' + H3E(warn) + "</span>" +
+      '<span class="maa-chip">findings ' + H3E(total) + "</span>";
     $("maa-findings").innerHTML = findings.map(findingRow).join("") ||
       '<div class="maa-empty">no findings</div>';
     var alarm = $("maa-alarm");
@@ -70,7 +66,7 @@
       '</div>' + crits.slice(0, 8).map(function (f) {
         return '<div class="maa-pop-r">' + esc(f.tool) + " / " +
           esc(f.code) + " -- " + esc(f.path || "") +
-          (f.line ? ":" + f.line : "") + "</div>";
+          (f.line ? ":" + H3E(f.line) : "") + "</div>";
       }).join("") +
       '<button type="button" class="maa-mini" id="maa-pop-ack">' +
       'ACKNOWLEDGE</button>';

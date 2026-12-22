@@ -1,4 +1,4 @@
-/* HOM3 overlay loader (v5a)
+/* HOM3 overlay loader
  * Deferred. Builds the full capability profile (user override > /api/caps
  * OS hint > live browser heuristics), maintains the overlay settings store
  * (localStorage, explicit user choices only), and mounts/unmounts additive

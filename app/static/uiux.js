@@ -1,4 +1,4 @@
-// HOME UI/UX layer (homev1w) — two reusable behaviors, loaded globally, so
+// HOME UI/UX layer — two reusable behaviors, loaded globally, so
 // modular reorder + quiet notes work everywhere without rewriting templates.
 (function(){
   "use strict";
@@ -25,7 +25,7 @@
     }catch(e){}
   }
   function itemsOf(container){
-    // homev2a: ANY direct child section/div with an id is movable —
+    // ANY direct child section/div with an id is movable —
     // "make everything movable" means everything, not just .tile.
     return Array.prototype.filter.call(container.children, function(c){
       if(!c.id || !c.classList) return false;
@@ -73,7 +73,7 @@
     var order = await loadOrder(pageKey);
     applyOrder(container, order);
     addControls(container, pageKey);
-    // homev2g: a saved order needs a way back — ↺ chip in the dock.
+    // A saved order needs a way back — ↺ chip in the dock.
     if(order && order.length){
       var dock = document.getElementById('home-dock');
       if(dock && !document.getElementById('layout-reset-chip')){
@@ -135,9 +135,8 @@
 })();
 
 // ---------------------------------------------------------------------
-// 3. FIRST MATE corner panel (homev1z) — single canonical implementation.
-//    Lives HERE (a real .js file, node-lintable) after two regex-surgery
-//    incidents broke inline copies. Every Lite button + the dock calls this.
+// 3. FIRST MATE corner panel — single canonical implementation.
+//    Every Lite button + the dock calls this.
 // ---------------------------------------------------------------------
 window.toggleLitePanel = function(){
   var p = document.getElementById('lite-split-panel');
@@ -155,7 +154,7 @@ window.toggleLitePanel = function(){
     + '<button id="lite-close-btn" class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;">close</button></span></div>'
     + '<iframe src="/avatar?embed=1" style="flex:1;border:0;width:100%;background:#000;"></iframe>';
   document.body.appendChild(p);
-  // homev2b: remember where the operator put the face (position + size)
+  // Remember where the operator put the face (position + size)
   try{
     var saved = JSON.parse(localStorage.getItem('litePanelBox') || 'null');
     if (saved){
@@ -170,7 +169,7 @@ window.toggleLitePanel = function(){
   }
   new ResizeObserver(saveBox).observe(p);
   document.getElementById('lite-close-btn').addEventListener('click', function(){ window.toggleLitePanel(); });
-  // homev2s: voice select — downloaded voices, like models (Settings has the full card)
+  // Voice select — downloaded voices, like models (Settings has the full card)
   (async function(){
     try{
       var r = await fetch('/api/voice/options', {credentials:'same-origin'});
@@ -178,7 +177,7 @@ window.toggleLitePanel = function(){
       var sel = document.getElementById('lite-voice-sel');
       if (!sel) return;
       sel.innerHTML = d.installed.map(function(v){
-        return '<option value="'+v+'"'+(v===d.selected?' selected':'')+'>'+v.replace(/^en_(US|GB)-/,'').replace(/-(low|medium|high)$/,'')+'</option>';
+        return '<option value="'+H3E(v)+'"'+(v===d.selected?' selected':'')+'>'+H3E(v.replace(/^en_(US|GB)-/,'').replace(/-(low|medium|high)$/,''))+'</option>';
       }).join('') || '<option>no voices yet</option>';
       sel.addEventListener('change', function(){
         fetch('/api/voice/select', {method:'POST', credentials:'same-origin',
@@ -187,7 +186,7 @@ window.toggleLitePanel = function(){
       });
     }catch(e){}
   })();
-  // homev2s: auto-minimize after idle, expand on hover — the face waits politely
+  // auto-minimize after idle, expand on hover — the face waits politely
   (function(){
     var FULL = p.style.height || '420px';
     var timer = null;
@@ -231,7 +230,7 @@ window.toggleLitePanel = function(){
 
 
 // ---------------------------------------------------------------------
-// 4. htmx full-page guard (homev2a). Root cause of "FIRST MATE + COMMAND
+// 4. htmx full-page guard. Root cause of "FIRST MATE + COMMAND
 //    TRIAGE appearing twice at the bottom": a polled partial (e.g. the
 //    activity feed) receiving a FULL PAGE (gate/redirect/error renders the
 //    whole dashboard) and htmx swapping it INSIDE the tile — duplicating
@@ -248,7 +247,7 @@ document.addEventListener('htmx:beforeSwap', function(e){
 });
 
 
-// license chip (homev2h): quiet status, never nagging (EULA §12.1).
+// license chip: quiet status, never nagging (EULA §12.1).
 (async function(){
   try{
     var r = await fetch('/api/license/status',{credentials:'same-origin'});

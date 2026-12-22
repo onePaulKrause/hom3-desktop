@@ -1,12 +1,11 @@
 """
 portal_monitor: allow-by-default browsing with a real security console.
 
-Policy inversion. The old portal DENIED everything not on an allowlist
-nobody could find -- usability crushed. This flips it: egress is
+Egress is
 ALLOWED by default, and in exchange the operator gets visibility. Every
 request is logged, risk-scored, and counted; anything alarming raises a
 CRITICAL alert that the UI pops. Only an explicit operator BLOCKLIST
-(not allowlist) stops a destination -- deny is now the rare, deliberate
+(not allowlist) stops a destination -- deny is the rare, deliberate
 act, not the default.
 
 Eight monitoring features backing the egress trade:

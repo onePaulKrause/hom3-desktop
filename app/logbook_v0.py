@@ -1,9 +1,9 @@
 """
-v0 Logbook verifier — read-only, frozen at home1h migration.
+v0 Logbook verifier — read-only, frozen when the v1 format came.
 
 This module reads events from `data/logbook_v0_archive.db` (the archived
 pre-v1 chain) and verifies them under v0 canonical-bytes rules. It is
-NEVER used to write new events. After home1h migration, the v0 archive
+NEVER used to write new events. Since then the v0 archive
 is appendable-by-no-one; only verifiable.
 
 v0 canonical-bytes formula:
@@ -22,7 +22,7 @@ This formula differs from v1 in three documented ways:
   3. prev_hash links the prior SIGNATURE ONLY, not the full canonical
      envelope including signature
 
-These divergences are why home1h migrated to v1: each is a legitimate
+These divergences are why the format moved to v1: each is a legitimate
 sovereignty improvement (JCS is auditable spec; integer timestamps remove
 parsing ambiguity; full-envelope prev_hash gets defense-in-depth tying
 signature integrity to chain integrity).
@@ -43,7 +43,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.exceptions import InvalidSignature
 
 
-# v0 separator: ASCII Unit Separator. Locked at home1h migration.
+# v0 separator: ASCII Unit Separator. Locked.
 _V0_SEP = b"\x1f"
 _V0_GENESIS_PREV_HASH = "0" * 64
 

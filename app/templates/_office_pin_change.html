@@ -1,0 +1,60 @@
+{# OFFICE PIN change widget. Included by settings.html (OFFICE PIN
+   tile). Plain markup on purpose -- the HOM3OS native front end draws this.
+   Server text is rendered via textContent, never innerHTML. #}
+<div id="op-root" style="max-width:680px;">
+  <div style="opacity:.7;margin-bottom:6px;">
+    The PIN you enter at the office door. Changing it here re-locks what it
+    protects -- your secrets vault and your signing key -- under the new PIN
+    in the same step. Stored secrets and logbook entries are not touched;
+    only the locks change. Write the new PIN on your keepsake card first.
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+    <input id="op-cur" type="password" autocomplete="off" placeholder="current PIN"
+      style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;width:170px;">
+    <input id="op-new" type="password" autocomplete="off" placeholder="new PIN (6+ characters)"
+      style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;width:200px;">
+    <input id="op-new2" type="password" autocomplete="off" placeholder="repeat new PIN"
+      style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;width:170px;">
+    <button id="op-btn" class="lb-btn" style="padding:7px 14px;cursor:pointer;" onclick="opChange()">change PIN</button>
+  </div>
+  <div id="op-msg" style="color:#d4c879;margin-top:6px;"></div>
+  <ul id="op-report" style="margin:6px 0 0 0;padding-left:1.4em;font:12px monospace;line-height:1.6;"></ul>
+</div>
+<script>
+(function(){
+  "use strict";
+  function $(id){ return document.getElementById(id); }
+  function msg(t, ok){ var m=$('op-msg'); m.style.color = ok ? '#7dd87d' : '#d4c879'; m.textContent = t || ''; }
+  function line(t){ var li = document.createElement('li'); li.textContent = t; $('op-report').appendChild(li); }
+
+  window.opChange = async function(){
+    var cur = $('op-cur').value, n1 = $('op-new').value, n2 = $('op-new2').value;
+    $('op-report').textContent = '';
+    if(!cur){ msg('enter your current PIN'); return; }
+    if(n1.length < 6){ msg('the new PIN needs at least 6 characters'); return; }
+    if(n1 !== n2){ msg("the new PINs don't match"); return; }
+    if(n1 === cur){ msg('the new PIN is the same as the current one'); return; }
+    var btn = $('op-btn'); btn.disabled = true;
+    msg('changing -- re-locking your keys (a few seconds)...');
+    try{
+      var r = await fetch('/api/settings/office_pin/change', {method:'POST', credentials:'same-origin', cache:'no-store',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({current_pin:cur, new_pin:n1})});
+      var d = await r.json().catch(function(){ return {}; });
+      if(!r.ok || !d.ok){ msg(d.error || d.detail || 'PIN change failed; nothing was changed'); return; }
+      var rep = d.report || {};
+      $('op-cur').value = ''; $('op-new').value = ''; $('op-new2').value = '';
+      msg('PIN changed. Use the new PIN at the office door from now on.', true);
+      line('office PIN: changed');
+      (rep.locks || []).forEach(function(l){ line(String(l.what || '') + ': ' + String(l.result || '')); });
+      var hp = {followed:'was the same PIN -- changed with it',
+                separate:'a separate PIN -- unchanged (Settings asks for it after the door)',
+                'not set':'not set'}[rep.home_pin] || String(rep.home_pin || '');
+      line('master (home) PIN: ' + hp);
+      if(rep.vault){ line('vault: ' + (rep.vault.ok ? 'opens with the new PIN' : ('not opened: ' + String(rep.vault.error || rep.vault.state || '')))); }
+      if(rep.signer){ line('signer: ' + (rep.signer === 'awake' ? 'awake' : 'asleep -- wakes at the office door')); }
+      if(rep.note){ line('NOTE: ' + String(rep.note)); }
+    }catch(e){ msg('no answer from HOM3 -- try the new PIN at the office door before trying again'); }
+    finally{ btn.disabled = false; }
+  };
+})();
+</script>

@@ -1,4 +1,4 @@
-/* HOM3 touch keyboard - hom3kbd (v5a)
+/* HOM3 touch keyboard - hom3kbd
  * Bottom sheet, theme-token driven. Sized for the Deck's portrait surface
  * (62x110mm now, 90x140mm target) and centered/capped on wide screens for
  * the desktop-touch case.
@@ -75,7 +75,7 @@
 .h3k-root.h3k-secure .h3k-prev { display: none !important; }
 .h3k-prev.h3k-prev-alt { color: var(--h3-ov-accent); border-color: var(--h3-ov-accent); }
 
-/* PIN pad (field mode rides the sheet; modal mode for lock/v4j) */
+/* PIN pad (field mode rides the sheet; modal mode for the lock screen) */
 .h3k-pinbox {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
   z-index: 2147483100;

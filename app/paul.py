@@ -1,8 +1,8 @@
 """
-Paul — operator's live Polymarket trading.
+Trader — the operator's own Polymarket trades, recorded by hand.
 
 Where Paulie is the bot, Paul is the operator competing with the bot.
-Same markets, same surface — but Paul is human discretion + manual orders.
+Same markets, same surface — but the Trader is human discretion + manual orders.
 
 Architecture:
   - Market data: reuse app/polymarket.py (already fetches markets, prices,
@@ -13,7 +13,7 @@ Architecture:
   - Chain-signed: every order emits paul/v1 event so forensic trail matches
     Paulie's trade/v1 trail; direct comparison of operator vs bot P&L
 
-Scope discipline (per home0d scope):
+Scope discipline:
   - Read markets, see positions, place trades — that's it
   - No fancy charting, no portfolio analytics in v0.1
   - Operator's API credentials live in .env (POLYMARKET_API_KEY, etc.)
@@ -137,14 +137,17 @@ def create_order(
 
     try:
         from app import ops_chain
-        ops_chain.emit("paul/v1", {
+        # On this connection, with the row (a second one waited 15
+        # seconds with the app held), and in whole numbers: the logbook
+        # takes no decimals, so it refused every one of these entries
+        ops_chain.emit_on(conn, "paul/v1", {
             "action": "created",
             "order_id": order_id,
             "market_slug": market_slug,
             "outcome": outcome,
             "side": side,
-            "size_usdc": size_usdc,
-            "limit_price": limit_price,
+            "size_usdc_micros": int(round(size_usdc * 1_000_000)),
+            "limit_price_bps": int(round(limit_price * 10000)),
         })
     except Exception:
         pass
@@ -167,7 +170,7 @@ async def place_order(
     NOTE: this is the PIN-gated endpoint at the FastAPI layer.  By the
     time we reach this function, the room:office PIN has been verified.
 
-    home1q: manages its own connection rather than receiving one held
+    Manages its own connection rather than receiving one held
     open by the caller across the `await`. The body is currently all
     synchronous (L1 placement is deferred), but when the network
     placement lands it MUST follow the phased pattern: read in a short
@@ -200,14 +203,10 @@ async def place_order(
         # Polymarket CLOB API: https://docs.polymarket.com/
         # Real placement requires resolving market_slug -> condition_id ->
         # outcome token_id, then signing an L1 order with the operator's
-        # Polygon wallet.  Full implementation lives in a future sprint
-        # when the operator's wallet integration is wired.
-        #
-        # For now: this stub records the placement attempt and emits
-        # paul/v1 so the audit trail is complete, but returns
-        # 'placement_deferred' status until the L1 wallet integration
-        # ships.  Operator can still place orders manually on
-        # polymarket.com and reconcile via
+        # Polygon wallet.  HOM3 has no wallet for that: it records the attempt,
+        # emits paul/v1 so the audit trail is complete, and returns
+        # 'placement_deferred'.  The operator places the order on
+        # polymarket.com and reconciles via
         # /api/paul/orders/{id}/manual_filled.
         conn.execute(
             """UPDATE logbook.paul_orders
@@ -216,8 +215,8 @@ async def place_order(
                    placed_ts = ?
                WHERE id = ?""",
             (
-                "L1 wallet integration deferred — place manually on polymarket.com "
-                "and call /api/paul/orders/{id}/manual_filled when filled.",
+                "HOM3 does not place orders on Polymarket. Place it on polymarket.com "
+                "yourself, then mark it filled here.",
                 _now_iso(),
                 order_id,
             ),
@@ -231,7 +230,7 @@ async def place_order(
             "action": "placement_deferred",
             "order_id": order_id,
             "market_slug": market_slug,
-            "reason": "L1 wallet integration pending",
+            "reason": "HOM3 does not place orders on Polymarket",
         })
     except Exception:
         pass
@@ -240,7 +239,7 @@ async def place_order(
         "ok": True,
         "order_id": order_id,
         "status": "placement_deferred",
-        "note": "L1 wallet integration not yet wired. Use /api/paul/orders/{id}/manual_filled.",
+        "note": "HOM3 does not place orders on Polymarket. Place it there yourself, then mark it filled here.",
     }
 
 
@@ -286,15 +285,17 @@ def manual_filled(
 
     try:
         from app import ops_chain
-        ops_chain.emit("paul/v1", {
+        # On this connection, with the row and the position, and in
+        # whole numbers (the logbook refused every one of these entries)
+        ops_chain.emit_on(conn, "paul/v1", {
             "action": "filled",
             "order_id": order_id,
             "market_slug": order["market_slug"],
             "outcome": order["outcome"],
             "side": order["side"],
-            "shares": shares,
-            "fill_price": fill_price,
-            "size_usdc": order["size_usdc"],
+            "shares_micros": int(round(shares * 1_000_000)),
+            "fill_price_bps": int(round(fill_price * 10000)),
+            "size_usdc_micros": int(round(order["size_usdc"] * 1_000_000)),
         })
     except Exception:
         pass
@@ -314,7 +315,8 @@ def cancel_order(conn: sqlite3.Connection, order_id: int) -> dict[str, Any]:
     if cur.rowcount > 0:
         try:
             from app import ops_chain
-            ops_chain.emit("paul/v1", {
+            # On this connection, with the row
+            ops_chain.emit_on(conn, "paul/v1", {
                 "action": "cancelled", "order_id": order_id,
             })
         except Exception:
@@ -328,7 +330,7 @@ def _update_position(
     market_slug: str, outcome: str,
     *, side: str, shares: float, fill_price: float,
 ) -> None:
-    """Update Paul's position after a fill.  Handles BUY adds, SELL reduces."""
+    """Update the position after a fill.  Handles BUY adds, SELL reduces."""
     row = conn.execute(
         """SELECT shares, avg_cost FROM logbook.paul_positions
            WHERE market_slug = ? AND outcome = ?""",

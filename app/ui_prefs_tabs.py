@@ -1,9 +1,9 @@
 """
-ui_prefs_tabs: per-theme tab visibility for HOM3 (v3u).
+ui_prefs_tabs: per-theme tab visibility for HOM3.
 
 Extends the existing prefs rail (app/ui_prefs.py: THEMES, MAX_TABS,
 _load/_write atomic JSON at data/ui_prefs.json) with a per-theme visible
-tab set. Design, per operator brief:
+tab set. Design:
 
   * DEFAULT IS EVERYTHING VISIBLE. Presets are strictly OPT-IN: they
     apply only when the operator explicitly chooses "Reset to preset"

@@ -1,7 +1,6 @@
 """
-JCS Compatible Subset canonicalizer for constellation wire format.
+JCS Compatible Subset canonicalizer for HOM3's signed bytes.
 
-Per docs/CONSTELLATION.md v1 Section 4 (Canonical Serialization).
 Reference: RFC 8785 (JSON Canonicalization Scheme); this is a Compatible
 Subset that forbids floats (v0.1 has no float payloads).
 

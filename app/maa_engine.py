@@ -1,5 +1,5 @@
 """
-maa_engine (v4j): HOM3 Master-at-Arms -- sovereign application-security
+maa_engine: HOM3 Master-at-Arms -- sovereign application-security
 suite. Eight tools that run ON THE BOX, airgap-capable, zero telemetry.
 
 The cloud AppSec suites require shipping your source (and often your
@@ -94,6 +94,8 @@ def _db():
 
 
 def _chain(db, rec):
+    if not db.in_transaction:               # nothing else adds a line in between
+        db.execute("BEGIN IMMEDIATE")
     row = db.execute(
         "SELECT line FROM maa_ledger ORDER BY seq DESC LIMIT 1").fetchone()
     rec["prev"] = _sha_bytes(row[0].encode("ascii")) if row else GENESIS

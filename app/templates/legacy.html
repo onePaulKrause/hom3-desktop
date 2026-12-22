@@ -52,7 +52,8 @@
             d.state.members.forEach(function (m) {
                 var b = document.createElement('button');
                 b.className = 'set-in';
-                b.style.cursor = 'pointer';
+                b.style.cssText = 'cursor:pointer;background:transparent;border:1px solid var(--border);' +
+                    'color:var(--ink);padding:5px 12px;border-radius:4px;margin:0 6px 6px 0;';
                 b.textContent = m.name + (m.role === 'kid' ? ' [kid]' : '');
                 if (m.member === d.state.active) {
                     b.style.borderColor = 'var(--accent)';
@@ -97,19 +98,19 @@
     if (!d.ok) return;
     var s = d.state;
     document.getElementById("lg-members").innerHTML = s.members.map(function (m) {
-      return "<div style='font-size:11px; margin-top:4px;'><b style='color:" + (m.role === "kid" ? "#fcd34d" : "var(--accent)") + "'>" + m.name + "</b> <span style='color:var(--ink-dim)'>(" + m.role + ") &middot; " + m.pubkey.slice(0, 8) + "&hellip; &middot; signed #" + m.eid + "</span></div>";
+      return "<div style='font-size:11px; margin-top:4px;'><b style='color:" + (m.role === "kid" ? "#fcd34d" : "var(--accent)") + "'>" + H3E(m.name) + "</b> <span style='color:var(--ink-dim)'>(" + H3E(m.role) + ") &middot; " + H3E(m.pubkey.slice(0, 8)) + "&hellip; &middot; signed #" + H3E(m.eid) + "</span></div>";
     }).join("") || "<div style='font-size:11px;color:var(--ink-dim)'>no kin forged yet</div>";
     document.getElementById("lg-to").innerHTML = s.members.map(function (m) {
-      return "<option value='" + m.name + "'>" + m.name + " (" + m.role + ")</option>";
+      return "<option value='" + H3E(m.name) + "'>" + H3E(m.name) + " (" + H3E(m.role) + ")</option>";
     }).join("");
     document.getElementById("lg-heirlooms").innerHTML = s.heirlooms.map(function (h) {
-      return "<div style='font-size:11px; margin-top:6px; border-left:2px solid var(--accent); padding-left:8px;'>" + h.what + " <span style='color:var(--ink-dim)'>&rarr; " + h.to + " &middot; signed #" + h.eid + "</span>" + (h.line ? "<div style='font-style:italic; color:var(--ink-dim)'>&quot;" + h.line + "&quot;</div>" : "") + "</div>";
+      return "<div style='font-size:11px; margin-top:6px; border-left:2px solid var(--accent); padding-left:8px;'>" + H3E(h.what) + " <span style='color:var(--ink-dim)'>&rarr; " + H3E(h.to) + " &middot; signed #" + H3E(h.eid) + "</span>" + (h.line ? "<div style='font-style:italic; color:var(--ink-dim)'>&quot;" + H3E(h.line) + "&quot;</div>" : "") + "</div>";
     }).join("") || "<div style='font-size:11px;color:var(--ink-dim)'>nothing declared yet</div>";
     var k = s.kid_access;
     document.getElementById("lg-kid").innerHTML =
-      "OPEN: " + k.rooms_open.join(", ") + "<br>SEALED: " + k.rooms_sealed.join(", ") +
-      "<br>COMMS: " + k.comms + "<br>EGRESS: " + k.egress +
-      "<br><span style='font-style:italic'>" + k.note + "</span>";
+      "OPEN: " + H3E(k.rooms_open.join(", ")) + "<br>SEALED: " + H3E(k.rooms_sealed.join(", ")) +
+      "<br>COMMS: " + H3E(k.comms) + "<br>EGRESS: " + H3E(k.egress) +
+      "<br><span style='font-style:italic'>" + H3E(k.note) + "</span>";
     document.getElementById("lg-sub").textContent = s.counts.members + " kin (" + s.counts.kids + " kids) - " + s.counts.heirlooms + " heirlooms declared";
   }
   window.lgForge = async function () {

@@ -1,4 +1,4 @@
-/* HOM3 touch keyboard - hom3kbd (v5a)
+/* HOM3 touch keyboard - hom3kbd
  *
  * Security invariants (unchanged, permanent): no shadow buffer (operates
  * directly on the field, keeps zero copy of typed text), no dictionary,
@@ -11,9 +11,7 @@
  * Synthetic events are isTrusted:false by spec - never filter on that in
  * app JS.
  *
- * v5a over v4i (audit + depth pass):
- *  - FIX: hold-repeat no longer double-fires on release
- *  - FIX: keyboard height var now clears after the slide-down transition
+ * What it does:
  *  - Slide-to-select: drag across keys retargets; slide up off the board
  *    cancels the press
  *  - Long-press alternates (top row -> digits, home/bottom rows -> common

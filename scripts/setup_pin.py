@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """
-HOME — PIN setup for additional scopes.
+HOM3 — set, change or reset a PIN at a terminal.
 
-The `home` PIN is set during the ceremony (setup_keys.py) because it's
-needed to encrypt the device sub-key at rest. This script is for the
-second-tier `room:office` PIN that gates destructive actions:
-  - Kill switch
-  - Settings changes
-  - Secret rotation, deletion, reveal
-  - Manual trade resolution
+HOM3 itself does this too: its first page sets the office PIN, and
+Settings > OFFICE PIN changes it. This script is for a machine without a
+browser, and for a forgotten PIN.
 
-The room:office PIN is a separate hash with an independent rate limit
-counter. Lockout on `home` doesn't lock `room:office` and vice versa.
+The office PIN (room:office) is the one HOM3 asks for at the door. It also
+locks the vault key and a signing key made on HOM3's first page, so --change
+locks both again under the new PIN. Each PIN has its own hash and its own
+count of wrong tries.
 
 Usage:
   python scripts/setup_pin.py                          # set room:office PIN
@@ -34,8 +32,8 @@ sys.path.insert(0, str(REPO_ROOT))
 def _read_pin_with_confirm(prompt: str = "New PIN: ") -> str:
     while True:
         p1 = getpass.getpass(prompt)
-        if len(p1) < 4:
-            print("PIN must be at least 4 characters.")
+        if len(p1) < 6:
+            print("PIN must be at least 6 characters.")
             continue
         p2 = getpass.getpass("Confirm: ")
         if p1 != p2:
@@ -65,10 +63,29 @@ def cmd_change(scope: str) -> None:
     db.init_db()
     with db.connect() as conn:
         if not pin_mod.is_set(conn, scope):
-            print(f"No PIN set for '{scope}'. Use --set to create one.")
+            print(f"No PIN set for '{scope}'. Run this without --change to set one.")
             sys.exit(1)
-        old_pin = getpass.getpass("Current PIN: ")
-        new_pin = _read_pin_with_confirm("New PIN: ")
+    old_pin = getpass.getpass("Current PIN: ")
+    new_pin = _read_pin_with_confirm("New PIN: ")
+    if scope == "room:office":
+        # The office PIN also locks the vault key and the signing key: this is
+        # what Settings > OFFICE PIN runs, and it moves those locks with it
+        from app import office_pin_change
+        try:
+            report = office_pin_change.change_office_pin(old_pin, new_pin)
+        except office_pin_change.ChangeError as exc:
+            print(f"× {exc.message}")
+            sys.exit(2)
+        except pin_mod.PinError as exc:
+            print(f"× {exc}")
+            sys.exit(2)
+        for lock in report["locks"]:
+            print(f"  {lock['what']}: {lock['result']}")
+        if report.get("note"):
+            print(f"  NOTE: {report['note']}")
+        print(f"✓ PIN for '{scope}' changed.")
+        return
+    with db.connect() as conn:
         try:
             pin_mod.change_pin(conn, scope, old_pin, new_pin)
         except pin_mod.PinIncorrectError as exc:
@@ -109,6 +126,11 @@ def cmd_reset(scope: str) -> None:
     print("=" * 70)
     print()
     print(f"This will reset the '{scope}' PIN without knowing the old one.")
+    if scope == "room:office":
+        print("What the old PIN locked stays locked by it: the vault's stored")
+        print("secrets cannot be opened with a new PIN, and a signing key made on")
+        print("HOM3's first page has to be made again from your 24 words with")
+        print("setup_keys.py --recover --shamir-mode none.")
     print("You must enter your master BIP39 mnemonic (24 words on paper)")
     print("to authorize this. Type each word on its own line.")
     print()
@@ -176,7 +198,10 @@ def _ensure_preconditions() -> None:
         print("ERROR: missing Python dependencies.", file=sys.stderr)
         print("\n".join(missing), file=sys.stderr)
         print()
-        print("Fix:  .\\scripts\\bootstrap.ps1", file=sys.stderr)
+        print("Fix:", file=sys.stderr)
+        print("  Windows:       .\\scripts\\bootstrap.ps1", file=sys.stderr)
+        print("  macOS, Linux:  ./scripts/bootstrap.sh", file=sys.stderr)
+        print("  and run this script with the Python in HOM3's .venv folder", file=sys.stderr)
         print()
         sys.exit(2)
 
@@ -189,7 +214,7 @@ def _ensure_preconditions() -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="HOME PIN setup")
+    p = argparse.ArgumentParser(description="HOM3 PIN setup")
     p.add_argument("--scope", type=str, default="room:office",
                    help="Scope to operate on (default: room:office)")
     group = p.add_mutually_exclusive_group()

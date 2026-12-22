@@ -1,5 +1,5 @@
 """
-portal_routes + security_routes (v4i): allow-by-default portal console
+portal_routes + security_routes: allow-by-default portal console
 and owner site-watch. Registered by the apply hook. ASCII-only.
 """
 from __future__ import annotations

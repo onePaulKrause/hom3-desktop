@@ -1,0 +1,1398 @@
+{% extends "_base.html" %}
+{# MUSIC tab: radio
+   and your own music, on this machine.
+   Drives the one app-wide player (static/js/hom3_music.js, loaded by
+   _base.html). Server data is always rendered with DOM nodes and
+   textContent; innerHTML only ever carries the fixed icons below.
+   ASCII-only. #}
+{% block title %}MUSIC{% endblock %}
+{% block content %}
+<main class="grid">
+<section class="span-12 h3m-page" id="h3m-root">
+  <div class="h3m-head">
+    <h2>MUSIC</h2>
+    <span class="h3m-hsub">radio &middot; your own music &middot; what you play and keep stays on this machine</span>
+    <span class="h3m-pill" id="h3m-airgap-pill" hidden>AIRGAP ON</span>
+  </div>
+
+  <div class="h3m-now h3m-card-box" id="h3m-now">
+    <div class="h3m-art" id="h3m-art"></div>
+    <div class="h3m-nowmeta">
+      <div class="h3m-kicker" id="h3m-kicker">Nothing playing</div>
+      <div class="h3m-title" id="h3m-title">Pick a station or a song</div>
+      <div class="h3m-sub" id="h3m-sub"></div>
+    </div>
+    <div class="h3m-nowctl">
+      <div class="h3m-seek"><span id="h3m-t0">0:00</span>
+        <input type="range" id="h3m-seek" min="0" max="1000" value="0" aria-label="Position in song" disabled>
+        <span id="h3m-t1"></span></div>
+      <div class="h3m-controls">
+        <button type="button" class="h3m-btn" id="h3m-shuffle" aria-label="Shuffle" aria-pressed="false"></button>
+        <button type="button" class="h3m-btn" id="h3m-prev" aria-label="Previous"></button>
+        <button type="button" class="h3m-btn h3m-big" id="h3m-play" aria-label="Play"></button>
+        <button type="button" class="h3m-btn" id="h3m-next" aria-label="Next"></button>
+        <button type="button" class="h3m-btn" id="h3m-repeat" aria-label="Repeat: off" aria-pressed="false"></button>
+        <span class="h3m-gap"></span>
+        <button type="button" class="h3m-btn" id="h3m-note-it" aria-label="Note this song" title="Note this song" hidden></button>
+        <button type="button" class="h3m-btn" id="h3m-like" aria-label="Like this song" aria-pressed="false" title="Like this song" hidden></button>
+        <button type="button" class="h3m-btn" id="h3m-sleep" aria-label="Sleep timer" aria-pressed="false" title="Sleep timer"></button>
+        <span class="h3m-vol"><button type="button" class="h3m-btn" id="h3m-mute" aria-label="Mute"></button>
+          <input type="range" id="h3m-vol" min="0" max="100" value="85" aria-label="Volume"></span>
+      </div>
+      <div class="h3m-sleepmenu" id="h3m-sleepmenu" hidden>
+        <button type="button" class="h3m-pillbtn" data-sleep="15">15 min</button>
+        <button type="button" class="h3m-pillbtn" data-sleep="30">30 min</button>
+        <button type="button" class="h3m-pillbtn" data-sleep="45">45 min</button>
+        <button type="button" class="h3m-pillbtn" data-sleep="60">1 hour</button>
+        <button type="button" class="h3m-pillbtn" data-sleep="90">90 min</button>
+        <button type="button" class="h3m-pillbtn" data-sleep="end">End of this song</button>
+        <button type="button" class="h3m-pillbtn" data-sleep="0">Off</button>
+      </div>
+      <div class="h3m-msg" id="h3m-msg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="h3m-tabs" role="tablist">
+    <button type="button" class="h3m-tab" role="tab" data-tab="radio" aria-selected="true">Radio</button>
+    <button type="button" class="h3m-tab" role="tab" data-tab="library" aria-selected="false">Library</button>
+    <button type="button" class="h3m-tab" role="tab" data-tab="playlists" aria-selected="false">Playlists</button>
+    <button type="button" class="h3m-tab" role="tab" data-tab="releases" aria-selected="false">Releases</button>
+    <button type="button" class="h3m-tab" role="tab" data-tab="queue" aria-selected="false">Queue</button>
+    <button type="button" class="h3m-tab" role="tab" data-tab="lyrics" aria-selected="false">Lyrics</button>
+    <button type="button" class="h3m-tab" role="tab" data-tab="folders" aria-selected="false">Folders</button>
+  </div>
+
+  <div class="h3m-panel h3m-card-box" id="h3m-p-radio" role="tabpanel">
+    <div class="h3m-out h3m-bad" id="h3m-airgap-note" hidden>Airgap is on: internet radio and station search are sealed (nothing leaves this machine). Stations on this machine and your own music still play.</div>
+    <h3>FIND A STATION</h3>
+    <form class="h3m-bar" id="h3m-search-f" autocomplete="off">
+      <input class="h3m-in" id="h3m-q" maxlength="60" placeholder="a name, a city or a style: jazz, KPBS, news">
+      <button type="submit" class="h3m-pillbtn h3m-main">Search</button>
+    </form>
+    <div class="h3m-bar h3m-chips" id="h3m-br-tags" style="margin-top:8px;"></div>
+    <div class="h3m-bar" style="margin-top:8px;">
+      <select class="h3m-in" id="h3m-br-country" aria-label="Stations by country" style="flex:0 1 250px;"></select>
+      <button type="button" class="h3m-pillbtn" id="h3m-br-top">Most played</button>
+    </div>
+    <div class="h3m-note">Search and browse ask the open Radio Browser directory (radio-browser.info): your search words, or the style or country you pick, go there, nothing else. Playing a station connects this device straight to that station.</div>
+    <div class="h3m-out" id="h3m-search-out"></div>
+    <div id="h3m-results-wrap" hidden><h3>RESULTS</h3><div class="h3m-grid" id="h3m-results"></div>
+      <div class="h3m-bar" style="margin-top:8px;"><button type="button" class="h3m-pillbtn" id="h3m-br-more" hidden>More stations</button></div></div>
+    <div id="h3m-fav-wrap" hidden><h3>FAVORITES</h3><div class="h3m-grid" id="h3m-favs"></div></div>
+    <h3>YOUR STATIONS</h3>
+    <div class="h3m-grid" id="h3m-stations"></div>
+    <div class="h3m-out" id="h3m-st-out"></div>
+    <h3>ADD A STATION</h3>
+    <form class="h3m-bar" id="h3m-add-f" autocomplete="off">
+      <input class="h3m-in" id="h3m-add-name" maxlength="80" placeholder="name" style="flex:0 1 170px;">
+      <input class="h3m-in" id="h3m-add-url" maxlength="2048" placeholder="stream address: https://...">
+      <button type="submit" class="h3m-pillbtn h3m-main">Add</button>
+      <label class="h3m-pillbtn" for="h3m-import">Import .m3u / .pls</label>
+      <input type="file" id="h3m-import" accept=".m3u,.m3u8,.pls,audio/x-mpegurl,audio/x-scpls" hidden>
+    </form>
+    <div class="h3m-note">Any internet radio stream works, and so does a receiver on this machine (an SDR dongle's stream at http://127.0.0.1:...), which plays even with airgap on.
+      <button type="button" class="h3m-link" id="h3m-restore" hidden>Bring back the built-in stations</button></div>
+    <div id="h3m-heard-wrap" hidden>
+      <h3>SONGS YOU NOTED</h3>
+      <div class="h3m-heard" id="h3m-heard"></div>
+      <button type="button" class="h3m-link" id="h3m-heard-clear">Clear the list</button>
+    </div>
+  </div>
+
+  <div class="h3m-panel h3m-card-box" id="h3m-p-library" role="tabpanel" hidden>
+    <div class="h3m-bar">
+      <input class="h3m-in" id="h3m-filter" maxlength="80" placeholder="filter songs, artists, albums" autocomplete="off">
+      <select class="h3m-in" id="h3m-view" aria-label="View">
+        <option value="songs">Songs</option><option value="albums">Albums</option><option value="artists">Artists</option>
+      </select>
+      <button type="button" class="h3m-pillbtn h3m-main" id="h3m-playall">Play all</button>
+      <button type="button" class="h3m-pillbtn" id="h3m-shuffleall">Shuffle all</button>
+    </div>
+    <div class="h3m-bar" style="margin-top:8px;">
+      <label class="h3m-pillbtn" for="h3m-upload">Add music to HOM3</label>
+      <input type="file" id="h3m-upload" multiple hidden accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.wav,.weba">
+      <label class="h3m-pillbtn" for="h3m-device">Play from this device</label>
+      <input type="file" id="h3m-device" multiple hidden accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.wav,.weba">
+      <span class="h3m-note" id="h3m-libcount" style="margin:0;"></span>
+    </div>
+    <div class="h3m-out" id="h3m-up-out"></div>
+    <div class="h3m-bar" id="h3m-crumb" hidden style="margin-top:10px;"></div>
+    <div id="h3m-libview" style="margin-top:10px;"></div>
+    <div class="h3m-drop" id="h3m-drop">Drop music files here to add them to HOM3 (they are copied into data\music\uploads).
+      "Play from this device" plays files without copying them anywhere.</div>
+  </div>
+
+  <div class="h3m-panel h3m-card-box" id="h3m-p-playlists" role="tabpanel" hidden>
+    <div id="h3m-pl-home">
+      <form class="h3m-bar" id="h3m-pl-new" autocomplete="off">
+        <input class="h3m-in" id="h3m-pl-name" maxlength="80" placeholder="a name for a new playlist">
+        <button type="submit" class="h3m-pillbtn h3m-main">New playlist</button>
+        <label class="h3m-pillbtn" for="h3m-pl-import">Import .m3u</label>
+        <input type="file" id="h3m-pl-import" accept=".m3u,.m3u8,audio/x-mpegurl,audio/mpegurl" hidden>
+      </form>
+      <div class="h3m-out" id="h3m-pl-out"></div>
+      <div class="h3m-albums" id="h3m-pl-grid" style="margin-top:8px;"></div>
+      <div class="h3m-note">Playlists and liked songs are kept on this machine (data\music_playlists.json).
+        Each song is remembered by its tags too, so a song you move or rename is found again; one HOM3 cannot find
+        is shown as missing, never dropped. Import reads an .m3u or .m3u8 playlist from another player; Export
+        saves one with each song's full path on this machine.</div>
+    </div>
+    <div id="h3m-pl-view" hidden>
+      <div class="h3m-bar">
+        <button type="button" class="h3m-pillbtn" id="h3m-pl-back">Back</button>
+        <b id="h3m-pl-title"></b>
+        <span class="h3m-note" id="h3m-pl-info" style="margin:0;"></span>
+      </div>
+      <div class="h3m-bar" style="margin-top:8px;">
+        <button type="button" class="h3m-pillbtn h3m-main" id="h3m-pl-play">Play</button>
+        <button type="button" class="h3m-pillbtn" id="h3m-pl-shuffle">Shuffle</button>
+        <button type="button" class="h3m-pillbtn" id="h3m-pl-rename">Rename</button>
+        <button type="button" class="h3m-pillbtn" id="h3m-pl-export">Export .m3u8</button>
+        <button type="button" class="h3m-pillbtn" id="h3m-pl-delete">Delete</button>
+      </div>
+      <form class="h3m-bar" id="h3m-pl-rename-f" autocomplete="off" style="margin-top:8px;" hidden>
+        <input class="h3m-in" id="h3m-pl-rename-in" maxlength="80" aria-label="New name">
+        <button type="submit" class="h3m-pillbtn h3m-main">Save name</button>
+        <button type="button" class="h3m-pillbtn" id="h3m-pl-rename-x">Cancel</button>
+      </form>
+      <div class="h3m-out" id="h3m-pl-vout"></div>
+      <div class="h3m-list" id="h3m-pl-items" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="h3m-panel h3m-card-box" id="h3m-p-releases" role="tabpanel" hidden>
+    <div id="h3m-rl-home">
+      <div class="h3m-out" id="h3m-rl-out"></div>
+      <div class="h3m-albums" id="h3m-rl-grid"></div>
+      <div class="h3m-note">Your own releases, made and stamped in <a class="h3m-link" href="/creator">Studio</a>.
+        Their tracks are in your library too (data\creator is one of the folders HOM3 always reads).</div>
+      <div id="h3m-rl-got-wrap" hidden>
+        <h3>RECEIVED</h3>
+        <div class="h3m-albums" id="h3m-rl-got"></div>
+        <div class="h3m-note">Releases you were sent: proof kits this HOM3 checked and kept (data\received). Add one,
+          and see what its check says, in <a class="h3m-link" href="/creator">Studio</a>.</div>
+      </div>
+    </div>
+    <div id="h3m-rl-view" hidden>
+      <div class="h3m-bar">
+        <button type="button" class="h3m-pillbtn" id="h3m-rl-back">Back</button>
+        <b id="h3m-rl-title"></b>
+        <span class="h3m-note" id="h3m-rl-info" style="margin:0;"></span>
+      </div>
+      <div class="h3m-bar" style="margin-top:8px;">
+        <button type="button" class="h3m-pillbtn h3m-main" id="h3m-rl-play">Play</button>
+        <button type="button" class="h3m-pillbtn" id="h3m-rl-shuffle">Shuffle</button>
+        <a class="h3m-link" id="h3m-rl-open" href="/creator">Open in Studio</a>
+      </div>
+      <div class="h3m-out" id="h3m-rl-vout"></div>
+      <div class="h3m-list" id="h3m-rl-items" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="h3m-panel h3m-card-box" id="h3m-p-queue" role="tabpanel" hidden>
+    <div class="h3m-bar"><span class="h3m-note" id="h3m-qinfo" style="margin:0;"></span><span class="h3m-gap"></span>
+      <button type="button" class="h3m-pillbtn" id="h3m-qsave">Save as playlist</button>
+      <button type="button" class="h3m-pillbtn" id="h3m-qclear">Clear the queue</button></div>
+    <div class="h3m-out" id="h3m-q-out"></div>
+    <div class="h3m-list" id="h3m-queue" style="margin-top:8px;"></div>
+  </div>
+
+  <div class="h3m-panel h3m-card-box" id="h3m-p-lyrics" role="tabpanel" hidden>
+    <div class="h3m-bar"><b id="h3m-ly-title"></b><span class="h3m-note" id="h3m-ly-info" style="margin:0;"></span></div>
+    <div class="h3m-lyrics" id="h3m-ly-box"></div>
+    <div class="h3m-note">HOM3 shows the words a song carries on this machine: in the song's own tags, in a text file next to
+      it with the same name (.lrc with times, or .txt), or in a .txt or .md file with "lyrics" in its name in the same
+      folder or release. Nothing is looked up on the internet.</div>
+  </div>
+
+  <div class="h3m-panel h3m-card-box" id="h3m-p-folders" role="tabpanel" hidden>
+    <h3>FOLDERS HOM3 READS</h3>
+    <div id="h3m-folders"></div>
+    <form class="h3m-bar" id="h3m-fold-f" autocomplete="off" style="margin-top:8px;">
+      <input class="h3m-in" id="h3m-fold-in" maxlength="1024" placeholder="a folder's full path, for example C:\Users\you\Music">
+      <button type="submit" class="h3m-pillbtn h3m-main">Add folder</button>
+    </form>
+    <div class="h3m-bar" id="h3m-suggest" style="margin-top:8px;"></div>
+    <div class="h3m-bar" style="margin-top:12px;">
+      <button type="button" class="h3m-pillbtn" id="h3m-rescan">Rescan now</button>
+      <span class="h3m-note" id="h3m-scaninfo" style="margin:0;"></span>
+    </div>
+    <div class="h3m-out" id="h3m-fold-out"></div>
+    <div class="h3m-note">HOM3 only reads these folders. It never moves, renames, retags or deletes your files, and never sends them anywhere.
+      The HOM3 music folder (data\music) is always included; songs you add with "Add music to HOM3" land in its uploads folder,
+      and those are the only songs you can delete from here. Your releases (data\creator) are always included too,
+      and so are the releases you were sent (data\received) once you have one; both are changed in Studio.</div>
+  </div>
+  <div class="h3m-note" style="margin:10px 4px 0;">Keyboard on this tab: Space play or pause &middot; left and right arrows skip 10 seconds &middot; M mute.
+    Your phone's lock screen, headphones and keyboard media keys control the player too.</div>
+  <div class="h3m-pick" id="h3m-pick" role="dialog" aria-label="Add to a playlist" hidden></div>
+</section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var d = document, M = null;
+  function $(id) { return d.getElementById(id); }
+  function el(tag, cls, text) { var e = d.createElement(tag); if (cls) { e.className = cls; } if (text != null) { e.textContent = text; } return e; }
+  function P(path) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>'; }
+  var I = {
+    play: P("M8 5v14l11-7z"), pause: P("M7 5h4v14H7zM13 5h4v14h-4z"),
+    prev: P("M6 6h2v12H6zM9.5 12l8.5 6V6z"), next: P("M6 6l8.5 6L6 18zM16 6h2v12h-2z"),
+    shuffle: P("M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zM14.8 13.4l-1.4 1.4 3.1 3.1L14.5 20H20v-5.5l-2 2z"),
+    repeat: P("M7 7h10v3l4-4-4-4v3H5v6h2zM17 17H7v-3l-4 4 4 4v-3h12v-6h-2z"),
+    vol: P("M3 9v6h4l5 5V4L7 9zM16.5 12A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"),
+    mute: P("M3 9v6h4l5 5V4L7 9zM15.1 9.5l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z"),
+    moon: P("M12.4 3a9 9 0 1 0 8.6 11.4A7.4 7.4 0 0 1 12.4 3z"),
+    star: P("M12 17.3 18.2 21l-1.6-7L22 9.2l-7.2-.6L12 2 9.2 8.6 2 9.2l5.4 4.8L5.8 21z"),
+    starOff: P("M12 6.8l1.4 3.3 3.6.3-2.7 2.4.8 3.5-3.1-1.9-3.1 1.9.8-3.5-2.7-2.4 3.6-.3zM12 2 9.2 8.6 2 9.2l5.4 4.8L5.8 21 12 17.3 18.2 21l-1.6-7L22 9.2l-7.2-.6z"),
+    x: P("M6.4 5L5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z"),
+    trash: P("M6 7h12l-1 14H7zM9 3h6l1 2h4v2H4V5h4z"),
+    plus: P("M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"),
+    nextq: P("M3 6h12v2H3zM3 11h12v2H3zM3 16h7v2H3zM15 14v-3l6 4.5-6 4.5v-3z"),
+    note: P("M10 4v10.6A3.5 3.5 0 1 0 12 17.7V8h6V4z"),
+    radio: P("M4 9h16v11H4zM6 11v7h7v-7zM15 12h3v1.6h-3zM15 15.4h3V17h-3zM5.6 7.6 17.2 3.4l.6 1.6L6.2 9.2z"),
+    pen: P("M5 17.6V20h2.4L17 10.4 14.6 8zM18.4 9 20 7.4 16.6 4 15 5.6z"),
+    listAdd: P("M3 6h12v2H3zM3 11h12v2H3zM3 16h8v2H3zM17 13h2v3h3v2h-3v3h-2v-3h-3v-2h3z"),
+    up: P("M12 5l6 6h-4v8h-4v-8H6z"), down: P("M12 19l-6-6h4V5h4v8h4z")
+  };
+  var HEART = "M12 21 3.5 12.5A5 5 0 0 1 12 5.5a5 5 0 0 1 8.5 7z";
+  I.heart = P(HEART);
+  I.heartOff = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="' + HEART +
+    'M12 18.3 6.05 12.35A3.5 3.5 0 0 1 12 7.45a3.5 3.5 0 0 1 5.95 4.9z"/></svg>';
+  function icon(btn, name) { btn.innerHTML = I[name]; }
+  function hue(s) { var h = 0; s = String(s || ""); for (var i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) % 360; } return h; }
+  function initials(s) {
+    var w = String(s || "?").replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/);
+    return ((w[0] || "?").charAt(0) + (w.length > 1 ? w[1].charAt(0) : (w[0] || "").charAt(1) || "")).toUpperCase();
+  }
+  function fmt(t) {
+    t = Math.max(0, Math.floor(+t || 0));
+    var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+    return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function say(id, text, kind) { var o = $(id); if (!o) { return; } o.textContent = text || ""; o.className = "h3m-out" + (kind ? " h3m-" + kind : ""); }
+  function api(url, body) {
+    var opt = { credentials: "same-origin", cache: "no-store", headers: {} };
+    if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    return fetch(url, opt).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { j = j || {}; j._status = r.status; if (!r.ok && !j.error) { j.error = j.detail || ("request failed (" + r.status + ")"); } return j; });
+    }, function () { return { ok: false, error: "could not reach HOM3", _status: 0 }; });
+  }
+
+  var ST = { stations: [], heard: [], folders: [], suggested: [], airgap: false, hidden: 0, scan: null };
+  var LIB = { tracks: [], loaded: false };
+  var V = { tab: "radio", view: "songs", filter: "", album: null, artist: null, limit: 300, results: [], plist: "" };
+  var PL = { liked: {}, likedCount: 0, likedMissing: 0, lists: [], loaded: false, damaged: "", view: null };
+  var RL = { list: [], got: [], loaded: false, view: null };
+  var PANELS = ["radio", "library", "playlists", "releases", "queue", "lyrics", "folders"];
+  try { V.tab = sessionStorage.getItem("hom3.music.panel") || "radio"; } catch (e) {}
+  if (location.hash === "#releases") { V.tab = "releases"; }
+  try { V.plist = sessionStorage.getItem("hom3.music.plist") || ""; } catch (e) {}
+  if (PANELS.indexOf(V.tab) < 0) { V.tab = "radio"; }
+
+  // ------------------------------------------------------------ player
+  function trackItem(t) {
+    return { kind: "track", id: t.id, title: t.title || t.file, artist: t.artist || "", album: t.album || "",
+             duration: t.duration || 0, cover: !!t.cover, file: t.file };
+  }
+  function stationItem(s) { return { id: s.id || s.url, name: s.name, url: s.url, tags: s.tags || [], local: !!s.local, hls: !!s.hls }; }
+  function dialList() {
+    var fav = ST.stations.filter(function (s) { return s.favorite; });
+    var rest = ST.stations.filter(function (s) { return !s.favorite; });
+    return fav.concat(rest).map(stationItem);
+  }
+  function playStation(s, list) {
+    if (ST.airgap && !s.local) { say("h3m-st-out", "Airgap is on: internet radio is sealed.", "bad"); return; }
+    M.playStation(stationItem(s), list || dialList());
+  }
+
+  var vizOn = false, vizRaf = 0;
+  function renderNow(kind, s) {
+    var seek = $("h3m-seek"), it = s.item, live = !!(it && it.kind === "station");
+    if (!it || live) { seek.disabled = true; seek.value = 0; $("h3m-t0").textContent = live ? "LIVE" : "0:00"; $("h3m-t1").textContent = ""; }
+    else {
+      seek.disabled = !(s.dur > 0);
+      if (!seekDragging) { seek.value = s.dur ? Math.round(1000 * s.pos / s.dur) : 0; }
+      $("h3m-t0").textContent = fmt(s.pos); $("h3m-t1").textContent = s.dur ? fmt(s.dur) : "";
+    }
+    if (kind === "time") { tickLyrics(s.pos); return; }
+    var inf = M.info(it);
+    $("h3m-kicker").textContent = !it ? "Nothing playing"
+      : live ? (s.status === "playing" ? "On air" : "Radio")
+      : it.kind === "device" ? "From this device"
+      : (s.from && s.from.name ? s.from.name + " \u00b7 " : "") + (s.queueLength > 1 ? "Song " + (s.index + 1) + " of " + s.queueLength : "Song");
+    $("h3m-title").textContent = it ? (inf.title || "") : "Pick a station or a song";
+    $("h3m-sub").textContent = it ? [inf.sub, live ? "" : inf.album].filter(Boolean).join(" \u00b7 ") : "Radio from anywhere, or the music on this machine.";
+    var art = $("h3m-art"), key = it ? (it.kind + ":" + (it.id || it.url) + ":" + inf.art) : "none";
+    if (art.getAttribute("data-key") !== key) {
+      art.setAttribute("data-key", key);
+      art.innerHTML = live ? I.radio : I.note;
+      if (inf.art) { var img = d.createElement("img"); img.alt = ""; img.src = inf.art; img.onerror = function () { img.remove(); }; art.appendChild(img); }
+      if (live) { art.appendChild(el("span", "h3m-live", "LIVE")); }
+      var c = d.createElement("canvas"); c.id = "h3m-viz"; c.width = 344; c.height = 112; art.appendChild(c);
+    }
+    var playing = s.playing && !s.blocked && s.status !== "error";
+    icon($("h3m-play"), playing ? "pause" : "play");
+    $("h3m-play").setAttribute("aria-label", playing ? "Pause" : "Play");
+    $("h3m-play").classList.toggle("h3m-pulse", !!s.blocked);
+    $("h3m-shuffle").setAttribute("aria-pressed", s.shuffle ? "true" : "false");
+    $("h3m-repeat").setAttribute("aria-pressed", s.repeat !== "off" ? "true" : "false");
+    $("h3m-repeat").setAttribute("aria-label", "Repeat: " + ({ off: "off", all: "all", one: "this song" })[s.repeat]);
+    icon($("h3m-repeat"), "repeat");
+    if (s.repeat === "one") { $("h3m-repeat").appendChild(el("span", "h3m-badge-n", "1")); }
+    $("h3m-prev").disabled = $("h3m-next").disabled = live ? s.dialLength < 2 : s.queueLength < 1;
+    $("h3m-shuffle").disabled = $("h3m-repeat").disabled = live;
+    icon($("h3m-mute"), s.muted || s.vol === 0 ? "mute" : "vol");
+    if (d.activeElement !== $("h3m-vol")) { $("h3m-vol").value = Math.round((s.muted ? 0 : s.vol) * 100); }
+    var sl = $("h3m-sleep");
+    sl.setAttribute("aria-pressed", (s.sleepAt || s.sleepEnd) ? "true" : "false");
+    sl.title = s.sleepEnd ? "Sleep at the end of this song" : (s.sleepAt ? "Sleep in " + Math.max(1, Math.round((s.sleepAt - Date.now()) / 60000)) + " min" : "Sleep timer");
+    var noted = live && s.now && s.now.title;
+    $("h3m-note-it").hidden = !noted;
+    nowHeart(s);
+    var msg = s.blocked ? "The browser paused the music when the page changed. Press play to continue."
+      : s.status === "error" ? s.error
+      : s.status === "reconnecting" ? "Reconnecting to the station..."
+      : s.status === "loading" ? "Loading..."
+      : (live && s.now && s.now.note && s.status === "playing") ? "This station does not send song titles." : "";
+    $("h3m-msg").textContent = msg;
+    markPlaying(s);
+    if (V.tab === "queue") { renderQueue(); }
+    if (V.tab === "lyrics") { loadLyrics(); }
+    vizOn = !!(playing && it && it.kind !== "station");
+    if (vizOn && !vizRaf) { vizRaf = requestAnimationFrame(drawViz); }
+  }
+  function markPlaying(s) {
+    var it = s.item, id = it ? (it.kind === "station" ? it.url : it.id) : null;
+    Array.prototype.forEach.call(d.querySelectorAll("#h3m-root [data-play-key]"), function (n) {
+      n.classList.toggle("h3m-on", !!id && n.getAttribute("data-play-key") === id);
+    });
+  }
+
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function drawViz() {
+    vizRaf = 0;
+    var c = $("h3m-viz");
+    if (!c || !vizOn || reduced) { if (c) { c.getContext("2d").clearRect(0, 0, c.width, c.height); } return; }
+    var an = M.analyser();
+    var g = c.getContext("2d"), w = c.width, h = c.height;
+    g.clearRect(0, 0, w, h);
+    if (an) {
+      var data = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(data);
+      var n = 28, bw = w / n, col = getComputedStyle($("h3m-root")).getPropertyValue("--mu-acc").trim() || "#5cffb3";
+      g.fillStyle = col; g.globalAlpha = 0.85;
+      for (var i = 0; i < n; i++) {
+        var v = data[Math.floor(i * data.length * 0.7 / n)] / 255;
+        var bh = Math.max(2, v * h);
+        g.fillRect(i * bw + 1, h - bh, bw - 2, bh);
+      }
+    }
+    vizRaf = requestAnimationFrame(drawViz);
+  }
+
+  var seekDragging = false;
+  function wirePlayer() {
+    icon($("h3m-prev"), "prev"); icon($("h3m-next"), "next"); icon($("h3m-shuffle"), "shuffle");
+    icon($("h3m-sleep"), "moon"); icon($("h3m-note-it"), "star");
+    $("h3m-play").addEventListener("click", function () { M.analyser(); M.toggle(); });
+    $("h3m-prev").addEventListener("click", function () { M.prev(); });
+    $("h3m-next").addEventListener("click", function () { M.next(); });
+    $("h3m-shuffle").addEventListener("click", function () { M.setShuffle(!M.state().shuffle); });
+    $("h3m-repeat").addEventListener("click", function () { M.cycleRepeat(); });
+    $("h3m-mute").addEventListener("click", function () { M.toggleMute(); });
+    $("h3m-vol").addEventListener("input", function (e) { M.setVolume(+e.target.value / 100); });
+    var seek = $("h3m-seek");
+    seek.addEventListener("input", function () { seekDragging = true; var s = M.state(); $("h3m-t0").textContent = fmt(s.dur * seek.value / 1000); });
+    seek.addEventListener("change", function () { var s = M.state(); seekDragging = false; M.seek(s.dur * seek.value / 1000); });
+    $("h3m-sleep").addEventListener("click", function () { var m = $("h3m-sleepmenu"); m.hidden = !m.hidden; });
+    Array.prototype.forEach.call(d.querySelectorAll("#h3m-sleepmenu [data-sleep]"), function (b) {
+      b.addEventListener("click", function () {
+        var v = b.getAttribute("data-sleep");
+        M.setSleep(v === "end" ? "end" : +v);
+        $("h3m-sleepmenu").hidden = true;
+        say("h3m-st-out", "");
+        $("h3m-msg").textContent = v === "0" ? "Sleep timer off." : (v === "end" ? "Stopping at the end of this song." : "Fading out and stopping in " + b.textContent + ".");
+      });
+    });
+    $("h3m-note-it").addEventListener("click", function () {
+      var s = M.state();
+      if (!s.item || !s.now || !s.now.title) { return; }
+      api("/api/music/heard", { op: "add", title: s.now.title, station: s.item.name }).then(function (j) {
+        if (j.ok) { ST.heard = j.heard || []; renderHeard(); $("h3m-msg").textContent = "Noted: " + s.now.title; }
+        else { $("h3m-msg").textContent = j.error; }
+      });
+    });
+    d.addEventListener("keydown", function (e) {
+      var t = e.target, tag = (t && t.tagName) || "";
+      if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tag) || (t && t.isContentEditable)) { return; }
+      if (e.key === " " || e.code === "Space") { e.preventDefault(); M.analyser(); M.toggle(); }
+      else if (e.key === "ArrowRight") { M.seekBy(10); }
+      else if (e.key === "ArrowLeft") { M.seekBy(-10); }
+      else if (e.key === "m" || e.key === "M") { M.toggleMute(); }
+    });
+    d.addEventListener("pointerdown", function () { if (M.state().item && M.state().item.kind !== "station") { M.analyser(); } }, { passive: true });
+  }
+
+  // -------------------------------------------------------------- tabs
+  function showTab(name) {
+    if (PANELS.indexOf(name) < 0) { name = "radio"; }
+    V.tab = name;
+    try { sessionStorage.setItem("hom3.music.panel", name); } catch (e) {}
+    Array.prototype.forEach.call(d.querySelectorAll(".h3m-tab"), function (b) { b.setAttribute("aria-selected", b.getAttribute("data-tab") === name ? "true" : "false"); });
+    PANELS.forEach(function (n) { $("h3m-p-" + n).hidden = n !== name; });
+    if (name === "library") { renderLibrary(); }
+    if (name === "playlists") { if (PL.view) { renderListView(); } else if (V.plist) { openList(V.plist, true); } else { renderPlaylists(); } }
+    if (name === "releases") { if (RL.view) { renderRelease(); } else { renderReleases(); loadReleases(); } }
+    if (name === "queue") { renderQueue(); }
+    if (name === "lyrics") { loadLyrics(); }
+    if (name === "folders") { renderFolders(); }
+  }
+
+  // ------------------------------------------------------------- radio
+  function stationCard(s, opts) {
+    var c = el("div", "h3m-st"); c.setAttribute("data-play-key", s.url); c.tabIndex = 0;
+    c.setAttribute("role", "button"); c.setAttribute("aria-label", "Play " + s.name);
+    var b = el("div", "h3m-badge", initials(s.name)); b.style.setProperty("--h", hue(s.name));
+    var nm = el("b", null, s.name);
+    var sub = s.local ? "on this machine" : (s.tags && s.tags.length ? s.tags.slice(0, 3).join(", ") : "");
+    if (opts.directory) { sub = [s.country, s.codec && (s.codec + (s.bitrate ? " " + s.bitrate + "k" : "")), s.hls ? "HLS" : ""].filter(Boolean).join(" \u00b7 ") || sub; }
+    var sm = el("small", null, sub || " ");
+    c.appendChild(b); c.appendChild(nm); c.appendChild(sm);
+    if (ST.airgap && !s.local) { c.classList.add("h3m-off"); c.title = "Airgap is on"; }
+    var acts = el("div", "h3m-acts");
+    if (opts.directory) {
+      var add = el("button", "h3m-mini"); add.type = "button"; icon(add, "plus"); add.setAttribute("aria-label", "Add to your stations"); add.title = "Add to your stations";
+      add.addEventListener("click", function (e) {
+        e.stopPropagation();
+        api("/api/music/stations", { op: "add", name: s.name, url: s.url, tags: s.tags }).then(function (j) {
+          if (j.ok) { ST.stations = j.stations; renderStations(); say("h3m-search-out", "Added " + s.name + " to your stations.", "good"); }
+          else { say("h3m-search-out", j.error, "bad"); }
+        });
+      });
+      acts.appendChild(add);
+    } else {
+      var star = el("button", "h3m-mini"); star.type = "button"; icon(star, s.favorite ? "star" : "starOff");
+      star.setAttribute("aria-pressed", s.favorite ? "true" : "false"); star.setAttribute("aria-label", s.favorite ? "Remove from favorites" : "Add to favorites");
+      star.addEventListener("click", function (e) {
+        e.stopPropagation();
+        api("/api/music/stations", { op: "favorite", id: s.id, on: !s.favorite }).then(function (j) { if (j.ok) { ST.stations = j.stations; renderStations(); } else { say("h3m-st-out", j.error, "bad"); } });
+      });
+      var rm = el("button", "h3m-mini"); rm.type = "button"; icon(rm, "x"); rm.setAttribute("aria-label", "Remove " + s.name);
+      rm.addEventListener("click", function (e) {
+        e.stopPropagation();
+        api("/api/music/stations", { op: "remove", id: s.id }).then(function (j) {
+          if (j.ok) { ST.stations = j.stations; ST.hidden = j.hidden; renderStations(); say("h3m-st-out", "Removed " + s.name + ".", "good"); }
+          else { say("h3m-st-out", j.error, "bad"); }
+        });
+      });
+      acts.appendChild(star); acts.appendChild(rm);
+    }
+    c.appendChild(acts);
+    function go() { playStation(s, opts.directory ? V.results.map(stationItem) : null); }
+    c.addEventListener("click", go);
+    c.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    return c;
+  }
+  function renderStations() {
+    var box = $("h3m-stations"), favs = $("h3m-favs");
+    box.textContent = ""; favs.textContent = "";
+    var f = ST.stations.filter(function (s) { return s.favorite; });
+    f.forEach(function (s) { favs.appendChild(stationCard(s, {})); });
+    $("h3m-fav-wrap").hidden = !f.length;
+    ST.stations.forEach(function (s) { box.appendChild(stationCard(s, {})); });
+    if (!ST.stations.length) { box.appendChild(el("div", "h3m-empty", "No stations yet. Search above, or add a stream address below.")); }
+    $("h3m-restore").hidden = !ST.hidden;
+    markPlaying(M.state());
+  }
+  function renderResults() {
+    var box = $("h3m-results"); box.textContent = "";
+    V.results.forEach(function (s) { box.appendChild(stationCard(s, { directory: true })); });
+    $("h3m-results-wrap").hidden = !V.results.length;
+    $("h3m-br-more").hidden = !BR.more;
+    markPlaying(M.state());
+  }
+  function renderHeard() {
+    var box = $("h3m-heard"); box.textContent = "";
+    ST.heard.forEach(function (h) {
+      var row = el("div"), t = el("span", null, h.title), when = el("small", null, [h.station, h.at].filter(Boolean).join(" \u00b7 "));
+      var rm = el("button", "h3m-link", "forget"); rm.type = "button";
+      rm.addEventListener("click", function () { api("/api/music/heard", { op: "remove", title: h.title }).then(function (j) { if (j.ok) { ST.heard = j.heard; renderHeard(); } }); });
+      row.appendChild(t); row.appendChild(when); row.appendChild(rm); box.appendChild(row);
+    });
+    $("h3m-heard-wrap").hidden = !ST.heard.length;
+  }
+  function wireRadio() {
+    $("h3m-search-f").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var q = $("h3m-q").value.trim();
+      if (!q) { return; }
+      if (ST.airgap) { say("h3m-search-out", "Airgap is on: station search is sealed.", "bad"); return; }
+      say("h3m-search-out", "Searching...");
+      api("/api/music/directory?q=" + encodeURIComponent(q)).then(function (j) {
+        if (!j.ok) { say("h3m-search-out", j.error, "bad"); return; }
+        V.results = j.results || [];
+        BR.more = false; $("h3m-br-country").value = "";
+        say("h3m-search-out", V.results.length ? V.results.length + " stations. Tap one to listen, + to keep it." : "No stations matched. Try a shorter word.");
+        renderResults();
+      });
+    });
+    $("h3m-add-f").addEventListener("submit", function (e) {
+      e.preventDefault();
+      api("/api/music/stations", { op: "add", name: $("h3m-add-name").value, url: $("h3m-add-url").value }).then(function (j) {
+        if (j.ok) { ST.stations = j.stations; renderStations(); $("h3m-add-name").value = ""; $("h3m-add-url").value = ""; say("h3m-st-out", "Station added.", "good"); }
+        else { say("h3m-st-out", j.error, "bad"); }
+      });
+    });
+    $("h3m-import").addEventListener("change", function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) { return; }
+      if (f.size > 900 * 1024) { say("h3m-st-out", "That file is too large for a station list.", "bad"); return; }
+      var r = new FileReader();
+      r.onload = function () {
+        api("/api/music/stations/import", { text: String(r.result || "") }).then(function (j) {
+          if (j.ok) { ST.stations = j.stations; renderStations(); say("h3m-st-out", "Added " + j.added + " station" + (j.added === 1 ? "" : "s") + (j.skipped ? " (" + j.skipped + " skipped: not a usable address)" : "") + ".", "good"); }
+          else { say("h3m-st-out", j.error, "bad"); }
+        });
+        e.target.value = "";
+      };
+      r.readAsText(f);
+    });
+    $("h3m-restore").addEventListener("click", function () {
+      api("/api/music/stations", { op: "restore" }).then(function (j) { if (j.ok) { ST.stations = j.stations; ST.hidden = j.hidden; renderStations(); } });
+    });
+    $("h3m-heard-clear").addEventListener("click", function () {
+      api("/api/music/heard", { op: "clear" }).then(function (j) { if (j.ok) { ST.heard = j.heard; renderHeard(); } });
+    });
+  }
+
+  // ------------------------------------------- browse the directory
+  // By style, by country, or the most played: the same open directory the
+  // search asks, and only the style or country you pick goes out.
+  var BR = { by: "", value: "", label: "", page: 0, more: false };
+  var STYLES = ["pop", "rock", "jazz", "classical", "news", "talk", "electronic", "dance", "hip hop", "country", "blues",
+    "reggae", "metal", "indie", "folk", "soul", "funk", "latin", "ambient", "lounge", "oldies", "80s", "90s", "christian",
+    "gospel", "world music", "soundtrack", "sports", "kids"];
+  var COUNTRIES = "AF Afghanistan|AL Albania|DZ Algeria|AR Argentina|AM Armenia|AU Australia|AT Austria|AZ Azerbaijan|" +
+    "BD Bangladesh|BY Belarus|BE Belgium|BO Bolivia|BA Bosnia and Herzegovina|BR Brazil|BG Bulgaria|KH Cambodia|CM Cameroon|" +
+    "CA Canada|CL Chile|CN China|CO Colombia|CR Costa Rica|HR Croatia|CU Cuba|CY Cyprus|CZ Czechia|DK Denmark|" +
+    "DO Dominican Republic|EC Ecuador|EG Egypt|SV El Salvador|EE Estonia|ET Ethiopia|FI Finland|FR France|GE Georgia|" +
+    "DE Germany|GH Ghana|GR Greece|GT Guatemala|HN Honduras|HK Hong Kong|HU Hungary|IS Iceland|IN India|ID Indonesia|" +
+    "IR Iran|IQ Iraq|IE Ireland|IL Israel|IT Italy|JM Jamaica|JP Japan|JO Jordan|KZ Kazakhstan|KE Kenya|KW Kuwait|LV Latvia|" +
+    "LB Lebanon|LT Lithuania|LU Luxembourg|MY Malaysia|MT Malta|MX Mexico|MD Moldova|MA Morocco|NP Nepal|NL Netherlands|" +
+    "NZ New Zealand|NI Nicaragua|NG Nigeria|MK North Macedonia|NO Norway|PK Pakistan|PA Panama|PY Paraguay|PE Peru|" +
+    "PH Philippines|PL Poland|PT Portugal|PR Puerto Rico|QA Qatar|RO Romania|RU Russia|SA Saudi Arabia|SN Senegal|RS Serbia|" +
+    "SG Singapore|SK Slovakia|SI Slovenia|ZA South Africa|KR South Korea|ES Spain|LK Sri Lanka|SE Sweden|CH Switzerland|" +
+    "SY Syria|TW Taiwan|TZ Tanzania|TH Thailand|TT Trinidad and Tobago|TN Tunisia|TR Turkey|UG Uganda|UA Ukraine|" +
+    "AE United Arab Emirates|GB United Kingdom|US United States|UY Uruguay|UZ Uzbekistan|VE Venezuela|VN Vietnam";
+  function browse(by, value, label, page) {
+    if (ST.airgap) { say("h3m-search-out", "Airgap is on: the station directory is sealed.", "bad"); return; }
+    say("h3m-search-out", page ? "Loading more..." : "Loading " + label + "...");
+    api("/api/music/directory/browse?by=" + encodeURIComponent(by) + "&value=" + encodeURIComponent(value) + "&page=" + page).then(function (j) {
+      if (!j.ok) { say("h3m-search-out", j.error, "bad"); return; }
+      var have = {}, list = page ? V.results.slice() : [];
+      list.forEach(function (s) { have[s.url] = 1; });
+      (j.results || []).forEach(function (s) { if (!have[s.url]) { have[s.url] = 1; list.push(s); } });
+      V.results = list;
+      BR = { by: by, value: value, label: label, page: page, more: !!j.more };
+      say("h3m-search-out", list.length ? label + ": " + list.length + " stations" + (j.more ? " so far" : "") + ". Tap one to listen, + to keep it."
+                                        : "No stations for " + label + ".");
+      renderResults();
+    });
+  }
+  function wireBrowse() {
+    var box = $("h3m-br-tags");
+    STYLES.forEach(function (t) {
+      var b = el("button", "h3m-pillbtn h3m-chip", t); b.type = "button"; b.setAttribute("data-style", t);
+      b.addEventListener("click", function () { $("h3m-br-country").value = ""; browse("tag", t, t, 0); });
+      box.appendChild(b);
+    });
+    var sel = $("h3m-br-country");
+    sel.appendChild(new Option("stations by country...", ""));
+    COUNTRIES.split("|").forEach(function (c) { sel.appendChild(new Option(c.slice(3), c.slice(0, 2))); });
+    sel.addEventListener("change", function () {
+      if (sel.value) { browse("country", sel.value, sel.options[sel.selectedIndex].text, 0); }
+    });
+    $("h3m-br-top").addEventListener("click", function () { sel.value = ""; browse("top", "", "Most played", 0); });
+    $("h3m-br-more").addEventListener("click", function () { if (BR.more) { browse(BR.by, BR.value, BR.label, BR.page + 1); } });
+  }
+
+  // ------------------------------------------------------- lyrics
+  // The words a song carries on this machine: its own tags, or a text file
+  // next to it. Read by /api/music/lyrics/<id>; nothing is looked up online.
+  var LY = { id: null, data: null, at: -1 };
+  function lyricsFor(s) { var it = s.item; return it && it.kind === "track" ? it.id : null; }
+  function loadLyrics() {
+    if (V.tab !== "lyrics") { return; }
+    var s = M.state(), id = lyricsFor(s);
+    if (id === LY.id && (LY.data || !id)) { renderLyrics(); return; }
+    LY = { id: id, data: null, at: -1 };
+    renderLyrics();
+    if (!id) { return; }
+    api("/api/music/lyrics/" + encodeURIComponent(id)).then(function (j) {
+      if (LY.id !== id) { return; }
+      LY.data = j.ok ? (j.lyrics || { found: false }) : { found: false, error: j.error };
+      renderLyrics();
+    });
+  }
+  function renderLyrics() {
+    var box = $("h3m-ly-box"), s = M.state(), it = s.item;
+    box.textContent = ""; LY.at = -1;
+    var inf = it ? M.info(it) : null;
+    $("h3m-ly-title").textContent = it ? (inf.title || "") : "";
+    $("h3m-ly-info").textContent = "";
+    function note(t) { box.appendChild(el("div", "h3m-empty", t)); }
+    if (!it) { note("Nothing is playing. Play a song from your library and its words show here."); return; }
+    if (it.kind !== "track") { note("Lyrics are shown for songs in your library. A station, or a file played straight from this device, has none here."); return; }
+    if (!LY.data) { note("Looking..."); return; }
+    if (LY.data.error) { note(LY.data.error); return; }
+    if (!LY.data.found) { note("No lyrics for this song on this machine."); return; }
+    $("h3m-ly-info").textContent = "from " + LY.data.source + (LY.data.timed ? " (follows the song; tap a line to jump there)" : "");
+    if (!LY.data.timed) { box.appendChild(el("pre", "h3m-ly-text", LY.data.text)); return; }
+    LY.data.lines.forEach(function (ln) {
+      var p = el("div", "h3m-ly-line", ln.text || " ");
+      p.addEventListener("click", function () { M.seek(ln.t); });
+      box.appendChild(p);
+    });
+    tickLyrics(s.pos);
+  }
+  function tickLyrics(pos) {
+    if (V.tab !== "lyrics" || !LY.data || !LY.data.timed) { return; }
+    var lines = LY.data.lines, k = -1;
+    for (var i = 0; i < lines.length; i++) { if (lines[i].t <= (+pos || 0) + 0.2) { k = i; } else { break; } }
+    if (k === LY.at) { return; }
+    LY.at = k;
+    var box = $("h3m-ly-box");
+    Array.prototype.forEach.call(box.children, function (n, j) { n.classList.toggle("h3m-on", j === k); });
+    var cur = k >= 0 ? box.children[k] : null;
+    if (cur) { box.scrollTop = Math.max(0, cur.offsetTop - box.offsetTop - box.clientHeight / 2 + cur.offsetHeight / 2); }
+  }
+
+  // ----------------------------------------------------------- library
+  function sortKey(t) {
+    return [(t.albumartist || t.artist || "~").toLowerCase(), (t.album || "~").toLowerCase(),
+            ("000" + (t.disc || 0)).slice(-3), ("0000" + (t.track || 0)).slice(-4), (t.title || t.file || "").toLowerCase()].join("\u0001");
+  }
+  function prep(list) {
+    list.forEach(function (t) {
+      t._s = [t.title, t.artist, t.album, t.albumartist, t.file, t.genre].filter(Boolean).join(" ").toLowerCase();
+      t._k = sortKey(t);
+    });
+    list.sort(function (a, b) { return a._k < b._k ? -1 : a._k > b._k ? 1 : 0; });
+    return list;
+  }
+  function visible() {
+    var q = V.filter.toLowerCase();
+    return LIB.tracks.filter(function (t) {
+      if (V.artist && (t.albumartist || t.artist || "Unknown artist") !== V.artist && (t.artist || "Unknown artist") !== V.artist) { return false; }
+      if (V.album && albumKey(t) !== V.album) { return false; }
+      return !q || t._s.indexOf(q) >= 0;
+    });
+  }
+  function albumKey(t) { return (t.albumartist || t.artist || "Unknown artist") + "\u0001" + (t.album || "Unknown album"); }
+  function thumb(t, cls) {
+    var b = el("div", cls || "h3m-thumb", initials(t.album || t.title || t.file));
+    b.style.setProperty("--h", hue(t.album || t.title));
+    if (t.cover) {
+      var img = d.createElement("img"); img.alt = ""; img.loading = "lazy";
+      img.src = "/api/music/cover/" + encodeURIComponent(t.id) + (typeof t.cover === "string" ? "?v=" + encodeURIComponent(t.cover) : "");
+      img.onerror = function () { img.remove(); };
+      b.textContent = ""; b.appendChild(img);
+    }
+    return b;
+  }
+  function songRow(t, list, i, from) {
+    var r = el("div", "h3m-row h3m-song"); r.setAttribute("data-play-key", t.id); r.tabIndex = 0;
+    var meta = el("div"); meta.style.minWidth = "0";
+    meta.appendChild(el("div", "h3m-t", t.title || t.file));
+    var who = el("div", "h3m-a", t.artist || "Unknown artist");
+    if (t.duration) { who.appendChild(el("span", "h3m-dm", " \u00b7 " + fmt(t.duration))); }
+    meta.appendChild(who);
+    r.appendChild(thumb(t)); r.appendChild(meta);
+    r.appendChild(el("div", "h3m-al", t.album || ""));
+    r.appendChild(el("div", "h3m-d", t.duration ? fmt(t.duration) : ""));
+    var acts = el("div", "h3m-acts");
+    function btn(name, label, fn) { var b = el("button", "h3m-mini"); b.type = "button"; icon(b, name); b.title = label; b.setAttribute("aria-label", label); b.addEventListener("click", function (e) { e.stopPropagation(); fn(b); }); acts.appendChild(b); }
+    acts.appendChild(likeBtn(t.id, "h3m-up-out"));
+    btn("nextq", "Play next", function () { M.enqueue([trackItem(t)], "next"); say("h3m-up-out", "Plays next: " + (t.title || t.file), "good"); });
+    btn("plus", "Add to queue", function () { M.enqueue([trackItem(t)], "end"); say("h3m-up-out", "Added to the queue: " + (t.title || t.file), "good"); });
+    btn("listAdd", "Add to a playlist", function (b) { openPick([t.id], t.title || t.file, "h3m-up-out", b); });
+    if (t.uploaded) {
+      btn("trash", "Delete this song (added here)", function () {
+        if (!window.confirm("Delete \"" + (t.title || t.file) + "\" from HOM3? This deletes the file you added here.")) { return; }
+        api("/api/music/delete", { id: t.id }).then(function (j) { if (j.ok) { loadLibrary(); say("h3m-up-out", "Deleted.", "good"); } else { say("h3m-up-out", j.error, "bad"); } });
+      });
+    }
+    r.appendChild(acts);
+    function go() { M.analyser(); M.playList(list.map(trackItem), i, from); }
+    r.addEventListener("click", go);
+    r.addEventListener("keydown", function (e) { if (e.key === "Enter") { go(); } });
+    return r;
+  }
+  function renderSongs(box, list) {
+    var lst = el("div", "h3m-list");
+    list.slice(0, V.limit).forEach(function (t, i) { lst.appendChild(songRow(t, list, i)); });
+    box.appendChild(lst);
+    if (list.length > V.limit) {
+      var more = el("button", "h3m-pillbtn", "Show more (" + (list.length - V.limit) + " left)"); more.type = "button"; more.style.marginTop = "10px";
+      more.addEventListener("click", function () { V.limit += 300; renderLibrary(); });
+      box.appendChild(more);
+    }
+  }
+  function renderAlbums(box, list) {
+    var groups = {}, order = [];
+    list.forEach(function (t) { var k = albumKey(t); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(t); });
+    var grid = el("div", "h3m-albums");
+    order.forEach(function (k) {
+      var ts = groups[k], first = ts.filter(function (t) { return t.cover; })[0] || ts[0];
+      var a = el("div", "h3m-alb"); a.tabIndex = 0; a.setAttribute("role", "button");
+      var cv = thumb(first, "h3m-cov"); cv.textContent = cv.textContent || initials(first.album || "?");
+      if (!first.cover) { cv.textContent = initials(first.album || first.title); }
+      a.appendChild(cv);
+      a.appendChild(el("b", null, first.album || "Unknown album"));
+      a.appendChild(el("small", null, (first.albumartist || first.artist || "Unknown artist") + " \u00b7 " + ts.length + " song" + (ts.length === 1 ? "" : "s")));
+      function open() { V.album = k; V.limit = 300; renderLibrary(); }
+      a.addEventListener("click", open);
+      a.addEventListener("keydown", function (e) { if (e.key === "Enter") { open(); } });
+      grid.appendChild(a);
+    });
+    box.appendChild(grid);
+  }
+  function renderArtists(box, list) {
+    var counts = {}, order = [];
+    list.forEach(function (t) { var k = t.albumartist || t.artist || "Unknown artist"; if (!(k in counts)) { counts[k] = 0; order.push(k); } counts[k]++; });
+    order.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+    var lst = el("div", "h3m-list");
+    order.forEach(function (k) {
+      var r = el("div", "h3m-row"); r.style.gridTemplateColumns = "38px minmax(0,1fr) auto"; r.tabIndex = 0;
+      var b = el("div", "h3m-thumb", initials(k)); b.style.setProperty("--h", hue(k));
+      r.appendChild(b); r.appendChild(el("div", "h3m-t", k)); r.appendChild(el("div", "h3m-d", counts[k] + " song" + (counts[k] === 1 ? "" : "s")));
+      function open() { V.artist = k; V.view = "songs"; $("h3m-view").value = "songs"; V.limit = 300; renderLibrary(); }
+      r.addEventListener("click", open);
+      r.addEventListener("keydown", function (e) { if (e.key === "Enter") { open(); } });
+      lst.appendChild(r);
+    });
+    box.appendChild(lst);
+  }
+  function renderCrumb() {
+    var c = $("h3m-crumb"); c.textContent = "";
+    var label = V.album ? V.album.split("\u0001").reverse().join(" \u00b7 ") : (V.artist ? "Artist: " + V.artist : "");
+    c.hidden = !label;
+    if (!label) { return; }
+    var back = el("button", "h3m-pillbtn", "Back"); back.type = "button";
+    back.addEventListener("click", function () { V.album = null; V.artist = null; renderLibrary(); });
+    var add = el("button", "h3m-pillbtn", "Add to a playlist"); add.type = "button";
+    add.addEventListener("click", function () {
+      var ids = visible().map(function (t) { return t.id; });
+      openPick(ids, label + " (" + ids.length + " song" + (ids.length === 1 ? "" : "s") + ")", "h3m-up-out", add);
+    });
+    c.appendChild(back); c.appendChild(el("b", null, label)); c.appendChild(add);
+  }
+  function renderLibrary() {
+    var box = $("h3m-libview"); box.textContent = "";
+    renderCrumb();
+    var n = LIB.tracks.length, sc = ST.scan || {};
+    $("h3m-libcount").textContent = !LIB.loaded ? "Loading..." : (sc.running ? "Scanning: " + (sc.found || 0) + " found so far..." : n + " song" + (n === 1 ? "" : "s"));
+    if (!LIB.loaded) { return; }
+    if (!n) {
+      box.appendChild(el("div", "h3m-empty", sc.running ? "Looking through your folders..."
+        : "No music here yet. Add songs with \"Add music to HOM3\", drop files below, put files in the HOM3 music folder (data\\music), or add one of your own folders in Folders."));
+      return;
+    }
+    var list = visible();
+    if (!list.length) { box.appendChild(el("div", "h3m-empty", "Nothing matches that filter.")); return; }
+    if (V.album || V.view === "songs") { renderSongs(box, list); }
+    else if (V.view === "albums") { renderAlbums(box, list); }
+    else { renderArtists(box, list); }
+    markPlaying(M.state());
+  }
+  function loadLibrary() {
+    return api("/api/music/library").then(function (j) {
+      if (!j.ok) { $("h3m-libcount").textContent = j.error; return; }
+      LIB.tracks = prep(j.tracks || []); LIB.loaded = true; ST.scan = j.scan;
+      if (!(j.scan && j.scan.running)) { loadLists(); }
+      if (V.tab === "library") { renderLibrary(); }
+      if (V.tab === "folders") { renderFolders(); }
+      if (j.scan && j.scan.running) { setTimeout(loadLibrary, 1500); }
+    });
+  }
+  var uploading = false;
+  function uploadFiles(files) {
+    files = Array.prototype.filter.call(files || [], function (f) { return /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|weba)$/i.test(f.name); });
+    if (!files.length) { say("h3m-up-out", "Those are not music files HOM3 plays (mp3, m4a, aac, flac, ogg, opus, wav).", "bad"); return; }
+    if (uploading) { say("h3m-up-out", "Already adding songs; wait for those to finish.", "bad"); return; }
+    uploading = true;
+    var done = 0, bad = [];
+    function one(i) {
+      if (i >= files.length) {
+        uploading = false;
+        say("h3m-up-out", "Added " + done + " song" + (done === 1 ? "" : "s") + " to HOM3." + (bad.length ? " Not added: " + bad.join("; ") : ""), bad.length ? "bad" : "good");
+        loadLibrary(); return;
+      }
+      var f = files[i], x = new XMLHttpRequest();
+      x.open("POST", "/api/music/upload?name=" + encodeURIComponent(f.name));
+      x.withCredentials = true;
+      x.upload.onprogress = function (e) { if (e.lengthComputable) { say("h3m-up-out", "Adding " + (i + 1) + " of " + files.length + ": " + f.name + " (" + Math.round(100 * e.loaded / e.total) + "%)"); } };
+      x.onload = function () {
+        var j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+        if (x.status === 200 && j.ok) { done++; } else { bad.push(f.name + ": " + (j.error || ("error " + x.status))); }
+        one(i + 1);
+      };
+      x.onerror = function () { bad.push(f.name + ": the connection dropped"); one(i + 1); };
+      x.send(f);
+    }
+    one(0);
+  }
+  function wireLibrary() {
+    $("h3m-filter").addEventListener("input", function (e) { V.filter = e.target.value.trim(); V.limit = 300; renderLibrary(); });
+    $("h3m-view").addEventListener("change", function (e) { V.view = e.target.value; V.album = null; V.artist = null; V.limit = 300; renderLibrary(); });
+    $("h3m-playall").addEventListener("click", function () { var l = visible(); if (l.length) { M.analyser(); M.setShuffle(false); M.playList(l.map(trackItem), 0); } });
+    $("h3m-shuffleall").addEventListener("click", function () { var l = visible(); if (l.length) { M.analyser(); M.setShuffle(true); M.playList(l.map(trackItem), Math.floor(Math.random() * l.length)); } });
+    $("h3m-upload").addEventListener("change", function (e) { uploadFiles(e.target.files); e.target.value = ""; });
+    $("h3m-device").addEventListener("change", function (e) {
+      var fs = Array.prototype.slice.call(e.target.files || []);
+      if (fs.length) { M.analyser(); M.playDevice(fs, 0); say("h3m-up-out", "Playing " + fs.length + " file" + (fs.length === 1 ? "" : "s") + " from this device. They are not copied anywhere, and they stop when you leave the Music tab.", "good"); }
+      e.target.value = "";
+    });
+    var drop = $("h3m-drop"), root = $("h3m-p-library");
+    ["dragenter", "dragover"].forEach(function (n) { root.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add("h3m-hot"); }); });
+    ["dragleave", "drop"].forEach(function (n) { root.addEventListener(n, function () { drop.classList.remove("h3m-hot"); }); });
+    root.addEventListener("drop", function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files) { uploadFiles(e.dataTransfer.files); } });
+  }
+
+  // --------------------------------------------- playlists, liked songs
+  function takeLists(o) {
+    if (!o) { return; }
+    PL.liked = {};
+    (o.liked || []).forEach(function (id) { PL.liked[id] = true; });
+    PL.likedCount = o.liked_count || 0; PL.likedMissing = o.liked_missing || 0;
+    PL.lists = o.playlists || []; PL.damaged = o.damaged || ""; PL.loaded = true;
+    hearts();
+    if (V.tab === "playlists" && !PL.view) { renderPlaylists(); }
+  }
+  function loadLists() {
+    return api("/api/music/lists").then(function (j) {
+      if (!j.ok) { say("h3m-pl-out", j.error, "bad"); return; }
+      takeLists(j);
+    });
+  }
+  function listOp(body) {
+    return api("/api/music/lists", body).then(function (j) { if (j.ok) { takeLists(j.lists); } return j; });
+  }
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function span(sec) {
+    sec = Math.round(sec || 0);
+    if (sec < 60) { return sec + " s"; }
+    var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    return h ? h + " h " + m + " min" : m + " min";
+  }
+
+  // hearts: one look everywhere, kept in step by hearts()
+  function heartBtn(b, id) {
+    var on = !!PL.liked[id];
+    b.innerHTML = on ? I.heart : I.heartOff;
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", on ? "Unlike" : "Like");
+    b.title = on ? "Liked (tap again to unlike)" : "Like";
+    b.classList.toggle("h3m-liked", on);
+  }
+  function likeBtn(id, out) {
+    var b = el("button", "h3m-mini"); b.type = "button";
+    b.setAttribute("data-like-id", id); heartBtn(b, id);
+    b.addEventListener("click", function (e) { e.stopPropagation(); toggleLike(id, out); });
+    return b;
+  }
+  function hearts() {
+    Array.prototype.forEach.call(d.querySelectorAll("#h3m-root [data-like-id]"), function (b) { heartBtn(b, b.getAttribute("data-like-id")); });
+    nowHeart(M.state());
+  }
+  function nowHeart(s) {
+    var b = $("h3m-like"), it = s.item, ok = !!(it && it.kind === "track");
+    b.hidden = !ok;
+    if (ok) { b.setAttribute("data-like-id", it.id); heartBtn(b, it.id); } else { b.removeAttribute("data-like-id"); }
+  }
+  function toggleLike(id, out) {
+    var on = !PL.liked[id];
+    PL.liked[id] = on; hearts();                        // at once; the answer confirms it
+    listOp({ op: on ? "like" : "unlike", ids: [id] }).then(function (j) {
+      if (!j.ok) {
+        PL.liked[id] = !on; hearts();
+        if (out) { say(out, j.error, "bad"); } else { $("h3m-msg").textContent = j.error; }
+        return;
+      }
+      if (PL.view && PL.view.kind === "liked") { openList("liked", true); }
+    });
+  }
+
+  // "add to a playlist": one small chooser for a song, an album or the queue
+  var pick = { ids: [], out: "", anchor: null };
+  function openPick(ids, label, out, anchor) {
+    ids = (ids || []).filter(Boolean);
+    if (!ids.length) { say(out, "Nothing to add: only songs in your library go in a playlist (not songs played from this device).", "bad"); return; }
+    pick = { ids: ids, out: out, anchor: anchor };
+    var box = $("h3m-pick"); box.textContent = "";
+    box.appendChild(el("b", null, "Add to a playlist"));
+    box.appendChild(el("small", null, label));
+    var lst = el("div", "h3m-picklist");
+    PL.lists.forEach(function (p) {
+      var b = el("button", "h3m-pickrow"); b.type = "button";
+      b.appendChild(el("span", null, p.name)); b.appendChild(el("small", null, String(p.count)));
+      b.addEventListener("click", function () { addTo(p); });
+      lst.appendChild(b);
+    });
+    if (!PL.lists.length) { lst.appendChild(el("div", "h3m-note", "No playlists yet: name one here.")); }
+    box.appendChild(lst);
+    var f = el("form", "h3m-bar"); f.setAttribute("autocomplete", "off");
+    var inp = el("input", "h3m-in"); inp.maxLength = 80; inp.placeholder = "new playlist name"; inp.setAttribute("aria-label", "New playlist name");
+    var go = el("button", "h3m-pillbtn h3m-main", "Create"); go.type = "submit";
+    f.appendChild(inp); f.appendChild(go);
+    f.addEventListener("submit", function (e) { e.preventDefault(); newWith(inp.value); });
+    box.appendChild(f);
+    box.hidden = false;
+    place(box, anchor);
+    var first = box.querySelector("button.h3m-pickrow") || inp;
+    try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); }
+  }
+  function closePick(refocus) {
+    var box = $("h3m-pick");
+    if (box.hidden) { return; }
+    box.hidden = true;
+    if (refocus && pick.anchor && d.body.contains(pick.anchor)) { try { pick.anchor.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  function place(box, anchor) {
+    var vw = d.documentElement.clientWidth, vh = window.innerHeight, w = Math.min(300, vw - 24);
+    box.style.width = w + "px";
+    var r = (anchor && d.body.contains(anchor)) ? anchor.getBoundingClientRect() : { left: vw / 2, right: vw / 2 + w / 2, top: vh / 3, bottom: vh / 3 };
+    var h = box.offsetHeight;
+    box.style.left = Math.max(12, Math.min(r.right - w, vw - w - 12)) + "px";
+    box.style.top = ((r.bottom + 6 + h <= vh - 12) ? r.bottom + 6 : Math.max(12, r.top - 6 - h)) + "px";
+  }
+  function addTo(p) {
+    var pk = pick;
+    closePick(true);
+    listOp({ op: "add", list: p.id, ids: pk.ids }).then(function (j) {
+      if (!j.ok) { say(pk.out, j.error, "bad"); return; }
+      var msg = j.added ? "Added " + plural(j.added, "song") + " to " + p.name + "." : "Nothing new for " + p.name + ".";
+      if (j.already) { msg += " " + j.already + " already there."; }
+      if (j.skipped) { msg += " " + j.skipped + " not in your library (skipped)."; }
+      say(pk.out, msg, "good");
+      if (PL.view && PL.view.id === p.id && j.list) { PL.view = j.list; renderListView(); }
+    });
+  }
+  function newWith(name) {
+    var pk = pick;
+    name = String(name || "").trim();
+    if (!name) { return; }
+    closePick(true);
+    listOp({ op: "create", name: name, ids: pk.ids }).then(function (j) {
+      if (!j.ok) { say(pk.out, j.error, "bad"); return; }
+      say(pk.out, "Made " + j.made.name + " with " + plural(j.added, "song") + "." + (j.skipped ? " " + j.skipped + " not in your library (skipped)." : ""), "good");
+    });
+  }
+
+  // the Playlists panel: Liked songs first, then your playlists
+  function plCard(p) {
+    var liked = !p, name = liked ? "Liked songs" : p.name;
+    var a = el("div", "h3m-alb"); a.tabIndex = 0; a.setAttribute("role", "button"); a.setAttribute("aria-label", "Open " + name);
+    var cv = el("div", "h3m-cov" + (liked ? " h3m-likedcov" : ""));
+    if (liked) { cv.innerHTML = I.heart; } else { cv.textContent = initials(name); cv.style.setProperty("--h", hue(name)); }
+    a.appendChild(cv);
+    a.appendChild(el("b", null, name));
+    var n = liked ? PL.likedCount : p.count, miss = liked ? PL.likedMissing : p.missing;
+    a.appendChild(el("small", null, plural(n, "song") + (!liked && p.duration ? " \u00b7 " + span(p.duration) : "") + (miss ? " \u00b7 " + miss + " missing" : "")));
+    function open() { openList(liked ? "liked" : p.id); }
+    a.addEventListener("click", open);
+    a.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    return a;
+  }
+  function renderPlaylists() {
+    $("h3m-pl-home").hidden = false; $("h3m-pl-view").hidden = true;
+    var g = $("h3m-pl-grid"); g.textContent = "";
+    if (!PL.loaded) { g.appendChild(el("div", "h3m-empty h3m-pl-empty", "Loading...")); return; }
+    if (PL.damaged) { say("h3m-pl-out", PL.damaged, "bad"); }
+    g.appendChild(plCard(null));
+    PL.lists.forEach(function (p) { g.appendChild(plCard(p)); });
+    if (!PL.lists.length) { g.appendChild(el("div", "h3m-note h3m-pl-empty", "No playlists yet. Name one above, use the playlist button on any song in Library, or Save as playlist in Queue.")); }
+  }
+  function setPlist(lid) { V.plist = lid || ""; try { sessionStorage.setItem("hom3.music.plist", V.plist); } catch (e) {} }
+  function openList(lid, keep) {
+    return api("/api/music/lists/" + encodeURIComponent(lid)).then(function (j) {
+      if (!j.ok) { PL.view = null; setPlist(""); if (V.tab === "playlists") { renderPlaylists(); } say("h3m-pl-out", j.error, "bad"); return; }
+      PL.view = j.list; setPlist(lid);
+      if (!keep) { say("h3m-pl-vout", ""); $("h3m-pl-rename-f").hidden = true; }
+      if (V.tab === "playlists") { renderListView(); }
+    });
+  }
+  function closeList() { PL.view = null; setPlist(""); say("h3m-pl-out", ""); renderPlaylists(); }
+  function present() { return PL.view ? PL.view.items.filter(function (v) { return !v.missing; }) : []; }
+  function fromOf(L) { return { kind: L.kind, id: L.id, name: L.name }; }
+  var refocus = null;
+  function renderListView() {
+    var L = PL.view;
+    if (!L) { renderPlaylists(); return; }
+    $("h3m-pl-home").hidden = true; $("h3m-pl-view").hidden = false;
+    $("h3m-pl-title").textContent = L.name;
+    var liked = L.kind === "liked", items = L.items, ok = present(), total = 0;
+    ok.forEach(function (v) { total += v.duration || 0; });
+    var miss = items.length - ok.length;
+    $("h3m-pl-info").textContent = plural(items.length, "song") + (total ? " \u00b7 " + span(total) : "") + (miss ? " \u00b7 " + miss + " missing" : "");
+    $("h3m-pl-rename").hidden = $("h3m-pl-delete").hidden = liked;
+    $("h3m-pl-play").disabled = $("h3m-pl-shuffle").disabled = !ok.length;
+    $("h3m-pl-export").disabled = !items.length;
+    var box = $("h3m-pl-items"); box.textContent = "";
+    if (!items.length) {
+      box.appendChild(el("div", "h3m-empty", liked ? "No liked songs yet. Tap the heart on any song." :
+        "This playlist is empty. Use the playlist button on any song in Library, or Save as playlist in Queue."));
+      return;
+    }
+    items.forEach(function (v, i) { box.appendChild(listRow(L, v, i)); });
+    markPlaying(M.state());
+    if (refocus) {
+      var r = box.children[refocus.i], b = r && refocus.label && r.querySelector('button[aria-label="' + refocus.label + '"]');
+      if (b && !b.disabled) { b.focus(); } else if (r) { r.focus(); }
+      refocus = null;
+    }
+  }
+  function listRow(L, v, i) {
+    var liked = L.kind === "liked";
+    var r = el("div", "h3m-row h3m-song h3m-plr" + (v.missing ? " h3m-miss" : ""));
+    r.tabIndex = 0;
+    if (!v.missing) { r.setAttribute("data-play-key", v.id); }
+    var n = el("div", "h3m-thumb", String(i + 1)); n.style.setProperty("--h", hue(v.album || v.title));
+    var meta = el("div"); meta.style.minWidth = "0";
+    meta.appendChild(el("div", "h3m-t", v.title || v.file || "?"));
+    var who = el("div", "h3m-a", v.missing ? "Missing (moved or deleted)" + (v.artist ? " \u00b7 " + v.artist : "")
+      : [v.artist || "Unknown artist", v.album].filter(Boolean).join(" \u00b7 "));
+    if (v.duration && !v.missing) { who.appendChild(el("span", "h3m-dm", " \u00b7 " + fmt(v.duration))); }
+    meta.appendChild(who);
+    r.appendChild(n); r.appendChild(meta); r.appendChild(el("div", "h3m-d", v.duration ? fmt(v.duration) : ""));
+    var acts = el("div", "h3m-acts");
+    function mini(name, label, fn) {
+      var b = el("button", "h3m-mini"); b.type = "button"; icon(b, name); b.title = label; b.setAttribute("aria-label", label);
+      b.addEventListener("click", function (e) { e.stopPropagation(); fn(); });
+      acts.appendChild(b); return b;
+    }
+    if (!liked && !v.missing) { acts.appendChild(likeBtn(v.id, "h3m-pl-vout")); }
+    if (!liked) {
+      mini("up", "Move up", function () { moveRow(L, i, i - 1, v, "Move up"); }).disabled = i === 0;
+      mini("down", "Move down", function () { moveRow(L, i, i + 1, v, "Move down"); }).disabled = i === L.items.length - 1;
+    }
+    mini("x", liked ? "Remove from liked songs" : "Remove from this playlist", function () { removeRow(L, i, v); });
+    r.appendChild(acts);
+    function go() {
+      if (v.missing) {
+        say("h3m-pl-vout", "\"" + (v.title || v.file) + "\" is missing: its file was moved or deleted and HOM3 could not find it again. Rescan in Folders, or remove it from the list.", "bad");
+        return;
+      }
+      var ok = present(), k = Math.max(0, ok.indexOf(v));
+      M.analyser(); M.playList(ok.map(trackItem), k, fromOf(L));
+    }
+    r.addEventListener("click", go);
+    r.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target === r) { go(); } });
+    return r;
+  }
+  function afterRowOp(j) {
+    if (!j.ok) { refocus = null; say("h3m-pl-vout", j.error, "bad"); if (PL.view) { openList(PL.view.id, true); } return; }
+    if (j.list) { PL.view = j.list; renderListView(); }
+  }
+  function moveRow(L, i, to, v, label) {
+    if (to < 0 || to >= L.items.length) { return; }
+    refocus = { i: to, label: label };
+    listOp({ op: "move", list: L.id, index: i, to: to, id: v.id }).then(afterRowOp);
+  }
+  function removeRow(L, i, v) {
+    refocus = { i: Math.max(0, Math.min(i, L.items.length - 2)), label: "" };
+    listOp({ op: "remove", list: L.id, index: i, id: v.id }).then(afterRowOp);
+  }
+  function importList(f) {
+    if (f.size > 1024 * 1024) { say("h3m-pl-out", "That playlist file is larger than 1 MB.", "bad"); return; }
+    var rd = new FileReader();
+    rd.onload = function () {
+      say("h3m-pl-out", "Importing...");
+      fetch("/api/music/lists/import?name=" + encodeURIComponent(String(f.name || "").replace(/\.[^.]+$/, "")),
+            { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/octet-stream" }, body: rd.result })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, error: "the import did not work (" + r.status + ")" }; }); },
+              function () { return { ok: false, error: "could not reach HOM3" }; })
+        .then(function (j) {
+          if (!j.ok) { say("h3m-pl-out", j.error || "the import did not work", "bad"); return; }
+          takeLists(j.lists);
+          say("h3m-pl-out", "Imported " + j.made.name + ": " + plural(j.found, "song") + " found" +
+            (j.missing ? ", " + j.missing + " not in your library (kept as missing, found later if you add their folder)" : "") +
+            (j.streams ? ", " + j.streams + " stream address" + (j.streams === 1 ? "" : "es") + " skipped (stations go in Radio)" : "") + ".",
+            j.found ? "good" : "bad");
+        });
+    };
+    rd.onerror = function () { say("h3m-pl-out", "That file could not be read.", "bad"); };
+    rd.readAsArrayBuffer(f);
+  }
+  function wirePlaylists() {
+    $("h3m-pl-new").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = $("h3m-pl-name").value.trim();
+      if (!name) { $("h3m-pl-name").focus(); return; }
+      listOp({ op: "create", name: name, ids: [] }).then(function (j) {
+        if (!j.ok) { say("h3m-pl-out", j.error, "bad"); return; }
+        $("h3m-pl-name").value = "";
+        openList(j.made.id).then(function () { say("h3m-pl-vout", "Made " + j.made.name + ". Add songs with the playlist button on any song in Library, or Save as playlist in Queue.", "good"); });
+      });
+    });
+    $("h3m-pl-import").addEventListener("change", function (e) { var f = e.target.files && e.target.files[0]; if (f) { importList(f); } e.target.value = ""; });
+    $("h3m-pl-back").addEventListener("click", closeList);
+    $("h3m-pl-play").addEventListener("click", function () {
+      var ok = present();
+      if (ok.length) { M.analyser(); M.setShuffle(false); M.playList(ok.map(trackItem), 0, fromOf(PL.view)); }
+    });
+    $("h3m-pl-shuffle").addEventListener("click", function () {
+      var ok = present();
+      if (ok.length) { M.analyser(); M.setShuffle(true); M.playList(ok.map(trackItem), Math.floor(Math.random() * ok.length), fromOf(PL.view)); }
+    });
+    $("h3m-pl-rename").addEventListener("click", function () {
+      var f = $("h3m-pl-rename-f");
+      f.hidden = !f.hidden;
+      if (!f.hidden) { $("h3m-pl-rename-in").value = PL.view ? PL.view.name : ""; $("h3m-pl-rename-in").focus(); }
+    });
+    $("h3m-pl-rename-x").addEventListener("click", function () { $("h3m-pl-rename-f").hidden = true; });
+    $("h3m-pl-rename-f").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var L = PL.view;
+      if (!L) { return; }
+      listOp({ op: "rename", list: L.id, name: $("h3m-pl-rename-in").value }).then(function (j) {
+        if (!j.ok) { say("h3m-pl-vout", j.error, "bad"); return; }
+        $("h3m-pl-rename-f").hidden = true;
+        if (j.list) { PL.view = j.list; }
+        renderListView(); say("h3m-pl-vout", "Renamed.", "good");
+      });
+    });
+    $("h3m-pl-export").addEventListener("click", function () {
+      var L = PL.view;
+      if (!L) { return; }
+      api("/api/music/lists/" + encodeURIComponent(L.id) + "/export").then(function (j) {
+        if (!j.ok) { say("h3m-pl-vout", j.error, "bad"); return; }
+        var u = URL.createObjectURL(new Blob([j.text], { type: "audio/x-mpegurl" })), a = d.createElement("a");
+        a.href = u; a.download = j.name; a.hidden = true; d.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 10000);
+        say("h3m-pl-vout", "Saved " + j.name + " (each song's full path on this machine).", "good");
+      });
+    });
+    $("h3m-pl-delete").addEventListener("click", function () {
+      var L = PL.view;
+      if (!L || L.kind === "liked") { return; }
+      if (!window.confirm("Delete the playlist \"" + L.name + "\"? Its songs stay in your library.")) { return; }
+      listOp({ op: "delete", list: L.id }).then(function (j) {
+        if (!j.ok) { say("h3m-pl-vout", j.error, "bad"); return; }
+        closeList(); say("h3m-pl-out", "Deleted " + L.name + ".", "good");
+      });
+    });
+    $("h3m-qsave").addEventListener("click", function () {
+      var ids = M.queue().filter(function (t) { return t.kind === "track"; }).map(function (t) { return t.id; });
+      openPick(ids, "the queue (" + plural(ids.length, "song") + ")", "h3m-q-out", $("h3m-qsave"));
+    });
+    $("h3m-like").addEventListener("click", function () { var it = M.state().item; if (it && it.kind === "track") { toggleLike(it.id, null); } });
+    d.addEventListener("pointerdown", function (e) {
+      var box = $("h3m-pick");
+      if (!box.hidden && !box.contains(e.target) && !(pick.anchor && pick.anchor.contains(e.target))) { closePick(false); }
+    }, true);
+    d.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("h3m-pick").hidden) { e.preventDefault(); closePick(true); } });
+    window.addEventListener("resize", function () { if (!$("h3m-pick").hidden) { place($("h3m-pick"), pick.anchor); } });
+    window.addEventListener("scroll", function () { if (!$("h3m-pick").hidden) { place($("h3m-pick"), pick.anchor); } }, { passive: true });
+  }
+
+  // ------------------------------------------------------------- queue
+  function renderQueue() {
+    var box = $("h3m-queue"), q = M.queue(), s = M.state();
+    box.textContent = "";
+    $("h3m-qinfo").textContent = q.length ? q.length + " song" + (q.length === 1 ? "" : "s") + (s.shuffle ? " \u00b7 shuffled" : "") : "";
+    if (!q.length) { box.appendChild(el("div", "h3m-empty", "The queue is empty. Play an album, or use + on any song.")); return; }
+    q.forEach(function (t, i) {
+      var r = el("div", "h3m-row" + (i === s.index && s.item && s.item.kind !== "station" ? " h3m-on" : ""));
+      r.style.gridTemplateColumns = "38px minmax(0,1fr) 52px auto"; r.tabIndex = 0;
+      var n = el("div", "h3m-thumb", String(i + 1)); n.style.setProperty("--h", hue(t.album || t.title));
+      var meta = el("div"); meta.style.minWidth = "0";
+      meta.appendChild(el("div", "h3m-t", t.title || t.file));
+      meta.appendChild(el("div", "h3m-a", t.kind === "device" ? "From this device" : (t.artist || "")));
+      r.appendChild(n); r.appendChild(meta); r.appendChild(el("div", "h3m-d", t.duration ? fmt(t.duration) : ""));
+      var acts = el("div", "h3m-acts"), rm = el("button", "h3m-mini"); rm.type = "button"; icon(rm, "x"); rm.setAttribute("aria-label", "Remove from queue");
+      rm.addEventListener("click", function (e) { e.stopPropagation(); M.removeAt(i); renderQueue(); });
+      acts.appendChild(rm); r.appendChild(acts);
+      r.addEventListener("click", function () { M.analyser(); M.jump(i); });
+      box.appendChild(r);
+    });
+  }
+
+  // ----------------------------------------------------------- folders
+  function renderFolders() {
+    var box = $("h3m-folders"); box.textContent = "";
+    var counts = {};
+    LIB.tracks.forEach(function (t) { counts[t.folder] = (counts[t.folder] || 0) + 1; });
+    ST.folders.forEach(function (f) {
+      var row = el("div", "h3m-fold"), info = el("div");
+      info.appendChild(el("code", null, f.default ? f.label + " (" + f.path + ")" : f.path));
+      info.appendChild(d.createElement("br"));
+      info.appendChild(el("small", null, f.exists ? (counts[f.label] || 0) + " songs" : "not found on this machine"));
+      row.appendChild(info); row.appendChild(el("span"));
+      if (!f.default) {
+        var rm = el("button", "h3m-pillbtn", "Remove"); rm.type = "button";
+        rm.addEventListener("click", function () { folderOp("remove", f.path); });
+        row.appendChild(rm);
+      } else { row.appendChild(el("small", null, "always")); }
+      box.appendChild(row);
+    });
+    var sg = $("h3m-suggest"); sg.textContent = "";
+    ST.suggested.forEach(function (f) {
+      var b = el("button", "h3m-pillbtn", "Add your " + f.label + " folder"); b.type = "button"; b.title = f.path;
+      b.addEventListener("click", function () { folderOp("add", f.path); });
+      sg.appendChild(b);
+    });
+    var sc = ST.scan || {};
+    $("h3m-scaninfo").textContent = sc.running ? "Scanning " + (sc.folder || "") + ": " + (sc.found || 0) + " found..."
+      : (sc.scanned_at ? "Last scan " + sc.scanned_at.replace("T", " ") + ": " + (sc.tracks || 0) + " songs." : "Not scanned yet.")
+        + (sc.error ? " The last scan stopped: " + sc.error : "");
+  }
+  function folderOp(op, path) {
+    say("h3m-fold-out", op === "add" ? "Adding..." : "Removing...");
+    api("/api/music/folders", { op: op, path: path }).then(function (j) {
+      if (!j.ok) { say("h3m-fold-out", j.error, "bad"); return; }
+      ST.folders = j.folders; ST.suggested = j.suggested; ST.scan = j.scan;
+      say("h3m-fold-out", op === "add" ? "Added. Scanning it now; your files are only read." : "Removed from your library (your files are untouched).", "good");
+      renderFolders(); loadLibrary();
+    });
+  }
+  function wireFolders() {
+    $("h3m-fold-f").addEventListener("submit", function (e) { e.preventDefault(); var p = $("h3m-fold-in").value.trim(); if (p) { folderOp("add", p); $("h3m-fold-in").value = ""; } });
+    $("h3m-rescan").addEventListener("click", function () {
+      api("/api/music/scan", {}).then(function (j) { if (j.ok) { ST.scan = j.scan; renderFolders(); loadLibrary(); } else { say("h3m-fold-out", j.error, "bad"); } });
+    });
+  }
+
+  // -------------------------------------------- your releases (Studio)
+  function loadReleases() {
+    api("/api/creator/received").then(function (j) {          // the ones you were sent
+      RL.got = j.ok ? (j.received || []) : [];
+      if (V.tab === "releases" && !RL.view) { renderReleases(); }
+    });
+    return api("/api/creator/releases").then(function (j) {
+      RL.loaded = true;
+      if (!j.ok) { RL.list = []; say("h3m-rl-out", j.error, "bad"); }
+      else { RL.list = j.releases || []; say("h3m-rl-out", ""); }
+      if (V.tab === "releases" && !RL.view) { renderReleases(); }
+    });
+  }
+  function gotCard(r) {
+    var a = el("div", "h3m-alb"); a.tabIndex = 0; a.setAttribute("role", "button"); a.setAttribute("aria-label", "Open " + r.title);
+    var cv = el("div", "h3m-cov", initials(r.title)); cv.style.setProperty("--h", hue(r.title));
+    if (r.cover) {
+      var img = d.createElement("img"); img.alt = ""; img.loading = "lazy"; img.src = "/api/creator/received/cover/" + encodeURIComponent(r.id);
+      img.onerror = function () { img.remove(); };
+      cv.textContent = ""; cv.appendChild(img);
+    }
+    a.appendChild(cv);
+    a.appendChild(el("b", null, r.title || "(no title)"));
+    a.appendChild(el("small", null, [r.artist, "received", plural(r.tracks.length, "track")].filter(Boolean).join(" " + String.fromCharCode(183) + " ")));
+    function open() { openRelease(r.id, true); }
+    a.addEventListener("click", open);
+    a.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    return a;
+  }
+  function relCard(r) {
+    var a = el("div", "h3m-alb"); a.tabIndex = 0; a.setAttribute("role", "button"); a.setAttribute("aria-label", "Open " + r.title);
+    var cv = el("div", "h3m-cov", initials(r.title)); cv.style.setProperty("--h", hue(r.title));
+    if (r.cover) {
+      var img = d.createElement("img"); img.alt = ""; img.loading = "lazy"; img.src = "/api/creator/cover/" + encodeURIComponent(r.id);
+      img.onerror = function () { img.remove(); };
+      cv.textContent = ""; cv.appendChild(img);
+    }
+    a.appendChild(cv);
+    a.appendChild(el("b", null, r.title));
+    a.appendChild(el("small", null, [r.artist, r.stamped ? "stamped" : "draft", plural(r.tracks.length, "track")].filter(Boolean).join(" \u00b7 ")));
+    function open() { openRelease(r.id); }
+    a.addEventListener("click", open);
+    a.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    return a;
+  }
+  function renderReleases() {
+    $("h3m-rl-home").hidden = false; $("h3m-rl-view").hidden = true;
+    var gg = $("h3m-rl-got"); gg.textContent = "";
+    RL.got.forEach(function (r) { gg.appendChild(gotCard(r)); });
+    $("h3m-rl-got-wrap").hidden = !RL.got.length;
+    var g = $("h3m-rl-grid"); g.textContent = "";
+    if (!RL.loaded) { g.appendChild(el("div", "h3m-empty h3m-pl-empty", "Loading...")); return; }
+    if (!RL.list.length) {
+      var e = el("div", "h3m-empty h3m-pl-empty", "No releases yet. Make one in Studio: your tracks, stamped in your logbook. ");
+      var a = el("a", "h3m-link", "Open Studio"); a.href = "/creator"; e.appendChild(a);
+      g.appendChild(e); return;
+    }
+    RL.list.forEach(function (r) { g.appendChild(relCard(r)); });
+  }
+  function relTracks(rel) {
+    // a track with no art of its own shows the release's cover (its
+    // fingerprint on the address: a new cover is never an old picture)
+    var cv = "";
+    rel.files.forEach(function (f) { if (f.cover && f.present) { cv = String(f.sha256 || "").slice(0, 12); } });
+    return rel.files.filter(function (f) { return f.kind === "audio" && f.track && f.present; }).map(function (f) {
+      var m = f.meta || {};
+      return { id: f.track, title: m.title || f.name.replace(/\.[^.]+$/, ""), artist: m.artist || rel.artist || "",
+               album: m.album || rel.title, duration: m.duration || 0, cover: m.cover ? true : (cv || false), file: f.name };
+    });
+  }
+  function openRelease(id, got) {
+    return api((got ? "/api/creator/received/" : "/api/creator/releases/") + encodeURIComponent(id) + (got ? "?check=0" : "")).then(function (j) {
+      if (!j.ok) { RL.view = null; say("h3m-rl-out", j.error, "bad"); renderReleases(); return; }
+      RL.view = j.release; say("h3m-rl-vout", "");
+      if (V.tab === "releases") { renderRelease(); }
+    });
+  }
+  function renderRelease() {
+    var r = RL.view;
+    if (!r) { renderReleases(); return; }
+    $("h3m-rl-home").hidden = true; $("h3m-rl-view").hidden = false;
+    $("h3m-rl-title").textContent = r.title;
+    var ts = relTracks(r), total = 0;
+    ts.forEach(function (t) { total += t.duration || 0; });
+    $("h3m-rl-info").textContent = [r.artist, r.received ? "received" : (r.stamp ? "stamped" : "draft"), plural(ts.length, "track"), total ? span(total) : ""].filter(Boolean).join(" \u00b7 ");
+    $("h3m-rl-open").href = "/creator#" + (r.received ? "x" : "r") + "=" + encodeURIComponent(r.id);
+    $("h3m-rl-play").disabled = $("h3m-rl-shuffle").disabled = !ts.length;
+    var box = $("h3m-rl-items"); box.textContent = "";
+    if (!ts.length) { box.appendChild(el("div", "h3m-empty", "No tracks in this release yet: add them in Studio.")); return; }
+    var from = { kind: "release", id: r.id, name: r.title };
+    ts.forEach(function (t, i) { box.appendChild(songRow(t, ts, i, from)); });
+    markPlaying(M.state());
+  }
+  function wireReleases() {
+    $("h3m-rl-back").addEventListener("click", function () { RL.view = null; renderReleases(); loadReleases(); });
+    function go(shuffle) {
+      var r = RL.view, ts = r ? relTracks(r) : [];
+      if (!ts.length) { return; }
+      M.analyser(); M.setShuffle(!!shuffle);
+      M.playList(ts.map(trackItem), shuffle ? Math.floor(Math.random() * ts.length) : 0, { kind: "release", id: r.id, name: r.title });
+    }
+    $("h3m-rl-play").addEventListener("click", function () { go(false); });
+    $("h3m-rl-shuffle").addEventListener("click", function () { go(true); });
+  }
+
+  // -------------------------------------------------------------- boot
+  function loadState() {
+    return api("/api/music/state").then(function (j) {
+      if (!j.ok) { say("h3m-st-out", j.error, "bad"); return; }
+      ST.stations = j.stations || []; ST.heard = j.heard || []; ST.folders = j.folders || [];
+      ST.suggested = j.suggested || []; ST.airgap = !!j.airgap; ST.hidden = j.hidden || 0; ST.scan = j.scan;
+      M.setAirgap(ST.airgap);
+      $("h3m-airgap-pill").hidden = $("h3m-airgap-note").hidden = !ST.airgap;
+      renderStations(); renderHeard();
+      if (V.tab === "folders") { renderFolders(); }
+    });
+  }
+  function init() {
+    M = window.HOM3Music;
+    if (!M) { $("h3m-msg").textContent = "The music player did not load (static/js/hom3_music.js). Reload the page."; return; }
+    wirePlayer(); wireRadio(); wireBrowse(); wireLibrary(); wirePlaylists(); wireReleases(); wireFolders();
+    Array.prototype.forEach.call(d.querySelectorAll(".h3m-tab"), function (b) { b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); }); });
+    M.on(renderNow);
+    renderNow("state", M.state());
+    showTab(V.tab);
+    loadLists();
+    loadState().then(loadLibrary);
+  }
+  if (d.readyState === "loading") { d.addEventListener("DOMContentLoaded", init); } else { init(); }
+})();
+</script>
+{% endblock %}

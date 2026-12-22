@@ -134,9 +134,7 @@
 (function () {
   "use strict";
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
 
   // ---- room geometry (1m = 100px). Origin = room center at eye height. ----
   var W = 1400, H = 420, D = 1700, EYE_FLOOR_Y = 162;   // floor at +162 (css y grows down)
@@ -193,7 +191,7 @@
     // the HOM3 mark, high on the back wall (takes the room's paint)
     var mk = face(120, 120, 0, wallY - 120, -D / 2 + 2, "rotateY(0deg)", "",
       "display:grid;place-items:center;");
-    mk.innerHTML = "<svg width='90' height='90' viewBox='0 0 100 100'><g fill='" + ACC + "'>" +
+    mk.innerHTML = "<svg width='90' height='90' viewBox='0 0 100 100'><g fill='" + H3E(ACC) + "'>" +
       "<rect x='36' y='12' width='28' height='28' rx='2'/><rect x='8' y='40' width='28' height='28' rx='2'/>" +
       "<rect x='64' y='40' width='28' height='28' rx='2'/></g></svg>";
     mk.style.filter = "drop-shadow(0 0 16px " + ga(0.7) + ")";
@@ -235,12 +233,12 @@
     totemFaces.push(d);
   }
   function trow(k, v, col) {
-    return "<div style='display:flex;justify-content:space-between;border-bottom:1px solid " + ga(0.2) +
+    return "<div style='display:flex;justify-content:space-between;border-bottom:1px solid " + H3E(ga(0.2)) +
       ";padding:6px 0;font-size:12px'><span style='color:var(--ink-dim)'>" + k +
       "</span><span style='color:" + (col || "var(--ink)") + ";font-weight:700'>" + esc(v) + "</span></div>";
   }
   function renderTotem(d) {
-    var head = "<div style='font-size:11px;letter-spacing:0.25em;color:" + ACC + ";margin-bottom:8px'>STATUS TOTEM</div>";
+    var head = "<div style='font-size:11px;letter-spacing:0.25em;color:" + H3E(ACC) + ";margin-bottom:8px'>STATUS TOTEM</div>";
     var body;
     if (!d) {
       body = "<div style='font-size:11px;color:var(--ink-dim)'>listening to the house...</div>";
@@ -299,13 +297,13 @@
     d.setAttribute("data-title", p.title.toLowerCase());
     if (p.sealed) d.setAttribute("data-sealed", "1");
     var lockBadge = p.sealed ?
-      "<div class='r3-lock' style='position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(4,17,13,0.82);border:1px solid " + ACC + ";z-index:2;'>" +
+      "<div class='r3-lock' style='position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(4,17,13,0.82);border:1px solid " + H3E(ACC) + ";z-index:2;'>" +
       "<div style='font-size:44px;line-height:1;'>&#128274;</div>" +
-      "<div style='font-size:11px;letter-spacing:0.15em;color:" + ACC + ";margin-top:8px;'>SEALED</div>" +
+      "<div style='font-size:11px;letter-spacing:0.15em;color:" + H3E(ACC) + ";margin-top:8px;'>SEALED</div>" +
       "<div style='font-size:9px;opacity:0.6;margin-top:4px;'>unlock the office to enter</div></div>" : "";
-    d.innerHTML = "<div class='r3-plaque' style='border-color:" + ACC + "'><span style='color:" + ACC + "'>" + esc(p.icon) + "</span>" + esc(p.title) +
+    d.innerHTML = "<div class='r3-plaque' style='border-color:" + H3E(ACC) + "'><span style='color:" + H3E(ACC) + "'>" + esc(p.icon) + "</span>" + esc(p.title) +
       "<span class='k'>" + esc(p.kind.toUpperCase()) + "</span></div>" +
-      "<div class='r3-body' style='position:relative;width:" + PW + "px;height:" + PH + "px;border-color:" + ACC + ";box-shadow:0 0 24px " + ga(0.18) + ";'>" + lockBadge + "</div>";
+      "<div class='r3-body' style='position:relative;width:" + PW + "px;height:" + PH + "px;border-color:" + H3E(ACC) + ";box-shadow:0 0 24px " + H3E(ga(0.18)) + ";'>" + lockBadge + "</div>";
     world.appendChild(d);
     var body = d.getElementsByClassName("r3-body")[0];
     if (!p.sealed) {
@@ -503,7 +501,7 @@
   $("r3-closec").addEventListener("click", function () { $("r3-curate").style.display = "none"; });
 
   function chip(p, placed) {
-    return "<div class='r3-chip" + (sel === p.id ? " sel" : "") + "' data-c='" + p.id + "'>" +
+    return "<div class='r3-chip" + (sel === p.id ? " sel" : "") + "' data-c='" + H3E(p.id) + "'>" +
       esc(p.icon) + " " + esc(p.title) + "</div>";
   }
   function renderCurate() {
@@ -514,7 +512,7 @@
       for (var s = 0; s < 4; s++) {
         var pid = null;
         for (var id in cur) if (cur[id].wall === w && cur[id].slot === s) pid = id;
-        html += "<div class='r3-slot' data-w='" + w + "' data-s='" + s + "'>" +
+        html += "<div class='r3-slot' data-w='" + H3E(w) + "' data-s='" + s + "'>" +
           (pid ? chip(byId[pid], true) : "<span style='font-size:10px;color:#3a4a52'>hook " + (s + 1) + "</span>") + "</div>";
       }
       $("r3-w-" + w).innerHTML = html;

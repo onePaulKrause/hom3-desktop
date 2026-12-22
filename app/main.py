@@ -1,5 +1,5 @@
 """
-FastAPI entry point for the LLM Ops Console v3.
+FastAPI entry point for the HOM3 v3.
 
 New in v3:
   - Tab navigation (Dashboard / Projects)
@@ -31,6 +31,7 @@ from fastapi.responses import Response
 from fastapi.templating import Jinja2Templates
 
 from app.config import settings
+from app.egress_guard import EgressBlocked
 from app import db
 from app import dex
 from app import eod_report
@@ -42,6 +43,7 @@ from app import watchlist
 from app import arcade_scores
 from app import charchain
 from app import plainspeak
+from app import sec_tools
 from app import homebase
 from app import ollama_client
 from app import backup
@@ -66,14 +68,14 @@ _VALIDATION_STATE: dict = {
     "stderr": "",
 }
 
-# v8: unique boot id -- fires "first-open" flow in the client whenever the
+# Unique boot id -- fires "first-open" flow in the client whenever the
 # server restarts, but stays stable across browser tab navigation.
 _BOOT_ID = str(uuid.uuid4())
 
 
 templates = Jinja2Templates(directory="app/templates")
 
-# home3r: real on-device-mic capture state, posted by the parlor heartbeat.
+# Real on-device-mic capture state, posted by the parlor heartbeat.
 # The dashboard glow reads this so it reflects reality, not just toggle intent.
 _LISTENING_HEARTBEAT = {"capturing": False, "ts": 0.0}
 
@@ -86,7 +88,7 @@ _btc_cache: dict = {"price": None, "updated": 0.0}
 async def _fetch_btc_price() -> float | None:
     """Fetch BTC price from CoinGecko free API. Cached 60s.
 
-    home1g: very short timeout (1.5s) so a slow CoinGecko cannot block
+    Very short timeout (1.5s) so a slow CoinGecko cannot block
     the dashboard's initial render. If the fetch fails, the dashboard
     renders with cached price (which may be None on cold start — that's
     fine, the topbar ticker will refresh in 30s via htmx anyway).
@@ -117,7 +119,7 @@ async def _fetch_btc_price() -> float | None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # v14a: every startup step is logged to stdout so a hang or silent failure
+    # Every startup step is logged to stdout so a hang or silent failure
     # is visible. Each step that can plausibly hang gets a wall-clock guard;
     # the whole startup must complete within 60s or we surface the issue.
     import sys
@@ -125,7 +127,7 @@ async def lifespan(app: FastAPI):
     def _step(msg: str):
         print(f"[startup] {msg}", flush=True)
 
-    # hom3airgapfix1 Part 4: defense-in-depth backstop. Install the guarded
+    # defense-in-depth backstop. Install the guarded
     # transport as httpx's app-wide default so even a forgotten call site or a
     # dependency's phone-home is caught when airgap is ON. The factory
     # (app/net.py) + the regression test are the PRIMARY mechanism; this is a
@@ -154,8 +156,25 @@ async def lifespan(app: FastAPI):
         _step(f"airgap backstop unavailable ({_e.__class__.__name__}); "
               "factory + regression test still enforce airgap")
 
+    # HOM3 keeps track of every program it starts
+    # (app/child_procs.py) and stops them when it stops; say so
+    try:
+        from app import child_procs as _child_procs
+        _step("programs HOM3 starts: " + _child_procs.start()["text"])
+    except Exception as _e:
+        _step(f"programs HOM3 starts: not tracked ({_e.__class__.__name__})")
+
+    # The outside witness sends each entry's head
+    # (app/head_witness.py); say where, and how far behind
+    if not demo_mode.is_demo():
+        try:
+            from app import head_witness as _head_witness
+            _step("outside witness: " + _head_witness.start()["text"])
+        except Exception as _e:
+            _step(f"outside witness: not started ({_e.__class__.__name__})")
+
     if demo_mode.is_demo():
-        # v21-demo: hardened startup. Skip ALL write paths. No init, no
+        # Hardened startup. Skip ALL write paths. No init, no
         # snapshot, no seeding, no background tasks. Just open the DB read-only
         # and serve a stripped allowlist of GET endpoints.
         _step("== DEMO MODE ==  read-only, no background tasks")
@@ -187,15 +206,15 @@ async def lifespan(app: FastAPI):
     db.log_event("system", "info",
                  f"Orchestrator starting up. Loaded {len(runs.list_recent(limit=999))} historical runs.")
 
-    _step("4/8 arena.ensure_accounts_seeded() (incl v14 migration)")
+    _step("4/8 paper trading accounts")
     try:
         arena.ensure_accounts_seeded()
     except Exception as exc:
         _step(f"  ! arena seed failed: {exc}")
         db.log_event("system", "error", f"Arena seeding failed: {exc}")
 
-    # v20b: force-register all 5 Paulie strategies if missing.
-    _step("4.5/8 capital_allocator: bootstrap strategies")
+    # Force-register all 5 Paulie strategies if missing.
+    _step("4.5/8 paper trading strategies")
     try:
         from app import strategies as strat_module
         from app import capital_allocator
@@ -207,14 +226,9 @@ async def lifespan(app: FastAPI):
         _step(f"  ! strategy bootstrap failed: {exc}")
         db.log_event("system", "warn", f"Strategy bootstrap failed: {exc}")
 
-    _step("5/8 secrets_vault.ensure_master_key()")
+    _step("5/8 secrets vault")
     try:
-        _, was_generated = secrets_vault.ensure_master_key(seed="pk88")
-        if was_generated:
-            db.log_event("system", "info",
-                         "First-run: secrets vault master key generated using "
-                         "'pk88' seed + 32 random bytes. Stored in .env. "
-                         "Back up .env to preserve access.")
+        secrets_vault.ensure_master_key()   # only notes a legacy .env key, if one is still there
     except Exception as exc:
         _step(f"  ! secrets vault init failed: {exc}")
         db.log_event("system", "error", f"Secrets vault init failed: {exc}")
@@ -226,7 +240,7 @@ async def lifespan(app: FastAPI):
         _step(f"  ! VC tables init failed: {exc}")
         db.log_event("system", "error", f"VC database init failed: {exc}")
 
-    # home1f: warm up the Library DB so first-request schema upgrade
+    # Warm up the Library DB so first-request schema upgrade
     # (source_ref column ALTER, FTS5 backfill on 600+ existing artifacts)
     # happens at boot, not inside an HTTP request thread serving the
     # dashboard. Bounded to 30s — if it can't finish, log a warning and
@@ -244,18 +258,30 @@ async def lifespan(app: FastAPI):
         _step(f"  ! library warm-up failed: {exc}")
         db.log_event("system", "warn", f"Library warm-up failed: {exc}")
 
+    # A new install starts with airgap ON: nothing leaves this machine until
+    # its owner turns airgap off in the Security room. An install that already
+    # has an office PIN, or where airgap was ever set, keeps what it has.
+    from app import pin as _first_pin
+    from app import sec_tools as _first_sec
+    if not _first_sec.airgap_is_set():
+        with db.connect() as _first_conn:
+            _new_install = not _first_pin.is_set(_first_conn, "room:office")
+        if _new_install:
+            _first_sec.set_airgap(True)
+            _step("  new install: airgap ON until you turn it off in the Security room")
+
     _step("7/8 spawning homebase + arena background tasks")
     hb_task = asyncio.create_task(homebase.run())
     arena_task = asyncio.create_task(arena.arena_loop.run())
 
-    # home-v0.1 (Sprint 1): OpenTimestamps anchor scheduler. Wakes every
+    # The OpenTimestamps anchor scheduler. Wakes every
     # minute, fires a batch when threshold is met. Network-graceful: if
     # the calendars are unreachable, the batch sits and retries.
     _step("7.5/8 spawning OpenTimestamps anchor scheduler")
     from app import anchors as _anchors
     anchor_task = asyncio.create_task(_anchors.scheduler_loop(db.connect))
 
-    # home3h: First Mate cyber-head auto-launch (DEFAULT OFF — opt-in only).
+    # First Mate cyber-head auto-launch (DEFAULT OFF — opt-in only).
     # Never fatal; never warns — it's just a setting the operator chose.
     try:
         from app import firstmate_launch
@@ -265,7 +291,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         _step(f"  First Mate autolaunch skipped: {exc}")
 
-    # v6e (hom3meshlive1): LoRa mesh presence + poll loops. Bound to the
+    # LoRa mesh presence + poll loops. Bound to the
     # shared transport, which is INERT until the operator connects a radio in
     # Comms -> Radio. Both loops no-op (gates refuse) while inert, so this is
     # safe to always spawn -- no radio, no traffic, no cost. The presence
@@ -302,7 +328,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         _step(f"  mesh loops skipped: {exc}")
 
-    # v6i: outbox delivery worker. The retry policy the Comms panel has always
+    # Outbox delivery worker. The retry policy the Comms panel has always
     # documented (30s/1m/5m/30m/2h/12h, give up at 24h) had no caller -- queued
     # messages never retried on their own. This runs it. Delivery goes through
     # net.guarded_async_client, so egress_guard gates every attempt: under
@@ -314,16 +340,22 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         _step(f"  outbox worker skipped: {exc}")
 
+    # The LAN door opens again if the operator left it open
+    # (app/lan_door.py); one that cannot open is said on the Comms page
+    try:
+        from app import lan_door as _lan_door
+        _step("  LAN door: " + _lan_door.start_if_open())
+    except Exception as exc:
+        _step(f"  LAN door skipped: {exc}")
+
     _step("8/8 startup complete -- yielding to app")
     try:
         yield
     finally:
-        # home1d: bounded shutdown — total time capped at ~5 seconds.
-        # Previous shutdown waited indefinitely for in-flight httpx calls
-        # (e.g., to OTS calendars) which could hold up the process.
-        # Now: we signal shutdown, cancel tasks, then enforce a hard
-        # timeout. If tasks don't exit cleanly in 5s, the lifespan ends
-        # anyway and uvicorn proceeds with its own shutdown.
+        # Bounded shutdown — total time capped at ~5 seconds: signal
+        # shutdown, cancel tasks, then enforce a hard timeout. If tasks
+        # don't exit cleanly in 5s, the lifespan ends anyway and uvicorn
+        # proceeds with its own shutdown.
         _step("shutdown: signaling anchors + ops_chain (bounded to 5s total)")
         shutdown_deadline = asyncio.get_event_loop().time() + 5.0
         try:
@@ -333,10 +365,25 @@ async def lifespan(app: FastAPI):
         except Exception:
             pass
 
+        # The programs HOM3 started stop too (app/child_procs.py)
+        try:
+            from app import child_procs as _child_procs
+            _stopped = _child_procs.stop_all("shutdown")
+            if _stopped:
+                _step(f"shutdown: stopped {len(_stopped)} program(s) HOM3 started")
+        except Exception:
+            pass
         _step("shutdown: cancelling background tasks")
         hb_task.cancel()
         arena_task.cancel()
         anchor_task.cancel()
+        # The LAN door closes (it opens again at the next start if it
+        # was left open)
+        try:
+            from app import lan_door as _lan_door_at_stop
+            _lan_door_at_stop.stop()
+        except Exception:
+            pass
 
         # Await each with a remaining-time budget; never wait past deadline.
         async def _await_bounded(task, label):
@@ -364,35 +411,39 @@ async def lifespan(app: FastAPI):
         _step("shutdown complete")
 
 
-# home-v0.1 (Sprint 1): the title commemorates the jump. This is now the
-# Office room within Home, not just LLM Ops Console.
 from app.version import VERSION as _VERSION
-app = FastAPI(title=f"HOME — Office room ({_VERSION})", lifespan=lifespan)
+# The interactive API pages (/docs, /redoc) and /openapi.json are off:
+# they list every route, and their pages load script from another host.
+app = FastAPI(title=f"HOM3 ({_VERSION})", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
 
-# v3z consolidated wiring
-try:  # v4 auto-apply hook -- future updates activate at launch
-    from app.hom3_apply import run_once as _hom3_apply_run
-    _hom3_apply_run()
-except Exception:
-    pass
+
+@app.exception_handler(EgressBlocked)
+async def _airgap_refused(request: Request, exc: EgressBlocked):
+    """A request needed an outside connection and airgap refused it: say so."""
+    return JSONResponse({"ok": False, "detail": str(exc)[:300]}, status_code=403)
+
+
+# HOM3 does not edit its own files at launch: what an update changes, the
+# update ships.
 from app.routes_appearance_v3u import router as appearance_v3u_router  # noqa: E402
 app.include_router(appearance_v3u_router)
 from app.helm_nav_routes import router as helm_nav_router  # noqa: E402
 app.include_router(helm_nav_router)
 
-# v4g comms + agents
+# Comms + agents
 from app.agents_routes import router as agents_router  # noqa: E402
 app.include_router(agents_router)
 from app.comms_routes import router as comms_router  # noqa: E402
 app.include_router(comms_router)
 
-# v4i portal-security + site-watch + studio + agents + comms
+# Portal security + site watch + studio
 from app.portal_routes import router as portal_sec_router  # noqa: E402
 app.include_router(portal_sec_router)
 from app.studio_routes import router as studio_router  # noqa: E402
 app.include_router(studio_router)
 
-# v4i portal-security + site-watch + studio + agents + comms
+# Master-at-arms + charthouse + media
 from app.maa_routes import router as maa_router  # noqa: E402
 app.include_router(maa_router)
 from app.charthouse_routes import router as charthouse_router  # noqa: E402
@@ -400,17 +451,79 @@ app.include_router(charthouse_router)
 from app.media_routes import router as media_router  # noqa: E402
 app.include_router(media_router)
 
-# v6a: overlay capability engine (hom3ovl line) -- /api/caps, no-store
+# in-app key custody (setup page step 2b; Settings OFFICE PIN and
+# SIGNING KEY tiles)
+from app.setup_keys_routes import router as setup_keys_router  # noqa: E402
+app.include_router(setup_keys_router)
+
+# The bottom bar follows the theme -- static/overlay/nav.json is served
+# per theme (Helm on nautical; Projects in its slot elsewhere). The overlay
+# files and the operator's nav.json on disk are untouched.
+from app import navbar_theme as _navbar_theme  # noqa: E402
+_navbar_theme.install(app)
+
+# Music tab endpoints (app/music_routes.py). Music is never a reason
+# for HOM3 not to start: a problem mounting them is logged and the Music
+# page then says it could not load.
+try:
+    from app.music_routes import router as _music_router  # noqa: E402
+    app.include_router(_music_router)
+except Exception as _music_exc:  # pragma: no cover
+    print("[music] routes not mounted:", _music_exc)
+
+# CREATOR tab endpoints (app/creator_routes.py). Like Music, never a
+# reason for HOM3 not to start: a problem mounting them is logged and the
+# CREATOR page then says it could not load.
+try:
+    from app.creator_routes import router as _creator_router  # noqa: E402
+    app.include_router(_creator_router)
+except Exception as _creator_exc:  # pragma: no cover
+    print("[creator] routes not mounted:", _creator_exc)
+
+# The logbook's Bitcoin anchors (app/anchor_routes.py): what the
+# calendars' proofs say, and the block check done only on a click. Never
+# a reason for HOM3 not to start.
+try:
+    from app.anchor_routes import router as _anchor_router  # noqa: E402
+    app.include_router(_anchor_router)
+except Exception as _anchor_exc:  # pragma: no cover
+    print("[anchors] routes not mounted:", _anchor_exc)
+
+# The outside witness: status, settings, send now
+# (app/witness_routes.py). Never a reason for HOM3 not to start.
+try:
+    from app.witness_routes import router as _witness_router  # noqa: E402
+    app.include_router(_witness_router)
+except Exception as _witness_exc:  # pragma: no cover
+    print("[witness] routes not mounted:", _witness_exc)
+
+# Overlay capability engine (hom3ovl line) -- /api/caps, no-store
 from app.overlay_api import router as overlay_caps_router  # noqa: E402
 app.include_router(overlay_caps_router)
-try:  # hom3sync mesh (v3t) -- optional
+
+# Sealed messages and contact cards: this device's card, checking
+# and adding a peer's, and how each message goes
+# (app/sealed_comms_routes.py). Never a reason for HOM3 not to start.
+try:
+    from app.sealed_comms_routes import router as _sealed_comms_router  # noqa: E402
+    app.include_router(_sealed_comms_router)
+except Exception as _sealed_comms_exc:  # pragma: no cover
+    print("[sealed comms] routes not mounted:", _sealed_comms_exc)
+# The LAN door: whether it is open, opening and closing it
+# (app/lan_door_routes.py). Never a reason for HOM3 not to start.
+try:
+    from app.lan_door_routes import router as _lan_door_router  # noqa: E402
+    app.include_router(_lan_door_router)
+except Exception as _lan_door_routes_exc:  # pragma: no cover
+    print("[lan door] routes not mounted:", _lan_door_routes_exc)
+try:  # hom3sync mesh -- optional
     from hom3sync.hom3_boot import wire as _h3s_wire  # noqa: E402
     _h3s_wire(app)
 except Exception:
     pass
 
 
-# v21-demo: Hard allowlist middleware. Anything not on the allowlist is 403.
+# Hard allowlist middleware. Anything not on the allowlist is 403.
 # Only attached when DEMO_MODE is on.
 from app import demo_mode as _demo_mod
 from starlette.middleware.base import BaseHTTPMiddleware as _BHM
@@ -430,6 +543,13 @@ class DemoAllowlistMiddleware(_BHM):
             return _JSON({"ok": False, "error": "endpoint not available in demo"},
                          status_code=403)
         return await call_next(request)
+
+
+# Fail closed (app/fail_closed.py): the actions on its list run only
+# after a signed intent has reached the outside witness; never power
+# down, the kill, a lock or airgap. If it cannot load, HOM3 does not start.
+from app.fail_closed import FailClosedMiddleware as _FailClosed  # noqa: E402
+app.add_middleware(_FailClosed)
 
 
 if _demo_mod.is_demo():
@@ -457,7 +577,7 @@ def _time_ago(iso_ts: str | None) -> str:
 
 
 def _get_vault_value() -> float:
-    """home2k: the green corner figure now reflects the SUM of watched
+    """The green corner figure now reflects the SUM of watched
     vault address balances, valued in USD. Bitcoin balances (balance_sat)
     are summed and valued at the cached BTC price; if no addresses/balances
     are present it falls back to the manually-set app_settings value.
@@ -498,8 +618,8 @@ def _get_vault_value() -> float:
 
 
 def _platform_cmds() -> dict:
-    """homev2r: every command the UI shows must match the OS it runs on.
-    Born from Ty typing .\\scripts\\run.ps1 into zsh — the app told him to."""
+    """Every command the UI shows must match the OS it runs on.
+    Born from a PowerShell command typed into zsh, because the app said to."""
     import sys as _sys
     if _sys.platform.startswith("win"):
         return {"restart_cmd": ".\\scripts\\run.ps1",
@@ -527,7 +647,7 @@ def _ui_theme() -> str:
 
 
 def _ctx() -> dict:
-    # v21-demo: under DEMO_MODE the DB is read-only. Most ctx-feeding functions
+    # Under DEMO_MODE the DB is read-only. Most ctx-feeding functions
     # are SELECTs (safe) but a few have CREATE TABLE IF NOT EXISTS calls
     # (totals_all_time, _get_vault_value). Wrap those in try/except with
     # correctly-shaped fallbacks so templates don't see undefined keys.
@@ -591,7 +711,7 @@ def _ctx() -> dict:
         all_projects = projects.all()
     except Exception:
         all_projects = []
-    # home-v0.1 (Sprint 1): Logbook context for the Shelf partial. Safe
+    # Logbook context for the Shelf partial. Safe
     # fallbacks so a fresh install (no logbook DB) doesn't break the
     # initial dashboard render — HTMX refreshes it correctly on first tick.
     try:
@@ -632,6 +752,7 @@ def _ctx() -> dict:
         "all_bots": all_bots,
         "all_teams": all_teams,
         "all_projects": all_projects,
+        "airgap_on": sec_tools.airgap_on(),
         "demo_mode": demo,
         "demo_banner": _demo_mod.DEMO_BANNER_TEXT if demo else "",
         # Logbook Shelf context
@@ -643,7 +764,7 @@ def _ctx() -> dict:
     }
 
 
-# v21-demo-b: removed _ctx_demo. Real _ctx() works under read-only DB
+# _ctx() works under a read-only DB
 # because all called functions are SELECTs and the one writer
 # (_get_vault_value's CREATE TABLE) is wrapped in try/except.
 
@@ -652,7 +773,7 @@ def _ctx() -> dict:
 
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
-    # homev2r: first boot lands ON the ceremony — no hunting for a banner.
+    # First boot lands ON the ceremony — no hunting for a banner.
     from app import pin as _pin_mod
     with db.connect() as _c:
         if not _pin_mod.is_set(_c, "room:office"):
@@ -667,7 +788,7 @@ async def dashboard(request: Request):
     btc = await _fetch_btc_price()
     ctx["btc_price"] = btc
     ctx["btc_change"] = _btc_cache.get("change", 0)
-    # Pass 3: pre-populate peers and vault tile context for initial render
+    # Pre-populate peers and vault tile context for initial render
     try:
         with db.connect() as conn:
             ctx["trusted_nodes"] = _peers.list_peers(conn)
@@ -824,11 +945,9 @@ async def api_sandbox_state():
 
 @app.post("/api/validate/run")
 async def api_run_validation():
-    """v22b: Runs validator.validate_full_catalog() against the LIVE pool
-    catalog. Replaces the legacy scripts/validate_slippage.py (which had its
-    own stale hardcoded catalog and produced misleading MAPE results when
-    pools drained their liquidity). The live validator skips low-liquidity
-    pools so dead pools no longer pollute the summary."""
+    """Runs validator.validate_full_catalog() against the LIVE pool
+    catalog. It skips low-liquidity pools, so dead pools do not pollute the
+    summary."""
     import asyncio
 
     if _VALIDATION_STATE.get("running"):
@@ -951,7 +1070,7 @@ async def api_status():
 
 @app.get("/api/stars/sky")
 async def api_stars_sky(request: Request):
-    """home3l: bright-star + constellation alt-az for the current sky.
+    """bright-star + constellation alt-az for the current sky.
     Positions-only; bundled-frozen catalog; location stays local."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -969,7 +1088,7 @@ async def api_stars_status(request: Request):
 
 @app.post("/api/listening/heartbeat")
 async def api_listening_heartbeat(request: Request, payload: dict = Body(...)):
-    """home3r: the parlor posts the REAL on-device mic state here (~750ms)
+    """The parlor posts the REAL on-device mic state here (~750ms)
     so the dashboard glow reflects reality, not just the toggle intent.
     {capturing: bool} — true only while the on-device mic session is
     genuinely open. Loopback only; the audio itself never crosses (only
@@ -985,7 +1104,7 @@ async def api_listening_heartbeat(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/listening/state")
 async def api_listening_state(request: Request):
-    """home3q: live-listening state. A SECURITY indicator — the operator
+    """live-listening state. A SECURITY indicator — the operator
     always sees when the mic is hot. Sovereign: actual capture is the
     parlor's on-device Whisper (no cloud egress); this is the on/off state +
     a live flag the dashboard glow reflects."""
@@ -998,7 +1117,7 @@ async def api_listening_state(request: Request):
             enabled = bool(row and row[0] == "1")
     except Exception:
         enabled = False
-    # home3r: real capture state from the parlor heartbeat. A heartbeat
+    # Real capture state from the parlor heartbeat. A heartbeat
     # older than ~3s is treated as not-capturing (the parlor stopped or
     # isn't running), so the glow never lies "hot" when the mic is closed.
     import time as _t
@@ -1011,7 +1130,7 @@ async def api_listening_state(request: Request):
 
 @app.post("/api/listening/toggle")
 async def api_listening_toggle(request: Request, payload: dict = Body(...)):
-    """home3q: toggle live-listening. The operator's explicit control over
+    """Toggle live-listening. The operator's explicit control over
     whether the mic is hot — a knowing act, shown by the dashboard glow."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -1027,7 +1146,7 @@ async def api_listening_toggle(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/avatar/state")
 async def api_avatar_state(request: Request):
-    """home3p: live avatar state reflecting HOME activity — so the cosmetic
+    """Live avatar state reflecting HOME activity — so the cosmetic
     face is responsive to what HOME is doing, not just demo buttons.
     thinking = a run is active; idle otherwise. Cosmetic only; reads
     activity, drives nothing."""
@@ -1045,9 +1164,9 @@ async def api_avatar_state(request: Request):
 
 @app.get("/avatar", response_class=HTMLResponse)
 async def avatar_page(request: Request):
-    """home3l: the browser/WebGL cosmetic avatar (default-now, instant). The
+    """The browser/WebGL cosmetic avatar (default-now, instant). The
     native Rust avatar stays the advanced option via the dashboard launcher.
-    Cosmetic-only: signs nothing, gates nothing (Overwatch fence)."""
+    Cosmetic-only: signs nothing, gates nothing."""
     ctx = _ctx()
     ctx["request"] = request
     ctx["active_tab"] = "avatar"
@@ -1056,7 +1175,7 @@ async def avatar_page(request: Request):
 
 @app.get("/stars", response_class=HTMLResponse)
 async def stars_page(request: Request):
-    """home3l: the Stars viewer tab — what's above you right now."""
+    """The Stars viewer tab — what's above you right now."""
     gate = _room_gate_redirect("stars", request) if "_room_gate_redirect" in globals() else None
     if gate is not None:
         return gate
@@ -1068,7 +1187,7 @@ async def stars_page(request: Request):
 
 @app.get("/api/command/catalog")
 async def api_command_catalog(request: Request):
-    """home3k (C1): the verb taxonomy — which verbs are prepare/draft
+    """The verb taxonomy — which verbs are prepare/draft
     (agent-allowed) vs commit (operator-only)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -1078,14 +1197,14 @@ async def api_command_catalog(request: Request):
 
 @app.post("/api/command/dispatch")
 async def api_command_dispatch(request: Request, payload: dict = Body(...)):
-    """home3k (C1): dispatch a command through the CommandRouter.
+    """Dispatch a command through the CommandRouter.
 
     ORIGIN IS SET HERE, AT THE TRUSTED BOUNDARY — never read from the
     payload (sharpening #2: unforgeable origin). A same-origin human UI
     POST is operator-origin. The agent dispatch path (a separate
     authenticated agent channel) sets agent-origin; an agent cannot assert
     operator by putting it in the body. For v1 the only dispatch path is the
-    operator UI, so origin is operator; the agent channel lands with C2/C3
+    operator UI, so origin is operator
     and will set agent-origin at ITS trusted boundary.
 
     The router routes to the gated entry point; the room's own per-action
@@ -1106,7 +1225,7 @@ async def api_command_dispatch(request: Request, payload: dict = Body(...)):
         decision = command_router.dispatch(cmd, origin)
     except command_router.CommandRefused as e:
         raise HTTPException(status_code=403, detail=str(e))
-    # home3m (C2): a prepare/draft/queue verb is EXECUTED via its gated room
+    # A prepare/draft/queue verb is EXECUTED via its gated room
     # path. A commit verb returns the routing decision; the operator then
     # hits the room's gated endpoint (where the per-action gate fires).
     if not decision.get("commit"):
@@ -1117,7 +1236,7 @@ async def api_command_dispatch(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/command/agent_dispatch")
 async def api_command_agent_dispatch(request: Request, payload: dict = Body(...)):
-    """home3m (C3): the AGENT channel. Origin is set to AGENT here, at this
+    """The AGENT channel. Origin is set to AGENT here, at this
     trusted boundary — an agent cannot reach the operator-origin endpoint to
     escalate. Agent-origin may only dispatch prepare/draft/queue verbs;
     commit verbs are refused + logged. This is how an orchestrating agent
@@ -1143,7 +1262,7 @@ async def api_command_agent_dispatch(request: Request, payload: dict = Body(...)
 
 @app.get("/api/command/drafts")
 async def api_command_drafts(request: Request, kind: str = ""):
-    """home3m: list prepared drafts (email/run-config) awaiting operator
+    """List prepared drafts (email/run-config) awaiting operator
     commit. The 'prepares everything' side, surfaced for the human to review
     + commit."""
     if not _is_same_origin(request):
@@ -1173,7 +1292,7 @@ async def api_chat(
         ],
         role="adhoc",
     )
-    # home3j: DEFAULT to answer-only — strip reasoning/think blocks that
+    # DEFAULT to answer-only — strip reasoning/think blocks that
     # reasoning models emit. Opt-in show_reasoning=true returns the raw text.
     from app import reasoning_strip
     raw_text = result.text or ""
@@ -1220,7 +1339,7 @@ async def api_kill_run(run_id: str):
     return {"ok": True}
 
 
-# v9: live operator interventions ---------------------------------------------
+# Live operator interventions ---------------------------------------------
 
 @app.post("/api/runs/{run_id}/inject")
 async def api_inject_message(run_id: str, message: str = Form(...)):
@@ -1485,7 +1604,7 @@ async def api_legacy_heirloom(payload: dict = Body(...)):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
 
-# v6c kin fix: who is playing -- switch the active Legacy member.
+# Who is playing -- switch the active Legacy member.
 # Preference-class read/write; character consequences stay confirm-gated.
 @app.get("/api/kin/state")
 async def api_kin_state():
@@ -1694,7 +1813,14 @@ async def api_room3d_layout_reset(payload: dict = Body(...)):
 
 
 @app.post("/api/ui/tabs")
-async def api_ui_tabs(payload: dict = Body(...)):
+async def api_ui_tabs(request: Request, payload: dict = Body(...)):
+    # The hide/show save further down (api_ui_tabs_set) shares this
+    # URL, and the route registered first wins. So Settings > TABS "save"
+    # landed here: it answered ok, hid nothing and wiped the saved tab
+    # order. A body without "order" now goes to the handler it was meant
+    # for (same-origin + room:office PIN, as that handler always required).
+    if "order" not in payload:
+        return await api_ui_tabs_set(request, payload)
     from app import ui_prefs
     try:
         order = ui_prefs.set_tab_order(payload.get("order") or [])
@@ -1719,7 +1845,7 @@ async def api_ui_theme(payload: dict = Body(...)):
 
 @app.get("/api/portal/state")
 async def api_portal_state():
-    from app import portal
+    from app import ops_chain, portal
     try:
         st = portal.state()
         st["unlocked"] = ops_chain.is_unlocked()
@@ -1745,8 +1871,11 @@ async def api_portal_reader(payload: dict = Body(...)):
 
 
 @app.post("/api/portal/allow")
-async def api_portal_allow(payload: dict = Body(...)):
-    from app import home_root
+async def api_portal_allow(request: Request, payload: dict = Body(...)):
+    from app import home_root, ops_chain
+    # Same-origin only: allowlisting a host is a signed act
+    if not _is_same_origin(request):
+        raise HTTPException(status_code=403, detail="same-origin only")
     host = str(payload.get("host", ""))[:200]
     if not ops_chain.is_unlocked():
         return JSONResponse({"ok": False, "locked": True,
@@ -1782,7 +1911,7 @@ async def api_portal_close(payload: dict = Body(...)):
                          "closing": portal.close_web(str(payload.get("token", "")))})
 
 
-# ---- plainspeak terminal (SAF3 A2/A3 seam) ----------------------------------
+# ---- plainspeak terminal ----------------------------------------------------
 # propose = pure translation (no side effects, no events). confirm = the ONLY
 # execution path: unlocked-check -> execute -> signed attest. reject = drop.
 
@@ -1810,7 +1939,7 @@ async def api_plainspeak_confirm(payload: dict = Body(...)):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
 
-# v6d: scriptable REST surface. Same propose->confirm seam, no mutation
+# Scriptable REST surface. Same propose->confirm steps, no mutation
 # bypass. surface=script is stamped into every attest. A destructive plan
 # still requires destructive_ack equal to the named target.
 @app.post("/api/plainspeak/script")
@@ -1846,6 +1975,7 @@ async def api_plainspeak_reject(payload: dict = Body(...)):
 
 @app.get("/api/plainspeak/log")
 async def api_plainspeak_log():
+    from app import ops_chain
     try:
         return JSONResponse({"ok": True, "log": plainspeak.log(50),
                              "unlocked": ops_chain.is_unlocked()})
@@ -1853,11 +1983,11 @@ async def api_plainspeak_log():
         return JSONResponse({"ok": True, "log": [], "unlocked": False})
 
 
-# ---- LastLight Drop 1: sovereign character (charchain) API ------------------
-# SAF3 / A7: these routes expose only PUBLIC identity + folded public state.
+# ---- LastLight: sovereign character (charchain) API -------------------------
+# These routes expose only PUBLIC identity + folded public state.
 # The only write path (genesis/progress) goes through the core signer under
 # the confirm gate (unlocked session). The browser game never signs and never
-# sees a private key. A4: pure-local, no network.
+# sees a private key. Pure-local, no network.
 
 @app.get("/api/lastlight/state")
 async def api_lastlight_state():
@@ -2093,6 +2223,10 @@ async def api_lastlight_unequip(payload: dict = Body(...)):
 
 @app.get("/media", response_class=HTMLResponse)
 async def media_page(request: Request):
+    # This room can have its own PIN (Settings)
+    gate = _room_gate_redirect("media", request)
+    if gate is not None:
+        return gate
     ctx = _ctx()
     ctx["request"] = request
     ctx["active_tab"] = "media"
@@ -2104,7 +2238,7 @@ async def media_page(request: Request):
 
 @app.get("/api/email/status")
 async def api_email_status(request: Request):
-    """home1z: Tier-3 email ingest config status."""
+    """Tier-3 email ingest config status."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import email_ingest
@@ -2113,7 +2247,7 @@ async def api_email_status(request: Request):
 
 @app.post("/api/email/connect")
 async def api_email_connect(request: Request, payload: dict = Body(...)):
-    """home1z: store IMAP credentials in the Vault (read-only ingest)."""
+    """Store IMAP credentials in the Vault (read-only ingest)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import email_ingest
@@ -2127,7 +2261,7 @@ async def api_email_connect(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/email/ingest")
 async def api_email_ingest(request: Request, payload: dict = Body(default={})):
-    """home1z: pull matching emails READ-ONLY and ingest into the Library.
+    """Pull matching emails READ-ONLY and ingest into the Library.
 
     Body (all optional): mailbox, since_date ("01-Jan-2026"), from_filter,
     subject_contains, uids[], max_messages, tags[].
@@ -2157,7 +2291,7 @@ async def api_email_ingest(request: Request, payload: dict = Body(default={})):
 
 @app.post("/api/social/provider/mode")
 async def api_social_provider_mode(request: Request, payload: dict = Body(...)):
-    """home3f: set the social provider mode — 'direct' (sovereign default,
+    """Set the social provider mode — 'direct' (sovereign default,
     HOME posts straight to each platform) or 'aggregator' (swappable)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -2169,10 +2303,9 @@ async def api_social_provider_mode(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/social/direct/connect")
 async def api_social_direct_connect(request: Request, payload: dict = Body(...)):
-    """home3f: store a per-platform POST-ONLY OAuth token in the Vault (the
+    """Store a per-platform POST-ONLY OAuth token in the Vault (the
     sovereign direct path). Body: {platform, token}. Minimal post-only
-    scope — a service credential, never a fund key. The OAuth flow + scope
-    are completed on the operator's box; this stores the resulting token."""
+    scope — a service credential, never a fund key."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import social_publish as sp, secrets_vault
@@ -2196,7 +2329,7 @@ async def api_social_direct_connect(request: Request, payload: dict = Body(...))
                 secrets_vault.rotate_secret(row[0] if not hasattr(row, "keys") else row["id"], token)
                 return {"ok": True, "platform": platform, "rotated": True}
         res = secrets_vault.add_secret(name=name, kind="social_oauth", value=token,
-                                       note=f"{cfg['label']} post-only token (home3f)")
+                                       note=f"{cfg['label']} post-only token")
         return {"ok": res.get("ok", False), "platform": platform}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -2204,7 +2337,7 @@ async def api_social_direct_connect(request: Request, payload: dict = Body(...))
 
 @app.get("/api/social/direct/status")
 async def api_social_direct_status(request: Request):
-    """home3f: which platforms are connected directly (sovereign path)."""
+    """Which platforms are connected directly (sovereign path)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import social_publish as sp
@@ -2216,12 +2349,12 @@ async def api_social_direct_status(request: Request):
 
 @app.get("/api/firstmate/status")
 async def api_firstmate_status(request: Request):
-    """home3h: First Mate cyber-head module status + autolaunch setting."""
+    """First Mate cyber-head module status + autolaunch setting."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import firstmate_launch
     st = firstmate_launch.status()
-    # home3r: auto-tier — native on capable hardware, lite otherwise
+    # auto-tier — native on capable hardware, lite otherwise
     st["recommended_tier"] = firstmate_launch.recommended_tier()
     st["native_capability"] = firstmate_launch.native_capability()
     st["device"] = firstmate_launch.device_provision_info()
@@ -2230,7 +2363,7 @@ async def api_firstmate_status(request: Request):
 
 @app.post("/api/firstmate/launch")
 async def api_firstmate_launch(request: Request):
-    """home3h: launch the cyber-head window (separate native process).
+    """Launch the cyber-head window (separate native process).
     Secure: only the bundled binary, never an arbitrary path."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -2238,11 +2371,8 @@ async def api_firstmate_launch(request: Request):
     res = firstmate_launch.launch_head()
     if not res.get("ok"):
         # Surface the WHOLE truth: preflight blocks return "message" (+ a
-        # pre-filled "fix" command); hard failures return "error". The old
-        # detail=res.get("error") silently dropped preflight messages,
-        # which the dashboard then papered over with a misleading canned
-        # "needs cargo + GPU" line. Never again: say exactly what's wrong
-        # and exactly the one command that fixes it.
+        # pre-filled "fix" command); hard failures return "error". Say
+        # exactly what's wrong and exactly the one command that fixes it.
         detail = res.get("message") or res.get("error") or "could not launch"
         if res.get("fix"):
             detail = f"{detail}  FIX: {res['fix']}"
@@ -2378,7 +2508,7 @@ async def api_nft_remove(request: Request, payload: dict = Body(...)):
 
 @app.get("/security", response_class=HTMLResponse)
 async def security_page(request: Request):
-    """homev1m: the Security tab — audits and warnings, never app-blocking
+    """The Security tab — audits and warnings, never app-blocking
     (operator decision). Complements the external hardware watcher; does
     not pretend to be one."""
     gate = _room_gate_redirect("office", request)
@@ -2477,7 +2607,15 @@ async def api_security_airgap(request: Request, payload: dict = Body(...)):
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import sec_tools
-    return sec_tools.set_airgap(bool(payload.get("on")))
+    res = sec_tools.set_airgap(bool(payload.get("on")))
+    # Recorded, never waited on: an entry now when the logbook is
+    # unlocked, else at the next unlock (app/fail_closed.py)
+    try:
+        from app import fail_closed
+        fail_closed.record_now_or_at_unlock("airgap/v1", {"on": bool(res.get("airgap")), "source": "ui"})
+    except Exception:
+        pass
+    return res
 
 
 @app.get("/api/ui/layout")
@@ -2520,7 +2658,9 @@ async def api_ui_layout_set(request: Request, payload: dict = Body(...)):
 async def api_ui_tabs_get(request: Request):
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
-    return {"hidden": _hidden_tabs()}
+    # Which theme the list is for, and whether it is a saved list
+    # or that theme's preset (Settings > TABS shows both).
+    return _tabs_state()
 
 
 @app.post("/api/ui/tabs")
@@ -2539,8 +2679,15 @@ async def api_ui_tabs_set(request: Request, payload: dict = Body(...)):
             try:
                 _pin.verify_pin(conn, "room:office", room_pin)
             except Exception:
+                # This save is reachable now, so a wrong PIN here has
+                # to count toward the lockout. Raising inside this block
+                # rolls the attempt row back; commit it first.
+                try:
+                    conn.commit()
+                except Exception:
+                    pass
                 raise HTTPException(status_code=401, detail="wrong room:office PIN")
-            # v6r: successful office PIN also unlocks the secrets vault
+            # Successful office PIN also unlocks the secrets vault
             try:
                 from app import secrets_vault as _sv
                 _sv.on_pin_unlock(room_pin)
@@ -2549,19 +2696,41 @@ async def api_ui_tabs_set(request: Request, payload: dict = Body(...)):
             if False:
                 raise HTTPException(status_code=401,
                                     detail="room:office PIN required to change settings")
+    # TABS per theme, like the bottom bar. "scope": "theme" (the
+    # default) changes one theme -- "theme" if given (the one Settings
+    # showed), else the one in use; "all" changes every theme.
+    # "reset": true drops the saved list, so the preset shows again.
+    from app import ui_prefs as _uip
+    scope = payload.get("scope", "theme")
+    if scope not in ("theme", "all"):
+        raise HTTPException(status_code=400, detail="scope must be 'theme' or 'all'")
+    theme = payload.get("theme") or _tabs_theme()
+    if theme not in _uip.THEMES:
+        raise HTTPException(status_code=400, detail="unknown theme")
+    reset = payload.get("reset") is True
     hidden = payload.get("hidden")
-    if not isinstance(hidden, list) or not all(isinstance(x, str) and len(x) < 24 for x in hidden):
+    if not reset and (not isinstance(hidden, list)
+                      or not all(isinstance(x, str) and len(x) < 24 for x in hidden)):
         raise HTTPException(status_code=400, detail="hidden must be a list of tab names")
-    import json as _json
-    fp = Path(__file__).resolve().parent.parent / "data" / "ui_settings.json"
-    fp.parent.mkdir(parents=True, exist_ok=True)
-    fp.write_text(_json.dumps({"hidden_tabs": sorted(set(hidden))}, indent=1))
-    return {"ok": True, "hidden": sorted(set(hidden))}
+    # Merge, do not replace -- this file also holds the per-page tile
+    # layouts (/api/ui/layout). One list per theme (see _tabs_saved).
+    _cur, by = _tabs_saved()
+    for t in (_uip.THEMES if scope == "all" else (theme,)):
+        if reset:
+            by.pop(t, None)
+        else:
+            by[t] = sorted(set(hidden))
+    _cur["hidden_tabs_by_theme"] = by
+    _tabs_write(_cur)
+    out = _tabs_state(theme)
+    out["ok"] = True
+    return out
 
 
-# Public defaults PER THEME. On a fresh install (no ui_settings.json), the
-# active theme selects its preset hidden set. The operator can reveal or
-# hide any tab in Settings; their saved choice overrides the preset.
+# Public defaults PER THEME. Each theme shows its preset hidden set until
+# Settings > TABS saves a list for that theme (per theme, like the
+# bottom bar). The operator can reveal or hide any tab in Settings; a list
+# saved for a theme overrides that theme's preset.
 # dashboard/terminal/portal/create/sales/messages/comms/legacy/ethos/
 # settings/helm are always-on structural tabs, not in the hideable set.
 # (Transcribed from the operator's per-theme nav layouts; refinable in-app.)
@@ -2578,20 +2747,85 @@ _THEME_DEFAULT_HIDDEN = {
 _PUBLIC_DEFAULT_THEME = "corporate"
 
 
-def _hidden_tabs() -> list:
-    import json as _json
-    fp = Path(__file__).resolve().parent.parent / "data" / "ui_settings.json"
-    try:
-        return list(_json.loads(fp.read_text()).get("hidden_tabs", []))
-    except (OSError, ValueError):
-        # no saved choice yet -> this theme's preset
+def _tabs_theme(theme=None) -> str:
+    """The theme a TABS list belongs to: `theme`, else the one in use."""
+    if theme is None:
         try:
             from app import ui_prefs
             theme = ui_prefs.get_theme()
         except Exception:
             theme = _PUBLIC_DEFAULT_THEME
-        return list(_THEME_DEFAULT_HIDDEN.get(
-            theme, _THEME_DEFAULT_HIDDEN[_PUBLIC_DEFAULT_THEME]))
+    return str(theme)
+
+
+def _tabs_write(cur: dict) -> None:
+    """Write data/ui_settings.json whole and atomically (tmp + replace)."""
+    import json as _json
+    import os as _os
+    import tempfile as _tempfile
+    fp = Path(__file__).resolve().parent.parent / "data" / "ui_settings.json"
+    fp.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = _tempfile.mkstemp(prefix=".ui_settings.", suffix=".tmp", dir=str(fp.parent))
+    try:
+        with _os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(_json.dumps(cur, indent=1))
+        _os.replace(tmp, str(fp))
+    except BaseException:
+        try:
+            _os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _tabs_saved() -> tuple:
+    """(the whole of data/ui_settings.json, {theme: saved hidden list}).
+
+    Settings > TABS keeps one list per theme, like the bottom bar; a
+    theme with no saved list shows its own preset. The single list that
+    older versions kept for every theme is copied, once, to the theme in use
+    when it is first read, and every other theme gets its preset back.
+    That old list itself is left as it was, so a rollback finds it. The
+    file also keeps the dashboard's tile layouts (a tile drag alone
+    never replaces a preset). A damaged file reads as nothing saved."""
+    import json as _json
+    fp = Path(__file__).resolve().parent.parent / "data" / "ui_settings.json"
+    try:
+        cur = _json.loads(fp.read_text())
+    except (OSError, ValueError):
+        return {}, {}
+    if not isinstance(cur, dict):
+        return {}, {}
+    by = cur.get("hidden_tabs_by_theme")
+    if not isinstance(by, dict):
+        by = {}
+        if isinstance(cur.get("hidden_tabs"), list):
+            by[_tabs_theme()] = cur["hidden_tabs"]
+            cur["hidden_tabs_by_theme"] = by
+            try:
+                _tabs_write(cur)
+            except OSError:
+                pass
+    out = {}
+    for t, lst in by.items():
+        if isinstance(lst, list):
+            out[str(t)] = sorted({x for x in lst if isinstance(x, str)})
+    return cur, out
+
+
+def _tabs_state(theme=None) -> dict:
+    """What Settings > TABS shows for `theme` (default: the one in use)."""
+    t = _tabs_theme(theme)
+    preset = list(_THEME_DEFAULT_HIDDEN.get(
+        t, _THEME_DEFAULT_HIDDEN[_PUBLIC_DEFAULT_THEME]))
+    _cur, by = _tabs_saved()
+    custom = t in by
+    return {"theme": t, "hidden": list(by[t]) if custom else preset,
+            "custom": custom, "preset": preset}
+
+
+def _hidden_tabs(theme=None) -> list:
+    return list(_tabs_state(theme)["hidden"])
 
 
 @app.get("/marketing", response_class=HTMLResponse)
@@ -2607,7 +2841,7 @@ async def marketing_page(request: Request):
 
 @app.get("/stream", response_class=HTMLResponse)
 async def stream_page(request: Request):
-    """homev1j: the STREAM tab — stage URL builder for OBS, chat join,
+    """The STREAM tab — stage URL builder for OBS, chat join,
     autochat toggle, clip pointer. The streamer features, advertised where
     the operator (and the kids) can actually find them."""
     gate = _room_gate_redirect("office", request)
@@ -2619,9 +2853,36 @@ async def stream_page(request: Request):
     return templates.TemplateResponse(request, "stream.html", ctx)
 
 
+@app.get("/music", response_class=HTMLResponse)
+async def music_page(request: Request):
+    """The MUSIC tab -- radio and your own music (app/music.py,
+    app/music_routes.py). Behind the office door like every page."""
+    gate = _room_gate_redirect("office", request)
+    if gate is not None:
+        return gate
+    ctx = _ctx()
+    ctx["request"] = request
+    ctx["active_tab"] = "music"
+    return templates.TemplateResponse(request, "music.html", ctx)
+
+
+@app.get("/creator", response_class=HTMLResponse)
+async def creator_page(request: Request):
+    """The Studio tab -- your releases, stamped in your logbook
+    (app/creator.py, app/creator_routes.py). Behind the office door like
+    every page. The template is releases.html."""
+    gate = _room_gate_redirect("office", request)
+    if gate is not None:
+        return gate
+    ctx = _ctx()
+    ctx["request"] = request
+    ctx["active_tab"] = "creator"
+    return templates.TemplateResponse(request, "releases.html", ctx)
+
+
 @app.get("/stage")
 async def stage_page(request: Request):
-    """homev1h: the STREAM-SAFE route. This page renders ONLY the avatar in
+    """The STREAM-SAFE route. This page renders ONLY the avatar in
     overlay posture — it cannot navigate to or render any other room, so a
     streamer's OBS browser source can never accidentally show the dashboard,
     vault, or finances on stream. Point OBS here, not at /avatar:
@@ -2646,7 +2907,7 @@ async def api_media_list(request: Request):
 
 @app.get("/api/media/stream/{name}")
 async def api_media_stream(name: str, request: Request):
-    """homev1g: range-aware local streaming so <audio>/<video> can seek.
+    """range-aware local streaming so <audio>/<video> can seek.
     Plain files from data/media — your disk, your player, no platform."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -2687,7 +2948,7 @@ async def api_media_stream(name: str, request: Request):
 
 @app.post("/api/media/upload")
 async def api_media_upload(request: Request):
-    """homev1h: STREAMED ingest — chunks go straight to disk, never through
+    """STREAMED ingest — chunks go straight to disk, never through
     RAM, with NO size cap (operator call: ingest is never restricted by
     size; your disk is the only limit). Sidecar hash written after."""
     if not _is_same_origin(request):
@@ -2699,7 +2960,7 @@ async def api_media_upload(request: Request):
     if _P(name).suffix.lower() not in media_files.ALLOWED:
         raise HTTPException(status_code=400, detail=f"unsupported extension on '{name}' "
                             f"(allowed: {', '.join(sorted(media_files.ALLOWED))})")
-    # homev1k: SANITIZE instead of reject — real-world names ("Movie (2024)
+    # SANITIZE instead of reject — real-world names ("Movie (2024)
     # [1080p].mp4", apostrophes, commas) were bouncing as 400s that read
     # like size blocks. Ingest is for what it's for: a 12-hour streamer
     # session with a messy filename walks in and gets a safe name.
@@ -2708,8 +2969,7 @@ async def api_media_upload(request: Request):
     name = stem + _P(name).suffix.lower()
     media_files.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     dest = media_files.MEDIA_DIR / name
-    # Overwatch: the 128GB cap removed a natural backstop — replace it with a
-    # real resource check. Refuse if the declared size would leave < 2GB of
+    # A real resource check: refuse if the declared size would leave < 2GB of
     # headroom, and abort mid-stream if free space runs low (a slow-drip
     # upload can't sneak past a one-time check).
     import shutil as _sh
@@ -2764,7 +3024,7 @@ async def api_media_transcribe(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/models/config")
 async def api_models_config(request: Request):
-    """homev1f: the system-wide model map — every provider (kind + base_url,
+    """The system-wide model map — every provider (kind + base_url,
     keys NEVER returned), every role binding, plus discoverable local models.
     One source of truth for the avatar, Office tasks, and future roles."""
     if not _is_same_origin(request):
@@ -2795,14 +3055,14 @@ async def api_models_role(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/lite/turn")
 async def api_lite_turn(request: Request):
-    """homev1f: one full voice turn for the in-browser (Lite) avatar.
+    """One full voice turn for the in-browser (Lite) avatar.
     Body: raw PCM WAV bytes from the browser recorder. Returns transcript,
     reply text, and base64 WAV of the spoken reply. Same-origin only; runs
     entirely on this machine (whisper + local Ollama + piper)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import lite_voice
-    # B-track: PIN-on-Lite. The avatar is the front door; the gate lives on it.
+    # The avatar is a front door too, so the PIN gate lives on it.
     if not lite_voice.token_valid(request.headers.get("x-lite-token", "")):
         raise HTTPException(status_code=401, detail="lite locked — enter your PIN on the avatar")
     import base64
@@ -2883,12 +3143,21 @@ async def api_stream_chat_set(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/lite/unlock")
 async def api_lite_unlock(request: Request, payload: dict = Body(...)):
-    """B-track PIN-on-Lite: verify the room:office PIN (house Argon2id path),
+    """Verify the office PIN (the same Argon2id check as the door) and
     mint a token for this avatar/stage. Tokens persist (hashed) so OBS
     survives restarts; revoke-all from Security."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import lite_voice
+    # First Mate opens with the room PIN you already entered at the
+    # office door this boot (a valid room:office session). Without one,
+    # the PIN is asked exactly as before.
+    if not str(payload.get("pin", "")) and payload.get("room_session"):
+        from app import room_session as _rs
+        if (_rs.room_is_gated("office") and _rs.verify_cookie(
+                "office", request.cookies.get(_rs.cookie_name("office"), ""))):
+            return lite_voice.unlock_with_room_session()
+        raise HTTPException(status_code=401, detail="enter your room PIN")
     res = lite_voice.unlock_with_pin(str(payload.get("pin", "")))
     if not res.get("ok"):
         raise HTTPException(status_code=401, detail=res.get("error"))
@@ -2936,7 +3205,7 @@ async def api_lite_model_set(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/firstmate/autolaunch")
 async def api_firstmate_autolaunch(request: Request, payload: dict = Body(...)):
-    """home3h: set auto-launch-on-start (DEFAULT OFF). Just a setting, no
+    """Set auto-launch-on-start (DEFAULT OFF). Just a setting, no
     warning."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -2948,7 +3217,7 @@ async def api_firstmate_autolaunch(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/identity/silicon_status")
 async def api_silicon_status(request: Request):
-    """home3g: RootOfTrust backend + migration status."""
+    """RootOfTrust backend + migration status."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import root_of_trust, silicon_migration
@@ -2958,10 +3227,9 @@ async def api_silicon_status(request: Request):
 
 @app.post("/api/identity/rehearse")
 async def api_silicon_rehearse(request: Request):
-    """home3g: run the rehearse-then-commit DRY RUN (rotation + recovery).
+    """Run the rehearse-then-commit DRY RUN (rotation + recovery).
     Must pass before the silicon key can become the sole signing path. This
-    changes nothing — it proves recovery works. Runs on the operator's box
-    against the real backend."""
+    changes nothing — it proves recovery works."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import root_of_trust, silicon_migration, ops_chain
@@ -2975,7 +3243,7 @@ async def api_silicon_rehearse(request: Request):
 
 @app.post("/api/identity/commit_silicon")
 async def api_silicon_commit(request: Request):
-    """home3g: commit the migration — silicon key becomes the sole signing
+    """Commit the migration — silicon key becomes the sole signing
     path, software key revoked on-chain. REFUSES unless rehearsal passed
     (the interlock). Authorized by the current device key (no master re-run)."""
     if not _is_same_origin(request):
@@ -2993,7 +3261,7 @@ async def api_silicon_commit(request: Request):
 
 @app.get("/api/social/status")
 async def api_social_status(request: Request):
-    """home1p: real per-platform connection status + live-posting gate state."""
+    """Real per-platform connection status + live-posting gate state."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import social_publish
@@ -3002,7 +3270,7 @@ async def api_social_status(request: Request):
 
 @app.post("/api/social/provider/connect")
 async def api_social_connect(request: Request, payload: dict = Body(...)):
-    """home1p: store a provider API key (Ayrshare) in the Vault.
+    """Store a provider API key (Ayrshare) in the Vault.
 
     Body: {"provider": "ayrshare", "api_key": "..."}
     """
@@ -3014,14 +3282,14 @@ async def api_social_connect(request: Request, payload: dict = Body(...)):
     if provider == "ayrshare":
         return social_publish.connect_ayrshare(api_key)
     if provider == "selfhosted":
-        # home3n: a self-hosted aggregator (Postiz/Mixpost) — store its URL.
+        # A self-hosted aggregator (Postiz/Mixpost) — store its URL.
         # Must be a local/LAN URL (operator's own host), same posture as the
         # local gen backend; not a third-party SaaS.
         if not api_key:
             return {"ok": False, "error": "self-host URL required"}
         try:
             res = secrets_vault.add_secret(name="social_selfhost_url", kind="social",
-                                           value=api_key, note="self-hosted aggregator (home3n)")
+                                           value=api_key, note="self-hosted aggregator")
             return {"ok": res.get("ok", False), "provider": "selfhosted"}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -3030,7 +3298,7 @@ async def api_social_connect(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/social/queue")
 async def api_social_queue(request: Request, payload: dict = Body(...)):
-    """home1p: enqueue a draft for publishing. Does NOT post (gated).
+    """Enqueue a draft for publishing. Does NOT post (gated).
 
     Body: {"draft_text": "...", "platforms": ["twitter","instagram"],
            "project_id": "...", "scheduled_for": <unix or null>}
@@ -3053,7 +3321,7 @@ async def api_social_queue(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/social/publish/{queue_id}")
 async def api_social_publish(queue_id: str, request: Request):
-    """home1p: attempt to publish a queued post. GATED — refuses to post
+    """Attempt to publish a queued post. GATED — refuses to post
     unless a provider is connected AND live-posting is enabled."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -3063,7 +3331,7 @@ async def api_social_publish(queue_id: str, request: Request):
 
 @app.get("/api/social/queue")
 async def api_social_queue_list(request: Request, status: str | None = None):
-    """home1p: list queued/posted items for UI display."""
+    """List queued/posted items for UI display."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import social_publish
@@ -3072,7 +3340,7 @@ async def api_social_queue_list(request: Request, status: str | None = None):
 
 @app.post("/api/mesh/self_witness")
 async def api_mesh_self_witness(request: Request, payload: dict = Body(default={})):
-    """home1s: emit a self-attested presence witness (the operator's own
+    """Emit a self-attested presence witness (the operator's own
     node recording 'I was here at T'). Lets the operator see the presence
     pipeline work today via the mock transport. Graded below peer-witnessed."""
     if not _is_same_origin(request):
@@ -3084,10 +3352,10 @@ async def api_mesh_self_witness(request: Request, payload: dict = Body(default={
 
 @app.get("/api/celestial/sky")
 async def api_celestial_sky(request: Request):
-    """home2a (Build 1): current sky positions for the lock-screen clock.
+    """Current sky positions for the lock-screen clock.
 
     Returns COMPUTED POSITIONS ONLY -- never the raw location.json
-    coordinates (Overwatch endpoint condition). Same-origin/localhost.
+    coordinates. Same-origin/localhost.
     Offline compute via Skyfield + bundled DE440s. Display only; witnesses
     nothing.
     """
@@ -3095,7 +3363,7 @@ async def api_celestial_sky(request: Request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import celestial
     def _np_clean(o):
-        # homev2c: skyfield/numpy scalars (numpy.bool_, float64) leak from
+        # skyfield/numpy scalars (numpy.bool_, float64) leak from
         # celestial payloads and 500 the JSON encoder. Deep-coerce to native
         # Python at the boundary — fixes every field, present and future.
         if isinstance(o, dict):
@@ -3113,7 +3381,7 @@ async def api_celestial_sky(request: Request):
 
 @app.get("/api/celestial/status")
 async def api_celestial_status(request: Request):
-    """home2a: ephemeris presence/checksum + whether location is set.
+    """Ephemeris presence/checksum + whether location is set.
     Returns NO raw coordinates -- only label + is_placeholder + validity."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -3130,7 +3398,7 @@ async def api_celestial_status(request: Request):
 
 @app.post("/api/celestial/location")
 async def api_celestial_set_location(request: Request, payload: dict = Body(...)):
-    """home2a: manually set the operator's location (the ONLY way it's set;
+    """Manually set the operator's location (the ONLY way it's set;
     never auto-detected). Stored locally in data/location.json."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -3145,7 +3413,7 @@ async def api_celestial_set_location(request: Request, payload: dict = Body(...)
 
 @app.get("/api/mesh/status")
 async def api_mesh_status(request: Request):
-    """home1s: mesh presence-broadcast gate + precise-location consent state."""
+    """Mesh presence-broadcast gate + precise-location consent state."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import mesh, mesh_radio
@@ -3168,7 +3436,7 @@ async def api_mesh_status(request: Request):
 
 @app.post("/api/mesh/gate")
 async def api_mesh_gate(request: Request, payload: dict = Body(...)):
-    """home1s: flip the mesh RF presence-broadcast gate. HIGH_STAKES.
+    """Flip the mesh RF presence-broadcast gate. HIGH_STAKES.
 
     Body: {"enabled": true/false, "operator_confirmed": true}
     Enabling exposes location pattern-of-life over unencrypted RF.
@@ -3183,7 +3451,7 @@ async def api_mesh_gate(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/mesh/precise_location_consent")
 async def api_mesh_precise_consent(request: Request, payload: dict = Body(...)):
-    """home1s: grant per-session precise-location consent (C2).
+    """Grant per-session precise-location consent (C2).
 
     Body: {"operator_confirmed": true}
     Per-session only -- cleared on restart or when the broadcast gate
@@ -3196,7 +3464,7 @@ async def api_mesh_precise_consent(request: Request, payload: dict = Body(...)):
     return mesh.grant_precise_location_consent(operator_confirmed=confirmed)
 
 
-# ---- v6e: LoRa mesh Radio panel (hom3meshlive1) -----------------------------
+# ---- LoRa mesh Radio panel -----------------------------
 # Detect/connect/status/gate/message-carrying over the shared transport.
 # Every operate action is gated in mesh_radio + the transport; these routes
 # are same-origin only and never bypass a gate.
@@ -3297,21 +3565,19 @@ async def api_mesh_radio_announce_now(request: Request):
 
 @app.post("/api/mesh/radio/message_carrying")
 async def api_mesh_radio_message_carrying(request: Request, payload: dict = Body(...)):
-    """S7 Phase B flip. Experimental; default OFF. Turning ON requires
-    operator_confirmed AND green prerequisites (gate on, radio available,
-    config verified). Turning OFF always succeeds."""
+    """Messages over LoRa: turning it on is refused, radio or
+    not, and the answer says why (app/mesh_radio.py, LORA_MESSAGES_WHY).
+    Turning it off always succeeds."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import mesh_radio
     t = mesh_radio.get_transport()
     on = bool(payload.get("enabled"))
     confirmed = bool(payload.get("operator_confirmed"))
-    if t is None and on:
-        return {"ok": False, "error": "connect the radio first"}
     return mesh_radio.set_message_carrying(t, on, operator_confirmed=confirmed)
 
 
-# ---- v6h: Iridium SBD satellite (real driver, not a stub) --------------
+# ---- Iridium SBD satellite ----------------------------------------
 @app.get("/api/sat/ports")
 async def api_sat_ports(request: Request):
     if not _is_same_origin(request):
@@ -3467,7 +3733,7 @@ async def api_campaigns_draft(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/social/auto_draft")
 async def api_social_auto_draft(request: Request, payload: dict = Body(...)):
-    """home1z: auto-draft a post for a topic and queue it (gated)."""
+    """auto-draft a post for a topic and queue it (gated)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import social_publish
@@ -3481,7 +3747,7 @@ async def api_social_auto_draft(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/social/run_due")
 async def api_social_run_due(request: Request):
-    """home1z: publish all due scheduled posts (each still gated)."""
+    """Publish all due scheduled posts (each still gated)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import social_publish
@@ -3490,7 +3756,7 @@ async def api_social_run_due(request: Request):
 
 @app.post("/api/social/gate/kill")
 async def api_social_gate_kill(request: Request):
-    """home1t (Overwatch item 7): emergency kill-switch. Immediately
+    """Emergency kill-switch. Immediately
     closes the live-posting gate. No confirmation handshake -- closing
     is always safe. Reachable from the dashboard primary surface."""
     if not _is_same_origin(request):
@@ -3501,7 +3767,7 @@ async def api_social_gate_kill(request: Request):
 
 @app.post("/api/social/verify/{queue_id}")
 async def api_social_verify(queue_id: str, request: Request):
-    """home1t (Overwatch item 4): independent post-publication verification."""
+    """Independent post-publication verification."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import social_publish
@@ -3510,12 +3776,10 @@ async def api_social_verify(queue_id: str, request: Request):
 
 @app.post("/api/social/gate")
 async def api_social_gate(request: Request, payload: dict = Body(...)):
-    """home1p: flip the live-posting gate. HIGH_STAKES.
+    """Flip the live-posting gate. HIGH_STAKES.
 
     Body: {"enabled": true/false, "operator_confirmed": true}
-    Requires operator_confirmed=true. Per operator policy, enabling
-    live posting also requires an Overwatch security pass (process gate,
-    not enforced in code — the UI surfaces the requirement).
+    Requires operator_confirmed=true.
     """
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -3527,7 +3791,7 @@ async def api_social_gate(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/media/gen/status")
 async def api_media_gen_status(request: Request):
-    """home2p: which generation backends are available (no generation)."""
+    """Which generation backends are available (no generation)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import media_gen
@@ -3536,8 +3800,8 @@ async def api_media_gen_status(request: Request):
 
 @app.post("/api/media/gen/connect")
 async def api_media_gen_connect(request: Request, payload: dict = Body(...)):
-    """home2p: store the cloud gen provider + key (Vault). TOS review
-    (no training-rights/retention) is the operator+Overwatch gate BEFORE this."""
+    """Store the cloud gen provider + key (Vault). Reading the
+    provider's terms comes BEFORE this."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import media_gen
@@ -3550,7 +3814,7 @@ async def api_media_gen_connect(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/media/gen/session_consent")
 async def api_media_gen_session_consent(request: Request):
-    """home2p: operator accepts cloud egress FOR THIS SESSION (expires).
+    """Operator accepts cloud egress FOR THIS SESSION (expires).
     Not a permanent default -- the only friction-reduction allowed."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -3560,7 +3824,7 @@ async def api_media_gen_session_consent(request: Request):
 
 @app.post("/api/media/gen/generate")
 async def api_media_gen_generate(request: Request, payload: dict = Body(...)):
-    """home2p: generate (or edit/upscale/extend) media via the two-gate model.
+    """Generate (or edit/upscale/extend) media via the two-gate model.
 
     Resolves the backend: local if available (no egress), else cloud ONLY
     with explicit per-use confirmation (operator_confirmed) or active
@@ -3586,11 +3850,9 @@ async def api_media_gen_generate(request: Request, payload: dict = Body(...)):
         raise HTTPException(status_code=400, detail="prompt required")
 
     decision = await media_gen.resolve_backend(req)
-    # The gate decision is returned to the caller. Actual backend calls
-    # (local ComfyUI round-trip / cloud API) execute on the operator's box
-    # where a backend + network exist; this endpoint enforces the gate and
-    # records the result when the caller submits generated bytes via
-    # /api/media/gen/record. We never call cloud here without a "cloud"
+    # The gate decision is returned to the caller. HOM3 makes no
+    # backend call here: this endpoint only applies the gate, and
+    # /api/media/gen/record keeps a result the caller hands in. We never call cloud here without a "cloud"
     # decision, and never auto-escalate a cloud_blocked into a call.
     return {"ok": decision["backend"] in ("local", "cloud"),
             "decision": decision}
@@ -3598,7 +3860,7 @@ async def api_media_gen_generate(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/media/gen/record")
 async def api_media_gen_record(request: Request, payload: dict = Body(...)):
-    """home2p: record a completed generation into the Library + chain
+    """Record a completed generation into the Library + chain
     (salted prompt commitment). Pipeline-of-record stays sovereign even if
     cloud generated it. Body: {prompt, params, output_b64, output_filename,
     media_kind, gen_source, cloud_provider}"""
@@ -3743,7 +4005,11 @@ async def api_system_info():
     Used by the launch overlay and any UI that wants ground-truth state
     instead of hardcoded names."""
     installed = await ollama_client.list_models()
+    from app import sec_tools as _st
+    from app.version import VERSION as _version
     return {
+        "version": _version,
+        "airgap": _st.airgap_on(),
         "local_model": settings.local_model,
         "cloud_model": settings.cloud_model,
         "ollama_base_url": settings.ollama_base_url,
@@ -3754,7 +4020,7 @@ async def api_system_info():
     }
 
 
-# v10: backup & restore -------------------------------------------------------
+# Backup & restore -------------------------------------------------------
 
 @app.get("/api/backup/status")
 async def api_backup_status():
@@ -3788,7 +4054,7 @@ async def api_backup_delete(filename: str = Form(...), tier: str = Form(...)):
     return result
 
 
-# v15: External mirror + fingerprint inspection -----------------------------
+# External mirror + fingerprint inspection -----------------------------
 
 @app.post("/api/backup/mirror")
 async def api_backup_mirror(path: str = Form("")):
@@ -3836,7 +4102,7 @@ async def api_pick_fingerprint(pick_id: str):
 @app.get("/api/arena/strategy_summary")
 async def api_strategy_summary():
     """Aggregate Paulie strategy performance: hit rate + ROI per strategy.
-    v16: pulls from arena_strategy_state (fast cached metrics)."""
+    Pulls from arena_strategy_state (fast cached metrics)."""
     from app import capital_allocator
     capital_allocator.recalculate_all_performance()
     rows = capital_allocator.list_strategies()
@@ -3881,7 +4147,7 @@ async def api_strategy_picks(strategy_name: str, limit: int = 50):
 
 @app.get("/api/arena/strategies/diagnostics")
 async def api_strategies_diagnostics():
-    """v19: For each strategy, what WOULD it pick right now?
+    """For each strategy, what WOULD it pick right now?
     Returns top candidate per strategy without actually picking.
     Lets you see why silent strategies aren't picking."""
     from app import strategies as strat_module
@@ -3926,7 +4192,7 @@ async def api_strategies_diagnostics():
 
 @app.post("/api/arena/strategies/{strategy_name}/preview")
 async def api_strategy_preview(strategy_name: str, params_json: str = Form(...)):
-    """v19: Preview how many candidates a strategy WOULD find with new params.
+    """Preview how many candidates a strategy WOULD find with new params.
     Doesn't save anything - just runs scoring with the proposed params."""
     import json as _j
     from app import strategies as strat_module
@@ -3957,7 +4223,7 @@ async def api_strategy_preview(strategy_name: str, params_json: str = Form(...))
         return {"ok": False, "error": str(exc)}
 
 
-# v11: Polymarket -------------------------------------------------------------
+# Polymarket -------------------------------------------------------------
 
 @app.get("/api/polymarket/snapshot")
 async def api_polymarket_snapshot():
@@ -4026,7 +4292,7 @@ async def partial_polymarket_full(request: Request):
     return templates.TemplateResponse(request, "_polymarket_full.html", ctx)
 
 
-# ---------- v12 ARENA --------------------------------------------------------
+# ---------- ARENA --------------------------------------------------------
 
 @app.get("/api/arena/{account_id}")
 async def api_arena_account(account_id: str):
@@ -4090,7 +4356,7 @@ async def api_arena_paulie_auto_pick():
     return await arena.paulie_auto_pick(force=False)
 
 
-# v13 backwards-compat alias for any old client/JS still calling /arbie/auto_pick
+# Alias for an old client still calling /arbie/auto_pick
 @app.post("/api/arena/arbie/auto_pick")
 async def api_arena_arbie_auto_pick_legacy():
     return await arena.paulie_auto_pick(force=False)
@@ -4098,13 +4364,10 @@ async def api_arena_arbie_auto_pick_legacy():
 
 @app.get("/partials/arena_dashboard_tile", response_class=HTMLResponse)
 async def partial_arena_dashboard_tile(request: Request):
-    """home0f: gracefully handle empty arena state (fresh install with
-    no v22b data migrated).
+    """The dashboard's arena tile; a new install may have no accounts yet.
 
-    home1q: run the two mark_to_market calls concurrently instead of
-    sequentially. Combined with the single-price cache in arena.py, this
-    addresses the 2-4s arena_dashboard_tile latency the home1m
-    request-timing middleware surfaced.
+    Run the two mark_to_market calls concurrently instead of
+    sequentially, on top of the single-price cache in arena.py.
     """
     import asyncio as _asyncio
     paul_r, paulie_r = await _asyncio.gather(
@@ -4123,10 +4386,15 @@ async def partial_arena_dashboard_tile(request: Request):
 
 @app.get("/paul", response_class=HTMLResponse)
 async def paul_page(request: Request):
+    # The Trade room's PIN (room:paul) is asked for here, as the
+    # Vault's and Comms' are on their pages.
+    gate = _room_gate_redirect("paul", request)
+    if gate is not None:
+        return gate
     ctx = _ctx()
     ctx["request"] = request
     ctx["account_id"] = arena.PAUL_ACCOUNT_ID
-    ctx["account_name"] = "Paul"
+    ctx["account_name"] = "Trader"
     ctx["is_auto"] = False
     ctx["active_tab"] = "paul"
     return templates.TemplateResponse(request, "arena_account.html", ctx)
@@ -4147,13 +4415,13 @@ async def paulie_page(request: Request):
 # Legacy /arbie redirects to /paulie so old bookmarks still work
 @app.get("/arbie", response_class=HTMLResponse)
 async def arbie_page_legacy(request: Request):
-    """v14: 'Arbie' name moved to the DeFi arb engine (currently the /arby tab).
+    """'Arbie' name moved to the DeFi arb engine (currently the /arby tab).
     Legacy /arbie URL redirects to /paulie since that's where the prediction-market
     bot now lives."""
     return RedirectResponse(url="/paulie", status_code=302)
 
 
-# ---------- v14 RESEARCH TAB -------------------------------------------------
+# ---------- RESEARCH TAB -------------------------------------------------
 
 @app.get("/research", response_class=HTMLResponse)
 async def research_page(request: Request):
@@ -4165,9 +4433,8 @@ async def research_page(request: Request):
 
 @app.get("/vc", response_class=HTMLResponse)
 async def vc_page(request: Request):
-    """v20a: dedicated VC tab. Sector velocity + deep-dive on top, full
-    database table at bottom. Avoids the long-table-pushes-tools-down
-    problem we had on Research."""
+    """The VC tab. Sector velocity + deep-dive on top, full
+    database table at bottom."""
     ctx = _ctx()
     ctx["request"] = request
     ctx["active_tab"] = "vc"
@@ -4226,7 +4493,7 @@ async def api_news_items(feed_id: str = "cnbc_top", limit: int = 20):
     return await research.news_feed(feed_id=feed_id, limit=limit)
 
 
-# ---------- v17 DEX foundation API -----------------------------------------
+# ---------- DEX foundation API -----------------------------------------
 
 @app.get("/api/dex/chains")
 async def api_dex_chains():
@@ -4300,7 +4567,7 @@ async def api_dex_spread(pair: str = "WETH/USDC"):
     return await dex.cross_chain_spread(pair)
 
 
-# ---------- v18 RESEARCH EXTRAS --------------------------------------------
+# ---------- RESEARCH EXTRAS --------------------------------------------
 
 @app.get("/api/research/polymarket_trending")
 async def api_polymarket_trending(top_n: int = 15):
@@ -4316,7 +4583,7 @@ async def api_whales(top_n: int = 15):
 
 @app.get("/api/research/top_wallets")
 async def api_top_wallets(top_n: int = 50, hours: int = 24):
-    """home2f: top-N most-profitable wallets this month + recent-entry
+    """top-N most-profitable wallets this month + recent-entry
     alerts. Drives the Paulie top-50 chart + whale-follow strategy."""
     return await research_extras.get_top_profit_wallets(top_n=top_n, hours=hours)
 
@@ -4372,11 +4639,11 @@ async def api_vc_ingest_now():
     return await vc_database.ingest_form_d_daily()
 
 
-# ---------- v22 VC ENRICHMENT --------------------------------------------
+# ---------- VC ENRICHMENT --------------------------------------------
 
 @app.post("/api/vc/backfill_form_d")
 async def api_vc_backfill_form_d(limit: int = Form(1000)):
-    """v22: One-shot enrichment. Walks existing Form D filings and parses
+    """One-shot enrichment. Walks existing Form D filings and parses
     each primary_doc.xml from SEC. Populates reg_d_details + backfills
     amount/investor fields on vc_rounds. Throttled to SEC's 10 req/s limit.
     Limit defaults to 1000; pass smaller for incremental runs."""
@@ -4475,7 +4742,7 @@ async def api_vc_fund_ingest_13f(fund_id: str):
     return await vc_database.ingest_13f_for_fund(cik)
 
 
-# ---------- v19 MESSAGES TAB + WATCHLIST + OPPORTUNITIES ---------------------
+# ---------- MESSAGES TAB + WATCHLIST + OPPORTUNITIES ---------------------
 
 @app.get("/messages", response_class=HTMLResponse)
 async def messages_page(request: Request):
@@ -4571,7 +4838,7 @@ async def api_opportunities_scan():
     return await opp_module.scan_all_pairs()
 
 
-# ---------- v20 EOD REPORT + DIGEST ----------------------------------------
+# ---------- EOD REPORT + DIGEST ----------------------------------------
 
 @app.get("/api/eod/today")
 async def api_eod_today():
@@ -4595,7 +4862,7 @@ async def api_eod_generate(force: bool = Form(False), include_digest: bool = For
     return await eod_report.generate_eod_report(force=force, include_digest=include_digest)
 
 
-# ---------- v20b VALIDATOR + CATALOG VERIFY -------------------------------
+# ---------- VALIDATOR + CATALOG VERIFY -------------------------------
 
 @app.get("/api/dex/validate_pool")
 async def api_dex_validate_pool(chain: str, pool_address: str,
@@ -4614,11 +4881,11 @@ async def api_dex_validate_catalog():
 @app.post("/api/dex/verify_catalog")
 async def api_dex_verify_catalog():
     """Check token0/token1 labels in catalog against on-chain truth.
-    Catches the ARB/WETH-style swapped-labels bug."""
+    Catches swapped labels."""
     return await dex.verify_full_catalog()
 
 
-# ---------- v20b QUICK-WATCH (one-click watchlist add from research) -------
+# ---------- QUICK-WATCH (one-click watchlist add from research) -------
 
 @app.post("/api/watchlist/quick_add")
 async def api_watchlist_quick_add(
@@ -4640,23 +4907,19 @@ async def api_watchlist_quick_add(
                                threshold_value, params)
 
 
-# ---------- v20c SYSTEM POWER CONTROLS -------------------------------------
+# ---------- SYSTEM POWER CONTROLS -------------------------------------
 # UI buttons hit these to gracefully shut down or hard-kill the app.
 # Same-origin check via Referer prevents stray curl from killing the console.
 
 def _is_same_origin(request: Request) -> bool:
     """Allow only requests originating from the dashboard itself.
 
-    home0h: tightened per Overwatch Sprint 2 findings on home0g.
-    - Referer check now parses URL properly (netloc match), not substring.
-      Previous substring check would accept a maliciously-crafted Referer
-      header like http://attacker.com/?fake=127.0.0.1:8888 if any other
-      check happened to miss.
-    - Origin check now exact-matches against (f"http://{host}",
-      f"https://{host}") rather than endswith(). Previous endswith would
-      theoretically accept hostnames like malicious127.0.0.1:8888.
+    - The Referer's URL is parsed and its host and port compared. This
+      machine's address elsewhere in that URL does not count.
+    - The Origin must be exactly http://<host> or https://<host>. A longer
+      name that ends in it does not count.
 
-    home0g rationale preserved: accept ANY of:
+    Accept ANY of:
       1. Referer with matching scheme+netloc
       2. Origin exactly http://<host> or https://<host>
       3. Loopback connection (127.0.0.1 / ::1 / localhost) without
@@ -4721,27 +4984,30 @@ def _is_same_origin(request: Request) -> bool:
 async def api_system_shutdown(request: Request):
     """Graceful shutdown: emits killswitch/v1, flushes response, exits.
 
-    home0g rewrite: previous version sent SIGINT to trigger uvicorn
-    graceful shutdown. SIGINT made uvicorn wait for in-flight requests
-    to finish — but the shutdown request itself is in-flight, so it
-    deadlocked. Operator clicked Power Down and the app hung.
-
-    New behavior: emit chain event synchronously, schedule os._exit(0)
-    after a 600ms response flush delay. uvicorn doesn't get a chance
-    to do graceful drain, but we already flushed the chain event and
-    the operator explicitly asked to shut down.
+    Emits the chain event synchronously, then schedules os._exit(0) after a
+    600ms response flush delay. uvicorn doesn't get a chance to do graceful
+    drain, but the chain event is already flushed and the operator
+    explicitly asked to shut down.
 
     Bounded: exit guaranteed within 1 second of the API call.
     """
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     db.log_event("system", "info", "Shutdown requested from UI (bounded)")
+    # The programs HOM3 started stop first (app/child_procs.py; a
+    # moment to close, then forced), and the entry names them
+    try:
+        from app import child_procs
+        _stopped = child_procs.stop_all("shutdown", grace=0.3)
+    except Exception:
+        _stopped = []
     try:
         from app import ops_chain
         ops_chain.emit("killswitch/v1", {
             "mode": "graceful",
             "source": "ui",
             "client_ip": request.client.host if request.client else None,
+            "stopped": _stopped,
         })
     except Exception:
         pass
@@ -4758,19 +5024,27 @@ async def api_system_shutdown(request: Request):
 async def api_system_kill(request: Request):
     """Hard kill: os._exit(1) immediately after response flush.
 
-    home0g: behavior unchanged from kernel standpoint; UI side now
+    Behavior unchanged from kernel standpoint; UI side now
     handles fire-and-don't-wait so the browser doesn't hang on the
     response that comes back ~200ms before the process dies.
     """
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     db.log_event("system", "warn", "HARD KILL requested from UI")
+    # The programs HOM3 started stop first, at once (app/child_procs.py),
+    # and the entry names them
+    try:
+        from app import child_procs
+        _stopped = child_procs.stop_all("kill", hard=True)
+    except Exception:
+        _stopped = []
     try:
         from app import ops_chain
         ops_chain.emit("killswitch/v1", {
             "mode": "hard",
             "source": "ui",
             "client_ip": request.client.host if request.client else None,
+            "stopped": _stopped,
         })
     except Exception:
         pass
@@ -4784,7 +5058,7 @@ async def api_system_kill(request: Request):
 
 @app.post("/api/system/force_kill")
 async def api_system_force_kill(request: Request):
-    """home1f: NUCLEAR — terminate immediately, no chain emit, no logging,
+    """NUCLEAR — terminate immediately, no chain emit, no logging,
     no waiting for in-flight requests.
 
     Sovereignty primitive. The operator must always be able to terminate
@@ -4815,10 +5089,18 @@ async def api_system_force_kill(request: Request):
         _os._exit(137)  # 128 + SIGKILL convention
 
     _t.Thread(target=_kill_thread, daemon=True).start()
+    # Stop the programs HOM3 started, and leave a note so the next
+    # unlock records this force-kill (nothing goes to the logbook now).
+    # The thread above exits at 150 ms whatever this does.
+    try:
+        from app import child_procs
+        child_procs.force_stop("ui")
+    except Exception:
+        pass
     return {"ok": True, "action": "force_kill_initiated", "exit_in_ms": 150}
 
 
-# ---------- v20 EARNINGS CALENDAR -----------------------------------------
+# ---------- EARNINGS CALENDAR -----------------------------------------
 
 @app.get("/api/research/earnings")
 async def api_earnings(symbol: str):
@@ -4832,7 +5114,7 @@ async def api_earnings_batch(symbols: str):
     return await research.earnings_calendar_batch(syms[:20])
 
 
-# ---------- v20 PAULIE PROFIT-TAKING --------------------------------------
+# ---------- PAULIE PROFIT-TAKING --------------------------------------
 
 @app.post("/api/arena/picks/{pick_id}/sell")
 async def api_pick_sell(pick_id: str, override_price: float = Form(None)):
@@ -4848,29 +5130,29 @@ async def api_auto_take_profits():
 
 @app.post("/api/arena/picks/{pick_id}/force_resolve")
 async def api_pick_force_resolve(pick_id: str, outcome: str = Form(...)):
-    """v22: Manual override -- mark pick resolved with explicit YES/NO/CANCEL.
+    """Manual override -- mark pick resolved with explicit YES/NO/CANCEL.
     Use when auto-detection misses a resolution and snapshot has fallen off."""
     return await arena.force_resolve_pick(pick_id, outcome)
 
 
 @app.post("/api/arena/detect_settled")
 async def api_detect_settled():
-    """v22: Manual trigger for the settled-market detector. Also runs every 10 min."""
+    """Manual trigger for the settled-market detector. Also runs every 10 min."""
     return await arena.detect_and_resolve_settled_markets()
 
 
-# ---------- v20 TECHCRUNCH VC INGEST ---------------------------------------
+# ---------- TECHCRUNCH VC INGEST ---------------------------------------
 
 @app.post("/api/vc/techcrunch_ingest_now")
 async def api_vc_techcrunch_ingest_now():
     return await vc_database.ingest_techcrunch_daily()
 
 
-# ---------- v13 SECRETS VAULT ------------------------------------------------
+# ---------- SECRETS VAULT ------------------------------------------------
 
 @app.get("/room/{room}/unlock", response_class=HTMLResponse)
 async def room_unlock_page(room: str, request: Request, next: str = "/"):
-    """home3d: the per-room PIN gate page. Shown when a gated room is opened
+    """The per-room PIN gate page. Shown when a gated room is opened
     without a valid room session. Operator enters the room PIN -> session
     cookie -> redirect to the room."""
     from app import room_session
@@ -4878,7 +5160,11 @@ async def room_unlock_page(room: str, request: Request, next: str = "/"):
         return RedirectResponse(url="/", status_code=302)
     label = {"library": "Library", "vault": "Vault", "comms": "Comms",
              "media": "Media", "paul": "Trade"}.get(room, room.title())
-    safe_next = next if next.startswith("/") else "/"
+    # Only a plain path on this HOM3 -- never //other.host, and no
+    # character that could break out of the quoted string it is written
+    # into below (a crafted link could run script after your PIN).
+    import re as _re_next
+    safe_next = next if _re_next.fullmatch(r"/(?!/)[A-Za-z0-9/_\-.~%?=&+]*", next or "") else "/"
     return HTMLResponse(f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <title>HOM3 // {label} locked</title>
 <style>body{{background:#0a0e14;color:#d8d8d8;font-family:'JetBrains Mono',monospace;
@@ -4910,7 +5196,7 @@ async function go(){{
 
 @app.post("/api/distribution/record")
 async def api_distribution_record(request: Request, payload: dict = Body(...)):
-    """homev2l: witness a release distribution into the chain. Paste the
+    """Witness a release distribution into the chain. Paste the
     ledger entry hom3_dist.py prints (recipient, sha256, build_id) — the
     chain then proves who received which artifact, when. Attribution is
     the protection model; this is its record."""
@@ -4930,14 +5216,22 @@ async def api_distribution_record(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/eula")
 async def api_eula(request: Request):
-    """Serve the verbatim EULA text for the first-run acceptance gate."""
+    """Serve the verbatim license text for the first-run acceptance gate: the
+    EULA first where the copy has one (the official zip), then the license."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
-    lic = Path(__file__).resolve().parent.parent / "LICENSE.txt"
-    try:
-        return PlainTextResponse(lic.read_text(encoding="utf-8"))
-    except OSError:
+    root = Path(__file__).resolve().parent.parent
+    texts = []
+    for name in ("EULA.txt", "LICENSE.txt"):
+        try:
+            texts.append(name + "\n\n" + (root / name).read_text(encoding="utf-8").strip())
+        except FileNotFoundError:
+            continue
+        except (OSError, UnicodeDecodeError):
+            raise HTTPException(status_code=500, detail=name + " could not be read")
+    if not texts:
         raise HTTPException(status_code=404, detail="license text not found")
+    return PlainTextResponse(("\n\n" + "=" * 72 + "\n\n").join(texts) + "\n")
 
 
 @app.post("/api/setup/accept_eula")
@@ -4968,7 +5262,7 @@ async def keepsake_page(request: Request):
 
 @app.get("/setup", response_class=HTMLResponse)
 async def setup_page(request: Request):
-    """homev2o: FIRST-RUN onboarding — exists ONLY while no office PIN is
+    """FIRST-RUN onboarding — exists ONLY while no office PIN is
     set. The moment a PIN exists this page seals itself and Settings
     (PIN-gated) takes over. Solves the chicken-and-egg: intuitive set-PIN
     + set-keys + voice, natively in the browser, before any gate arms."""
@@ -4989,27 +5283,43 @@ async def api_setup_pin(request: Request, payload: dict = Body(...)):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import pin as _pin
     new = str(payload.get("pin", "")).strip()
-    if len(new) < 4:
-        raise HTTPException(status_code=400, detail="PIN must be at least 4 characters")
+    if len(new) < _pin.MIN_NEW_PIN_LEN:
+        raise HTTPException(status_code=400, detail="PIN must be at least %d characters"
+                            % _pin.MIN_NEW_PIN_LEN)
     with db.connect() as conn:
         if _pin.is_set(conn, "room:office"):
             raise HTTPException(status_code=409,
                                 detail="office PIN already set — change it in Settings")
         _pin.set_pin(conn, "room:office", new)
-    return {"ok": True}
+    # Creating the PIN is the first sign-in. The office browser gate
+    # engages the moment a PIN exists, so without this cookie the rest of
+    # the setup page (step 2b's key ceremony included) answered 401.
+    # The vault key is provisioned under the new PIN here, not at the door.
+    from app import office_session as _osess
+    try:
+        from app import secrets_vault as _sv
+        _vault_state = _sv.on_pin_unlock(new)
+    except Exception:
+        _vault_state = {"ok": False, "error": "vault hook failed"}
+    resp = JSONResponse({"ok": True, "vault": _vault_state})
+    resp.set_cookie(key=_osess.COOKIE_NAME, value=_osess.issue_cookie(),
+                    httponly=True, samesite="strict",
+                    max_age=_osess._lifetime_hours() * 3600, path="/")
+    return resp
 
 
 @app.post("/api/setup/keys")
 async def api_setup_keys(request: Request, payload: dict = Body(...)):
-    """First-run only: write provider keys to .env (local file, preserved
-    by updates, never leaves the machine) + live env so no restart needed.
-    After the PIN exists, key changes go through gated Settings."""
+    """The setup page's step 3: write provider keys to .env (local file,
+    preserved by updates) + live env so no restart needed. Step 2 has set
+    the PIN by then, so from there on this needs the signed-in session."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
+    from app import office_session as _osess
     from app import pin as _pin
     with db.connect() as conn:
-        if _pin.is_set(conn, "room:office"):
-            raise HTTPException(status_code=409, detail="setup is sealed — use Settings")
+        if _pin.is_set(conn, "room:office") and not _osess.is_authenticated(request):
+            raise HTTPException(status_code=401, detail="sign in at the office door first")
     allowed = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "RUNWAY_API_KEY")
     envfile = Path(__file__).resolve().parent.parent / ".env"
     try:
@@ -5033,7 +5343,7 @@ async def api_setup_keys(request: Request, payload: dict = Body(...)):
 
 VOICE_CATALOG = {
     "en_US-amy-medium":    "en/en_US/amy/medium/en_US-amy-medium",
-    "en_US-lessac-medium": "en/en_US/lessac/medium/en_US-lessac-medium",
+    "en_US-ljspeech-high": "en/en_US/ljspeech/high/en_US-ljspeech-high",
     "en_US-ryan-high":     "en/en_US/ryan/high/en_US-ryan-high",
     "en_GB-alan-medium":   "en/en_GB/alan/medium/en_GB-alan-medium",
 }
@@ -5065,6 +5375,35 @@ async def api_voice_select(request: Request, payload: dict = Body(...)):
     return {"ok": True, "selected": name}
 
 
+def _download_checked(url: str, dest: Path, why: str, sha256: str = "") -> None:
+    """One file, through the egress guard, every redirect included. It becomes
+    `dest` only when it is complete and, where its SHA-256 is known, only if
+    it is that file."""
+    import hashlib
+    import os as _os
+    from app import egress_guard, net
+    egress_guard.check(url, why=why)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    digest = hashlib.sha256()
+    try:
+        with net.guarded_client(follow_redirects=True, timeout=600) as client, client.stream("GET", url) as r:
+            if r.status_code >= 400:
+                raise HTTPException(status_code=502, detail=f"{dest.name}: HTTP {r.status_code}")
+            with part.open("wb") as f:
+                for chunk in r.iter_bytes(1 << 20):
+                    digest.update(chunk)
+                    f.write(chunk)
+        if sha256 and digest.hexdigest() != sha256:
+            raise HTTPException(status_code=502, detail=f"{dest.name}: this is not the expected file, so it was not kept")
+        _os.replace(part, dest)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502,
+                            detail=f"{dest.name}: no download ({exc.__class__.__name__}); check the network")
+    finally:
+        part.unlink(missing_ok=True)
+
+
 @app.post("/api/voice/fetch")
 async def api_voice_fetch(request: Request, payload: dict = Body(...)):
     """Download a catalog voice (explicit click, egress-guarded)."""
@@ -5073,23 +5412,15 @@ async def api_voice_fetch(request: Request, payload: dict = Body(...)):
     name = str(payload.get("voice", ""))[:64]
     if name not in VOICE_CATALOG:
         raise HTTPException(status_code=400, detail="unknown voice")
-    from app import lite_voice, egress_guard
-    import httpx
+    from app import lite_voice
     vdir = lite_voice._models_root() / "piper" / "voices"
-    vdir.mkdir(parents=True, exist_ok=True)
     base = "https://huggingface.co/rhasspy/piper-voices/resolve/main/" + VOICE_CATALOG[name]
     for ext in (".onnx", ".onnx.json"):
         dest = vdir / (name + ext)
         if dest.exists():
             continue
-        url = base + ext
-        egress_guard.check(url, why="voice download (explicit settings choice)")
-        with httpx.stream("GET", url, follow_redirects=True, timeout=600) as r:
-            if r.status_code >= 400:
-                raise HTTPException(status_code=502, detail=f"{name}{ext}: HTTP {r.status_code}")
-            with dest.open("wb") as f:
-                for chunk in r.iter_bytes(1 << 20):
-                    f.write(chunk)
+        await asyncio.to_thread(_download_checked, base + ext, dest,
+                                "voice download (explicit settings choice)")
     return {"ok": True, "voice": name}
 
 
@@ -5145,42 +5476,38 @@ async def api_setup_voice_status(request: Request):
 @app.post("/api/setup/voice_fetch")
 async def api_setup_voice_fetch(request: Request):
     """Download the whisper + piper models (~200MB) — explicit user click,
-    disclosed egress, airgap-guarded. Fixes 'whisper didn't have a model'
-    even when the installer step was skipped."""
+    disclosed egress, airgap-guarded. For when the installer's voice step
+    was skipped."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
-    from app import lite_voice, egress_guard
-    import httpx
+    from app import lite_voice
     root = lite_voice._models_root()
     targets = [
         ("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin",
-         root / "whisper" / "ggml-base.en.bin"),
+         root / "whisper" / "ggml-base.en.bin",
+         "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"),
         ("https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx",
-         root / "piper" / "voices" / "en_US-amy-medium.onnx"),
+         root / "piper" / "voices" / "en_US-amy-medium.onnx",
+         "b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18"),
         ("https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx.json",
-         root / "piper" / "voices" / "en_US-amy-medium.onnx.json"),
+         root / "piper" / "voices" / "en_US-amy-medium.onnx.json",
+         "95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77"),
     ]
     got = []
-    for url, dest in targets:
+    for url, dest, sha in targets:
         if dest.exists():
             got.append(dest.name)
             continue
-        egress_guard.check(url, why="voice model download (explicit setup choice)")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with httpx.stream("GET", url, follow_redirects=True, timeout=600) as r:
-            if r.status_code >= 400:
-                raise HTTPException(status_code=502, detail=f"{dest.name}: HTTP {r.status_code}")
-            with dest.open("wb") as f:
-                for chunk in r.iter_bytes(1 << 20):
-                    f.write(chunk)
+        await asyncio.to_thread(_download_checked, url, dest,
+                                "voice model download (explicit setup choice)", sha)
         got.append(dest.name)
     return {"ok": True, "fetched": got}
 
 
 @app.get("/api/license/status")
 async def api_license_status(request: Request):
-    """homev2i: offline license display (EULA §12.1) — Jarvis verifier
-    (hom3keys1), my wiring. Read-only; never alters function."""
+    """Offline license display (EULA §12.1). Read-only; never alters
+    function."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import license_verify
@@ -5190,7 +5517,7 @@ async def api_license_status(request: Request):
 
 @app.get("/api/room/{room}/status")
 async def api_room_status(room: str, request: Request):
-    """homev2c: does this room have a PIN set? Drives the launch-overlay
+    """Does this room have a PIN set? Drives the launch-overlay
     lock (the page that always shows asks for the PIN when one exists)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -5204,7 +5531,7 @@ async def api_room_status(room: str, request: Request):
 
 @app.post("/api/room/{room}/unlock")
 async def api_room_unlock(room: str, request: Request, payload: dict = Body(...)):
-    """home3d: verify the room PIN, issue the room session cookie."""
+    """Verify the room PIN, issue the room session cookie."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import room_session, pin as _pin
@@ -5212,7 +5539,7 @@ async def api_room_unlock(room: str, request: Request, payload: dict = Body(...)
         raise HTTPException(status_code=404, detail="unknown room")
     scope = f"room:{room}"
     pin_val = (payload.get("pin") or "").strip()
-    # home3d: Settings is gated at the MASTER level (like the chain) -- it
+    # Settings is gated at the MASTER level (like the chain) -- it
     # verifies against the home master PIN, not a separate settings PIN.
     if room == "settings":
         try:
@@ -5236,8 +5563,9 @@ async def api_room_unlock(room: str, request: Request, payload: dict = Body(...)
     except _pin.PinError as e:
         raise HTTPException(status_code=401, detail=str(e))
     signer_woke = False
+    vault_state = None
     if room == "office":
-        # homev2f: ONE ceremony. The office door and the chain's session
+        # ONE ceremony. The office door and the chain's session
         # signer were two separate locks — people passed the door while the
         # pen stayed locked, and every witness emission silently skipped
         # (ingest with no chain events for days). If the home master PIN
@@ -5251,16 +5579,43 @@ async def api_room_unlock(room: str, request: Request, payload: dict = Body(...)
                 signer_woke = bool(r.get("ok", r.get("ready", False))) if isinstance(r, dict) else False
         except Exception:
             signer_woke = False
-    resp = JSONResponse({"ok": True, "signer": ("unlocked" if signer_woke else None)})
+        # The office door also wakes the secrets vault -- its key is
+        # wrapped under this same PIN. Best-effort: a vault
+        # problem never blocks the door; its honest state rides back.
+        try:
+            from app import secrets_vault as _sv
+            vault_state = _sv.on_pin_unlock(pin_val)
+        except Exception:
+            vault_state = {"ok": False, "error": "vault hook failed"}
+    resp = JSONResponse({"ok": True, "signer": ("unlocked" if signer_woke else None),
+                         "vault": vault_state})
     resp.set_cookie(room_session.cookie_name(room),
                     room_session.issue_cookie(room),
                     httponly=True, samesite="strict", max_age=8 * 3600)
+    if room == "office":
+        # ONE door -- the room door signs this browser in at the
+        # office too (same room:office PIN), so neither door asks twice.
+        try:
+            from app import office_session as _osess
+            resp.set_cookie(key=_osess.COOKIE_NAME, value=_osess.issue_cookie(),
+                            httponly=True, samesite="strict",
+                            max_age=_osess._lifetime_hours() * 3600, path="/")
+        except Exception:
+            pass
+        # And Settings, when your home (master) PIN is this same PIN.
+        try:
+            if _office_pin_opens_settings(pin_val, request):
+                resp.set_cookie(room_session.cookie_name("settings"),
+                                room_session.issue_cookie("settings"),
+                                httponly=True, samesite="strict", max_age=8 * 3600)
+        except Exception:
+            pass
     return resp
 
 
 @app.post("/api/room/{room}/lock")
 async def api_room_lock(room: str, request: Request):
-    """home3d: lock a room (clear its session cookie)."""
+    """Lock a room (clear its session cookie)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import room_session
@@ -5270,7 +5625,7 @@ async def api_room_lock(room: str, request: Request):
 
 
 def _room_gate_redirect(room: str, request: Request):
-    """home3d: if `room` is gated (has a PIN) and lacks a valid room
+    """If `room` is gated (has a PIN) and lacks a valid room
     session, return a RedirectResponse to its unlock page; else None."""
     from app import room_session
     if not room_session.room_entry_allowed(room, request):
@@ -5283,17 +5638,24 @@ def _room_gate_redirect(room: str, request: Request):
 
 @app.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
-    # homev1o: Settings is gated — locked session sees a refusal page, not
-    # the controls. Mutations are additionally PIN-gated per-endpoint.
-    from app import ops_chain as _oc
-    if not _oc.is_unlocked():
-        return HTMLResponse("<html><body style='background:#0a0f0d;color:#9fc7b0;"
-                            "font:14px monospace;padding:40px;'>Settings is locked. "
-                            "Unlock the office session first, then return."
-                            "</body></html>", status_code=401)
-    # home3d: Settings requires the master PIN, like the chain. It's gated
-    # as room:settings (a master-level gate). If a settings PIN is set and
-    # not unlocked this session, redirect to the unlock gate.
+    # Settings opens on the room:office PIN (the front door), not on the
+    # chain session. A device signing key is an identity, not an
+    # authorization, so the PAGE is not gated on it. Actions inside that
+    # need a signature fail closed per-endpoint, with a reason; mutations
+    # are PIN-gated per-endpoint. A missing key
+    # is offered on the page itself (SIGNING KEY tile), never as a wall.
+    try:
+        from app import db as _db, pin as _pin_mod
+        with _db.connect() as _c:
+            _no_pin = not _pin_mod.is_set(_c, "room:office")
+    except Exception:
+        _no_pin = False
+    if _no_pin:
+        return RedirectResponse("/setup", status_code=302)
+    gate = _room_gate_redirect("office", request)
+    if gate is not None:
+        return gate
+    # Optional master-level gate (room:settings), unchanged.
     gate = _room_gate_redirect("settings", request)
     if gate is not None:
         return gate
@@ -5343,7 +5705,7 @@ async def api_secrets_delete(secret_id: str):
     return secrets_vault.delete_secret(secret_id)
 
 
-# v13b: per-bot model selection ---------------------------------------------
+# per-bot model selection ---------------------------------------------
 
 @app.get("/api/bots/list")
 async def api_bots_list():
@@ -5385,7 +5747,7 @@ async def api_bot_toggle(bot_id: str, enabled: bool = Form(...)):
     return {"ok": True}
 
 
-# ---------- v13 SOCIAL RESEARCH ----------------------------------------------
+# ---------- SOCIAL RESEARCH ----------------------------------------------
 
 @app.get("/api/projects/{project_id}/socials")
 async def api_project_socials(project_id: str):
@@ -5418,7 +5780,7 @@ async def api_socials_profile_edit(
     field: str = Form(...),
     value: str = Form(""),
 ):
-    """Inline edit of a single brand-profile field. v14.
+    """Inline edit of a single brand-profile field.
     field: 'voice' | 'themes' | 'engagement_signals' | 'audience_snapshot' | 'notes'
     For 'themes', value should be comma-separated; we split & trim.
     """
@@ -5545,7 +5907,7 @@ async def partial_arby_full(request: Request):
 
 
 # ============================================================================
-# home-v0.1 (Sprint 1) — Logbook Shelf + sovereignty endpoints
+# Logbook Shelf + sovereignty endpoints
 # ============================================================================
 
 @app.get("/api/logbook/status")
@@ -5601,7 +5963,7 @@ async def api_logbook_events(
 
 @app.post("/api/proof/export")
 async def api_proof_export(request: Request, payload: dict = Body(...)):
-    """home1o: generate a Proof Package — self-verifying audit-trail bundle.
+    """Generate a Proof Package — self-verifying audit-trail bundle.
 
     Request body:
       {
@@ -5681,7 +6043,7 @@ async def api_proof_export(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/proof/download/{package_id}")
 async def api_proof_download(package_id: str, request: Request):
-    """home1o: download a previously-generated proof package.
+    """Download a previously-generated proof package.
 
     The package_id is the UUID returned from /api/proof/export. Files
     are stored under data/proof_packages/proof_package_<id>.zip.
@@ -5719,19 +6081,37 @@ async def api_logbook_verify(request: Request, signer: str | None = None):
     from app import logbook as _lb
     with db.connect() as conn:
         ok, bad_id, reason = _lb.verify_chain(conn, signer_pubkey_hex=signer)
+        # Time going backward is not a broken chain, but it is reported
+        try:
+            back = _lb.time_steps_back(conn)
+        except Exception:
+            back = {"count": 0, "first": []}
+        entries = conn.execute("SELECT COUNT(*) FROM logbook.logbook_events").fetchone()[0]
+    if request.headers.get("hx-request"):       # the button on the dashboard: a sentence
+        said = (f"chain intact, {entries} entr{'y' if entries == 1 else 'ies'}" if ok
+                else f"BROKEN at entry {bad_id}: {reason}")
+        if back["count"]:
+            said += f"; {back['count']} signed with a time earlier than the entry before"
+        return PlainTextResponse(said.replace("<", " "))
     return {
         "ok": ok,
         "first_bad_event_id": bad_id,
         "reason": reason if reason else "chain verified",
+        "time_steps_back": back["count"],
+        "time_steps_back_first": back["first"],
+        "time_note": ("%d entr%s signed with a time earlier than the entry before it (a "
+                      "clock set back, or a backdated entry); the Bitcoin anchors bound when "
+                      "entries existed" % (back["count"], "y" if back["count"] == 1 else "ies"))
+                     if back["count"] else "time never goes backward",
     }
 
 
 @app.post("/api/logbook/ingest")
 async def api_logbook_ingest(request: Request, payload: dict = Body(...)):
-    """home1h: cross-process Logbook ingest per CONSTELLATION.md v1.
+    """Cross-process Logbook ingest.
 
-    Receives signed v1-envelope events from constellation agents (First
-    Mate's parlor, future delegates). Each event in the batch is
+    Receives signed v1-envelope events from other processes of this house
+    (First Mate's parlor, delegates). Each event in the batch is
     verified independently: signature, chain link, kind authorization.
 
     Auth model: signature-based, NOT session-cookie. Each event carries
@@ -5740,7 +6120,7 @@ async def api_logbook_ingest(request: Request, payload: dict = Body(...)):
     binding provides the network-layer check; signature verification
     provides the application-layer check.
 
-    Request shape (per CONSTELLATION.md v1):
+    Request shape:
       {
         "events": [
           {
@@ -5903,8 +6283,26 @@ async def api_logbook_ingest(request: Request, payload: dict = Body(...)):
                 })
                 continue
 
+            # This door reads Ed25519 only. It takes no pq-key/v1
+            # entry (the entry that says a signer's entries carry
+            # ML-DSA-87 signatures: only the signer's own device writes
+            # it, with that signature), and nothing for a signer that
+            # has one: an entry without its second signature would break
+            # that chain.
+            from app import pq_sign as _pq_sign
+            if kind == _pq_sign.KIND or _pq_sign.declared(conn, signer_hex):
+                rejected.append({
+                    "client_event_id": cei,
+                    "reason": "this door takes Ed25519-only entries: none of kind "
+                              "pq-key/v1, and none for a signer whose entries carry "
+                              "ML-DSA-87 signatures",
+                    "code": "PQ_SIGNER",
+                })
+                continue
+
             # Chain link check: prev_hash must match last event in this
             # signer's chain (or genesis sentinel if first event).
+            _lb.hold_write_lock(conn)
             prev_event = _lb._last_event_for_signer(conn, signer_hex)
             if prev_event is None:
                 expected_prev = _lb.GENESIS_PREV_HASH
@@ -5960,10 +6358,9 @@ async def api_logbook_ingest(request: Request, payload: dict = Body(...)):
 async def api_logbook_anchor_fire(request: Request, background_tasks: BackgroundTasks):
     """Manually trigger an anchor batch.
 
-    home1d fix: returns IMMEDIATELY after the local DB row is committed.
-    OTS calendar submission happens in a background task so a slow calendar
-    cannot freeze the UI. Previous behavior (waiting up to 30s for all
-    calendars in the request thread) caused full-app unresponsiveness.
+    Returns IMMEDIATELY after the local DB row is committed. OTS calendar
+    submission happens in a background task so a slow calendar cannot
+    freeze the UI.
 
     Returns:
         On success with events: {"ok": True, "batch_id": N, "merkle_root": "...",
@@ -5979,21 +6376,24 @@ async def api_logbook_anchor_fire(request: Request, background_tasks: Background
     # Synchronous prepare: build the merkle root, write the anchor row.
     # This is local-only DB work — fast, no network.
     with db.connect() as conn:
-        # homev2k: the operator pressed the button — "anchor now" means now.
+        # The operator pressed the button — "anchor now" means now.
         prep = anchors.prepare_batch_sync(conn, force=True)
 
     # Three cases:
     #   1. ok=True, skipped present → no events to anchor, return as-is
     #   2. ok=False → genuine error, return as-is
     #   3. ok=True with batch_id → queue background OTS submission
+    by_button = bool(request.headers.get("hx-request"))      # the dashboard's button: a sentence
     if not prep.get("ok"):
+        if by_button:
+            return PlainTextResponse("not anchored: " + str(prep.get("error") or "unknown reason").replace("<", " "))
         return prep
     if prep.get("skipped"):
-        return prep
+        return PlainTextResponse("nothing new to anchor") if by_button else prep
 
     # Case 3: queue the network IO to happen AFTER the response is sent.
-    # home1q: submit_existing_anchor now manages its own connections in
-    # phases; we no longer hold a connection across its network await.
+    # submit_existing_anchor manages its own connections in phases; none
+    # is held across its network await.
     async def _submit_in_background():
         try:
             await anchors.submit_existing_anchor(prep["batch_id"])
@@ -6002,6 +6402,10 @@ async def api_logbook_anchor_fire(request: Request, background_tasks: Background
 
     background_tasks.add_task(_submit_in_background)
 
+    if by_button:
+        n = prep["event_count"]
+        return PlainTextResponse(f"batch {prep['batch_id']} made from {n} entr{'y' if n == 1 else 'ies'}",
+                                 background=background_tasks)
     return {
         "ok": True,
         "batch_id": prep["batch_id"],
@@ -6014,7 +6418,7 @@ async def api_logbook_anchor_fire(request: Request, background_tasks: Background
 
 @app.get("/partials/logbook_shelf", response_class=HTMLResponse)
 async def partial_logbook_shelf(request: Request):
-    # homev2f: if the signer is locked, every witness emission is silently
+    # If the signer is locked, every witness emission is silently
     # skipped — that must be LOUD, not a log line. Banner at the top of the
     # shelf with the live skip count and the one-step fix.
     _skip_banner = ""
@@ -6084,7 +6488,7 @@ async def partial_vault_tile(request: Request):
     from app import vault
     with db.connect() as conn:
         wallets = vault.list_wallets(conn)
-    # home1q: fetch_btc_price manages its own connection now; don't hold
+    # fetch_btc_price manages its own connection now; don't hold
     # one across its network await.
     try:
         price_result = await vault.fetch_btc_price()
@@ -6102,7 +6506,7 @@ async def partial_vault_tile(request: Request):
 
 
 # ============================================================================
-# home-v0.1 Pass 3 — PIN-gated session unlock + peers + vault
+# PIN-gated session unlock + peers + vault
 # ============================================================================
 from fastapi import Body, Depends
 
@@ -6119,7 +6523,7 @@ def require_unlocked(scope: str = "home"):
         if not ops_chain.is_unlocked():
             raise HTTPException(
                 status_code=401,
-                detail="session locked — POST /api/session/unlock with home PIN",
+                detail="session locked — unlock your signing key with its PIN",
             )
         if scope == "room:office":
             # Second gate: room PIN must be supplied on every dangerous call.
@@ -6141,7 +6545,8 @@ def require_unlocked(scope: str = "home"):
                 if not _pin.is_set(conn, "room:office"):
                     raise HTTPException(
                         status_code=409,
-                        detail="room:office PIN not yet configured — run scripts/setup_pin.py",
+                        detail="the office PIN is not set yet: set it on the /setup page "
+                               "(or run scripts/setup_pin.py --scope room:office)",
                     )
                 try:
                     _pin.verify_pin(conn, "room:office", room_pin)
@@ -6175,7 +6580,8 @@ async def api_session_unlock(request: Request, payload: dict = Body(...)):
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=404,
-            detail=f"device key not provisioned — run scripts/setup_keys.py ({exc})",
+            detail=("this device has no signing key yet: make one on the /setup page "
+                    f"(or run scripts/setup_keys.py) ({exc})"),
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -6201,7 +6607,7 @@ async def api_session_status():
 
 
 # ============================================================================
-# home0g — Office browser session (UI entry gate)
+# Office browser session (UI entry gate)
 # ============================================================================
 
 @app.get("/login", response_class=HTMLResponse)
@@ -6234,6 +6640,39 @@ async def login_page(request: Request):
     })
 
 
+def _office_pin_opens_settings(pin_val: str, request) -> bool:
+    """One PIN when your home (master) PIN is the office PIN.
+
+    True when Settings has its own gate (a home PIN is set), this browser
+    has not opened it yet, and the office PIN just entered is the home
+    PIN too. Checked without counting: a different home PIN is the normal
+    case, not a wrong guess, so the check leaves its connection by an
+    exception and nothing it wrote is kept. A home PIN in lockout stays
+    locked (verify_pin refuses before it compares). Any problem: False,
+    and Settings asks for the home PIN as before."""
+    if not pin_val:
+        return False
+    try:
+        from app import room_session as _rs, pin as _pin
+        if _rs.room_entry_allowed("settings", request):
+            return False          # open already, or no home PIN to match
+    except Exception:
+        return False
+
+    class _NotTheSame(Exception):
+        pass
+
+    try:
+        with db.connect() as conn:
+            try:
+                _pin.verify_pin(conn, "home", pin_val)
+            except _pin.PinError:
+                raise _NotTheSame()
+    except Exception:
+        return False
+    return True
+
+
 @app.post("/api/office/unlock")
 async def api_office_unlock(request: Request, payload: dict = Body(...)):
     """POST {"pin": "..."} with the room:office PIN.
@@ -6253,8 +6692,8 @@ async def api_office_unlock(request: Request, payload: dict = Body(...)):
             if not _pin.is_set(conn, "room:office"):
                 raise HTTPException(
                     status_code=409,
-                    detail="room:office PIN not configured. Run "
-                           "scripts/setup_pin.py --scope room:office first.",
+                    detail="the office PIN is not set yet: set it on the /setup page "
+                           "(or run scripts/setup_pin.py --scope room:office).",
                 )
             _pin.verify_pin(conn, "room:office", pin_val)
     except _pin.PinError as exc:
@@ -6264,7 +6703,7 @@ async def api_office_unlock(request: Request, payload: dict = Body(...)):
     finally:
         pin_val = "X" * len(pin_val)
 
-    # homev2t: ONE prompt, both locks. The office PIN just verified; if the
+    # ONE prompt, both locks. The office PIN just verified; if the
     # SAME value also unlocks the chain signer, wake it now so the operator
     # isn't prompted a second time for signing. Strictly best-effort:
     # different PINs, or any failure, leave the signer locked exactly as
@@ -6277,10 +6716,20 @@ async def api_office_unlock(request: Request, payload: dict = Body(...)):
     except Exception:
         pass  # signer stays locked; operator unlocks it the existing way
 
+    # The office door also wakes the secrets vault -- its key is wrapped
+    # under this same PIN. Best-effort: a vault problem never blocks
+    # the door; its honest state rides back in the reply.
+    try:
+        from app import secrets_vault as _sv
+        _vault_state = _sv.on_pin_unlock((payload.get("pin") or "").strip())
+    except Exception:
+        _vault_state = {"ok": False, "error": "vault hook failed"}
+
     cookie_value = _osess.issue_cookie()
     response = JSONResponse({
         "ok": True,
         "redirect": "/",
+        "vault": _vault_state,
     })
     response.set_cookie(
         key=_osess.COOKIE_NAME,
@@ -6290,6 +6739,23 @@ async def api_office_unlock(request: Request, payload: dict = Body(...)):
         max_age=_osess._lifetime_hours() * 3600,
         path="/",
     )
+    # ONE door. This door and the office room door check the same
+    # room:office PIN, so opening one now opens both and launch asks once.
+    # The room cookie stays per-boot: every restart is still a locked start.
+    try:
+        from app import room_session as _rs
+        response.set_cookie(_rs.cookie_name("office"), _rs.issue_cookie("office"),
+                            httponly=True, samesite="strict", max_age=8 * 3600)
+    except Exception:
+        pass
+    # And Settings, when your home (master) PIN is this same PIN.
+    try:
+        if _office_pin_opens_settings((payload.get("pin") or "").strip(), request):
+            from app import room_session as _rs
+            response.set_cookie(_rs.cookie_name("settings"), _rs.issue_cookie("settings"),
+                                httponly=True, samesite="strict", max_age=8 * 3600)
+    except Exception:
+        pass
     return response
 
 
@@ -6301,6 +6767,18 @@ async def api_office_lock(request: Request):
     from app import office_session as _osess
     response = JSONResponse({"ok": True, "redirect": "/login"})
     response.delete_cookie(key=_osess.COOKIE_NAME, path="/")
+    # One door, one lock -- the office room closes with it.
+    try:
+        from app import room_session as _rs
+        response.delete_cookie(_rs.cookie_name("office"), path="/")
+    except Exception:
+        pass
+    # Settings closes with it (the office door can open it now).
+    try:
+        from app import room_session as _rs
+        response.delete_cookie(_rs.cookie_name("settings"), path="/")
+    except Exception:
+        pass
     return response
 
 
@@ -6315,12 +6793,12 @@ async def api_office_status(request: Request):
     }
 
 
-# ----- Version + health (home0b) -----
+# ----- Version + health -----
 
 @app.get("/api/version")
 async def api_version():
     """Canonical version + build identification for any running install.
-    Hit this from Overwatch or monitoring to confirm what's deployed."""
+    Hit this from monitoring to confirm what's running."""
     from app.version import VERSION, BUILD_TS, build_id
     from app import ops_chain
     st = ops_chain.status()
@@ -6392,7 +6870,7 @@ async def api_preflight():
     from app import ops_chain
     session_unlocked = ops_chain.is_unlocked()
 
-    # home0h: also surface office PIN state so the dashboard can warn the
+    # Also surface office PIN state so the dashboard can warn the
     # operator when the room:office gate is open (no PIN configured).
     office_pin_set = False
     home_pin_set = False
@@ -6414,19 +6892,22 @@ async def api_preflight():
         next_step = "Run .\\scripts\\bootstrap.ps1 to initialize the database"
     elif not key_provisioned:
         stage = "ready-for-ceremony"
+        # The ceremony is in-app (HOM3OS has no terminal).
         next_step = (
-            "Run docs/CEREMONY_REHEARSAL.md procedure, then "
-            "python scripts\\setup_keys.py in production"
+            "Create your signing key: Settings > SIGNING KEY "
+            "(24 words on paper, about ten minutes)"
+            if office_pin_set else
+            "Open /setup: set your PIN, then your signing key (step 2b)"
         )
     elif not office_pin_set:
         stage = "office-pin-not-configured"
         next_step = (
-            "Office UI gate is OPEN (no room:office PIN). "
-            "Run: python scripts\\setup_pin.py --scope room:office"
+            "Office UI gate is OPEN (no office PIN). Set one on the /setup "
+            "page (or run scripts/setup_pin.py --scope room:office)"
         )
     elif not session_unlocked:
         stage = "ready-for-unlock"
-        next_step = "Click 'unlock' in Logbook Shelf, enter home PIN"
+        next_step = "Click 'unlock' in the Logbook shelf and enter your PIN"
     else:
         stage = "operational"
         next_step = "All systems live. Chain emit-capable."
@@ -6536,7 +7017,7 @@ async def api_vault_list():
 
 @app.post("/api/vault/send/plan")
 async def api_vault_send_plan(request: Request, payload: dict = Body(...)):
-    """home2v (N3): build the unsigned send PLAN — coin selection, fee,
+    """Build the unsigned send PLAN — coin selection, fee,
     change. Shows the operator what HOME constructed. They MUST verify the
     final details on their hardware device's screen (HOME is untrusted-
     display). Returns the plan + the unsigned PSBT to sign externally."""
@@ -6587,7 +7068,7 @@ async def api_vault_send_plan(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/vault/send/broadcast")
 async def api_vault_send_broadcast(request: Request, payload: dict = Body(...)):
-    """home2v (N3): verify the signed tx matches the plan, then broadcast.
+    """Verify the signed tx matches the plan, then broadcast.
     Sanity-check defends against a tampered return."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -6609,12 +7090,12 @@ async def api_vault_send_broadcast(request: Request, payload: dict = Body(...)):
         if not check["ok"]:
             raise HTTPException(status_code=422,
                                 detail=f"signed tx does not match approved plan: {check['reason']}")
-        # broadcast happens via the Neutrino peers on the operator's box;
+        # HOM3 does not broadcast it;
         # here we record intent + return the txid the caller computed.
         txid = payload.get("txid")
         bs.record_send_intent(plan, txid=txid)
         return {"ok": True, "verified": True, "txid": txid,
-                "note": "matches approved plan; broadcast via Neutrino peers"}
+                "note": "matches the approved plan. HOM3 does not broadcast it: send it with your own wallet or node"}
     except HTTPException:
         raise
     except Exception as e:
@@ -6623,7 +7104,7 @@ async def api_vault_send_broadcast(request: Request, payload: dict = Body(...)):
 
 @app.get("/home/open")
 async def home_open(request: Request, addr: str):
-    """home2z (R4): the landing route for a clicked home:// link. Parses +
+    """The landing route for a clicked home:// link. Parses +
     resolves the address and redirects to the appropriate room/content.
     This is where the OS scheme handler sends `home://...` URLs.
 
@@ -6631,12 +7112,14 @@ async def home_open(request: Request, addr: str):
     to its UI surface; it runs nothing and owns no files.
     """
     from app import home_address, home_root
+    import html as _h
     try:
         a = home_address.parse(addr)
     except home_address.AddressError as e:
-        return HTMLResponse(_skip_banner + 
-            f"<h3>Invalid home:// address</h3><p>{e}</p>"
-            f"<p><a href='/'>Back to HOME</a></p>", status_code=400)
+        # What an address said is shown as text, never run as HTML
+        return HTMLResponse(
+            f"<h3>Invalid home:// address</h3><p>{_h.escape(str(e))}</p>"
+            f"<p><a href='/'>Back to HOM3</a></p>", status_code=400)
 
     # you/library/... artifacts -> the library reader; you/<room> -> the room.
     segs = a.segments
@@ -6657,26 +7140,27 @@ async def home_open(request: Request, addr: str):
         with db.connect() as conn:
             home_root.init_db(conn)
             res = home_root.resolve(conn, a.canonical)
+        _size = res.size_bytes if hasattr(res, 'size_bytes') else (len(res.data) if res.data else 0)
         return HTMLResponse(
             f"<h3>home:// resolved</h3>"
-            f"<p><b>{a.canonical}</b></p>"
-            f"<p>transport: {res.transport} &middot; integrity: {res.integrity}"
-            f" &middot; {res.size_bytes if hasattr(res,'size_bytes') else (len(res.data) if res.data else 0)} bytes</p>"
-            f"<p><a href='/'>Back to HOME</a></p>")
+            f"<p><b>{_h.escape(str(a.canonical))}</b></p>"
+            f"<p>transport: {_h.escape(str(res.transport))} &middot; integrity: {_h.escape(str(res.integrity))}"
+            f" &middot; {_h.escape(str(_size))} bytes</p>"
+            f"<p><a href='/'>Back to HOM3</a></p>")
     except home_root.NotInNamespace:
         return HTMLResponse(
-            f"<h3>Not in HOME namespace</h3><p>{a.canonical} is not registered. "
-            f"HOME only resolves explicitly-registered addresses (never auto-discovers).</p>"
-            f"<p><a href='/'>Back to HOME</a></p>", status_code=404)
+            f"<h3>Not in this HOM3's namespace</h3><p>{_h.escape(str(a.canonical))} is not registered. "
+            f"HOM3 only resolves explicitly-registered addresses (never auto-discovers).</p>"
+            f"<p><a href='/'>Back to HOM3</a></p>", status_code=404)
     except Exception as e:
         return HTMLResponse(
-            f"<h3>Resolve error</h3><p>{e}</p><p><a href='/'>Back to HOME</a></p>",
+            f"<h3>Resolve error</h3><p>{_h.escape(str(e))}</p><p><a href='/'>Back to HOM3</a></p>",
             status_code=400)
 
 
 @app.get("/api/settings/lock_timing")
 async def api_get_lock_timing(request: Request):
-    """home3c: read the screen-lock idle timeout (seconds; 0 = off)."""
+    """Read the screen-lock idle timeout (seconds; 0 = off)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     try:
@@ -6691,7 +7175,7 @@ async def api_get_lock_timing(request: Request):
 
 @app.post("/api/settings/lock_timing")
 async def api_set_lock_timing(request: Request, payload: dict = Body(...)):
-    """home3c: set the screen-lock idle timeout (seconds; 0 = off)."""
+    """Set the screen-lock idle timeout (seconds; 0 = off)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     try:
@@ -6710,7 +7194,7 @@ async def api_set_lock_timing(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/settings/room_pins")
 async def api_room_pins_status(request: Request):
-    """home3c: which rooms have a PIN set."""
+    """Which rooms have a PIN set."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import pin
@@ -6727,7 +7211,7 @@ async def api_room_pins_status(request: Request):
 
 @app.post("/api/settings/room_pin")
 async def api_set_room_pin(request: Request, payload: dict = Body(...)):
-    """home3c: set/change/clear a per-room PIN. Blank PIN clears it.
+    """set/change/clear a per-room PIN. Blank PIN clears it.
     Room scopes only (room:library, etc.) — not the home/office PIN."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -6735,6 +7219,16 @@ async def api_set_room_pin(request: Request, payload: dict = Body(...)):
     scope = (payload.get("scope") or "").strip()
     if not scope.startswith("room:"):
         raise HTTPException(status_code=400, detail="scope must be a room: scope")
+    # Only the convenience room gates change here. room:office locks
+    # the vault and signing key -- replacing it here (no old PIN, no
+    # re-wrap) stranded both, and clearing it opened the whole app. It
+    # changes only in the OFFICE PIN tile.
+    if scope not in ("room:library", "room:vault", "room:comms",
+                     "room:media", "room:paul"):
+        raise HTTPException(status_code=400,
+                            detail="room PINs here are library, vault, comms, "
+                                   "media and trade; the office PIN changes in "
+                                   "the OFFICE PIN tile")
     new_pin = (payload.get("pin") or "").strip()
     try:
         with db.connect() as conn:
@@ -6751,7 +7245,7 @@ async def api_set_room_pin(request: Request, payload: dict = Body(...)):
 
 @app.post("/api/mesh/wifi_validate_peer")
 async def api_mesh_wifi_validate_peer(request: Request, payload: dict = Body(...)):
-    """home3b: validate a WiFi-mesh peer address is LAN-only (structural
+    """Validate a WiFi-mesh peer address is LAN-only (structural
     boundary check, no connection attempt)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -6768,34 +7262,21 @@ async def api_mesh_wifi_validate_peer(request: Request, payload: dict = Body(...
 
 @app.post("/api/mesh/lan_receive")
 async def api_mesh_lan_receive(request: Request, payload: dict = Body(...)):
-    """home3b: the WiFi-mesh LAN listener. Listener-hardening (Overwatch
-    condition 4): the LAN is a shared medium, so validate + bound BEFORE
+    """The WiFi-mesh LAN listener. Listener-hardening: the LAN is a shared medium, so validate + bound BEFORE
     any processing; the trust-ring + signature check is the accept-gate in
     the normal ingest pipeline. Loopback/LAN only."""
-    if not _is_same_origin(request):
-        # LAN peers aren't same-origin; this endpoint accepts cross-Home
-        # POSTs but ONLY after hardening + the trust-ring/signature check.
-        pass
-    from app import mesh
-    import base64
-    try:
-        envelope = base64.b64decode(payload.get("envelope_b64", ""))
-    except Exception:
-        raise HTTPException(status_code=400, detail="bad envelope encoding")
-    ok, reason = mesh.lan_listener_hardening_check(envelope)
-    if not ok:
-        raise HTTPException(status_code=400, detail=f"rejected: {reason}")
-    # The envelope is opaque ciphertext; the trust-ring + signature check +
-    # decrypt happen in the mesh ingest pipeline (the accept-gate). Here we
-    # only confirm it passed hardening + was queued.
-    return {"ok": True, "queued": True,
-            "note": "passed listener hardening; trust-ring + signature "
-                    "verified at ingest before any content is read"}
+    # HOM3 listens on 127.0.0.1 only, so no other device reaches this. A
+    # message by WiFi comes in at a device's LAN door (app/lan_door.py),
+    # into the gateway's own checks; nothing is taken here.
+    raise HTTPException(
+        status_code=410,
+        detail="nothing is taken here: a message by WiFi goes to the other device's LAN door, "
+               "http://<its LAN address>:<port>/api/comms/gateway/receive (Comms, WiFi Mesh)")
 
 
 @app.post("/api/home/web/consent")
 async def api_home_web_consent(request: Request):
-    """home2y (R3): grant home://web egress consent FOR THIS SESSION
+    """Grant home://web egress consent FOR THIS SESSION
     (expires). Knowing opt-in, not a permanent default."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -6805,7 +7286,7 @@ async def api_home_web_consent(request: Request):
 
 @app.post("/api/home/web/allowlist")
 async def api_home_web_allowlist_add(request: Request, payload: dict = Body(...)):
-    """home2y: register a host home://web may fetch from (configured egress)."""
+    """Register a host home://web may fetch from (configured egress)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import home_root
@@ -6829,7 +7310,7 @@ async def api_home_web_allowlist_list(request: Request):
 
 @app.post("/api/home/mount")
 async def api_home_mount(request: Request, payload: dict = Body(...)):
-    """home2x (R2): register an explicit selective mount (signed). HOME
+    """Register an explicit selective mount (signed). HOME
     claims authority over this root only — never the whole disk."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -6846,7 +7327,7 @@ async def api_home_mount(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/home/mounts")
 async def api_home_mounts(request: Request):
-    """home2x: list explicit mounts."""
+    """List explicit mounts."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import home_root
@@ -6867,7 +7348,7 @@ async def api_home_unmount(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/home/resolve")
 async def api_home_resolve(request: Request, address: str, egress: bool = False):
-    """home2w (R1): resolve a home:// address. Unregistered -> 404
+    """Resolve a home:// address. Unregistered -> 404
     NotInNamespace (never auto-discovers). Returns metadata + integrity;
     content via the artifact endpoints for large blobs."""
     if not _is_same_origin(request):
@@ -6882,7 +7363,7 @@ async def api_home_resolve(request: Request, address: str, egress: bool = False)
                 "binding_event_id": res.binding_event_id,
                 "size_bytes": len(res.data) if res.data else 0}
     except home_root.NotInNamespace as e:
-        raise HTTPException(status_code=404, detail=f"not in HOME namespace: {e}")
+        raise HTTPException(status_code=404, detail=f"not in this HOM3's namespace: {e}")
     except home_address.AddressError as e:
         raise HTTPException(status_code=400, detail=f"invalid address: {e}")
     except home_root.ResolveError as e:
@@ -6891,7 +7372,7 @@ async def api_home_resolve(request: Request, address: str, egress: bool = False)
 
 @app.post("/api/home/register")
 async def api_home_register(request: Request, payload: dict = Body(...)):
-    """home2w (R1): register a home:// binding (signed authority claim).
+    """Register a home:// binding (signed authority claim).
     Raw target stored registry-local; chain carries a salted commitment."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -6915,7 +7396,7 @@ async def api_home_register(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/vault/neutrino_status")
 async def api_vault_neutrino_status(request: Request):
-    """home2q: watch-only Neutrino client state (verification spine, sync
+    """watch-only Neutrino client state (verification spine, sync
     tip, mode). No generation; reports headers-synced + checkpoint."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -6925,7 +7406,7 @@ async def api_vault_neutrino_status(request: Request):
 
 @app.get("/api/vault/evm_balances")
 async def api_vault_evm_balances(address: str, request: Request):
-    """home2h: one 0x address across all configured EVM chains."""
+    """One 0x address across all configured EVM chains."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import vault
@@ -6934,7 +7415,7 @@ async def api_vault_evm_balances(address: str, request: Request):
 
 @app.get("/vault", response_class=HTMLResponse)
 async def vault_page(request: Request):
-    """home2h: dedicated Vault tab -- big multi-chain holdings display."""
+    """Dedicated Vault tab -- big multi-chain holdings display."""
     gate = _room_gate_redirect("vault", request)
     if gate is not None:
         return gate
@@ -6953,7 +7434,7 @@ async def api_vault_create_wallet(
     request: Request,
     payload: dict = Body(...),
 ):
-    # home2h: watch-only wallet creation does NOT require the home PIN.
+    # watch-only wallet creation does NOT require the home PIN.
     # Adding a public-address watch reveals nothing and touches no secret;
     # gating it behind unlock caused "wallet 'undefined'" when locked.
     # Same-origin remains the protection for this localhost endpoint.
@@ -6961,7 +7442,7 @@ async def api_vault_create_wallet(
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import vault
     try:
-        # home2g: id is optional -- auto-generate from chain + label so the
+        # Id is optional -- auto-generate from chain + label so the
         # watch-only add flow doesn't require the caller to invent an id.
         wid_in = payload.get("id")
         if not wid_in:
@@ -6987,7 +7468,7 @@ async def api_vault_create_wallet(
 
 @app.get("/api/vault/wallets/{wallet_id}/addresses")
 async def api_vault_list_addresses(wallet_id: str, request: Request):
-    """home2h: list watched addresses for a wallet (for the Vault tab)."""
+    """List watched addresses for a wallet (for the Vault tab)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import vault
@@ -7002,7 +7483,7 @@ async def api_vault_add_address(
     request: Request,
     payload: dict = Body(...),
 ):
-    # home2h: watch-only address add does NOT require the home PIN
+    # watch-only address add does NOT require the home PIN
     # (see create-wallet note). Same-origin is the protection.
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -7028,7 +7509,7 @@ async def api_vault_add_address(
 
 @app.post("/api/vault/validate_address")
 async def api_vault_validate_address(request: Request, payload: dict = Body(...)):
-    """home2g: classify an input WITHOUT storing it. Lets the UI reject a
+    """Classify an input WITHOUT storing it. Lets the UI reject a
     private key / seed phrase before submit. Reject-first safety gate."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -7050,7 +7531,7 @@ async def api_vault_refresh_wallet(wallet_id: str, request: Request):
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import vault
-    # home1q: refresh_wallet manages its own connections; no hold across await
+    # refresh_wallet manages its own connections; no hold across await
     result = await vault.refresh_wallet(wallet_id)
     return result
 
@@ -7060,7 +7541,7 @@ async def api_vault_refresh_address(address: str, request: Request, chain: str |
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import vault
-    # home2l: resolve the address's stored chain instead of defaulting to
+    # Resolve the address's stored chain instead of defaulting to
     # bitcoin (which sent Solana/EVM addresses to Esplora -> failure).
     if not chain:
         try:
@@ -7079,7 +7560,7 @@ async def api_vault_refresh_address(address: str, request: Request, chain: str |
                     chain = row[0] if not hasattr(row, "keys") else row["chain"]
         except Exception:
             chain = None
-    # home1q: refresh_address manages its own connections; no hold across await
+    # refresh_address manages its own connections; no hold across await
     result = await vault.refresh_address(address, chain=chain or "bitcoin")
     return result
 
@@ -7087,18 +7568,17 @@ async def api_vault_refresh_address(address: str, request: Request, chain: str |
 @app.get("/api/vault/price/btc")
 async def api_vault_btc_price():
     from app import vault
-    # home1q: fetch_btc_price manages its own connection
+    # fetch_btc_price manages its own connection
     return await vault.fetch_btc_price()
 
 
 # ============================================================================
-# home0d — COM tab + Comms substrate + Paul (Polymarket)
+# COM tab + Comms substrate + Trader (Polymarket)
 # ============================================================================
 
 @app.get("/comms", response_class=HTMLResponse)
 async def comms_tab(request: Request):
-    """COM tab — comms architecture wireframes + functional Trusted Peers
-    and Broadband Gateway under one substrate."""
+    """COM tab: messages, trusted peers, the gateway, radio and USB carry."""
     gate = _room_gate_redirect("comms", request)
     if gate is not None:
         return gate
@@ -7218,6 +7698,18 @@ async def api_comms_send(
 
     recipient_pubkey = payload.get("recipient_pubkey")
     recipient_url = payload.get("recipient_url")
+    # WiFi mesh: the same message, to the peer's LAN door on this
+    # network (app/lan_door.py); a numeric LAN address only, never a name
+    _lan = str(payload.get("lan") or "").strip()
+    if _lan:
+        from app import lan_door as _lan_door
+        if not recipient_pubkey:
+            raise HTTPException(status_code=400,
+                                detail="WiFi mesh sends to a peer in your trust ring: pick one")
+        try:
+            recipient_url = _lan_door.door_url(_lan)
+        except ValueError as _bad:
+            raise HTTPException(status_code=400, detail=str(_bad))
 
     if not recipient_pubkey and not recipient_url:
         raise HTTPException(
@@ -7241,8 +7733,7 @@ async def api_comms_send(
                 status_code=403, detail="peer is revoked",
             )
         # The peer's registered URL lives in last_transport for now
-        # (full transport-registry is Sprint 4 — gateway URLs live in
-        # peers.notes as a JSON-ish hint until then).
+        # (gateway URLs live in peers.notes as a JSON-ish hint).
         notes = peer.get("notes") or ""
         if not dest_url:
             # Look for a URL hint in notes
@@ -7263,32 +7754,38 @@ async def api_comms_send(
     if signer is None:
         raise HTTPException(status_code=401, detail="session locked")
 
-    envelope = comms_mod.build_envelope(
-        sender_priv=signer.private_key,
-        sender_pubkey_hex=signer.pubkey_hex,
-        sender_name=signer.name,
-        recipient_pubkey_hex=recipient_pubkey,
-        body=body,
-        kind="message/v1",
-    )
+    # Sealed to the peer's message key and signed with both of this
+    # device's keys when the peer's contact card is here; else signed as
+    # this device's key signs, and the answer says it is not sealed
+    # (app/sealed_comms.py). Nothing goes out as less than it could be.
+    from app import sealed_comms as _sealed_comms
+    try:
+        with db.connect() as conn:
+            envelope, _how = _sealed_comms.build(conn, signer, recipient_pubkey, body)
+    except _sealed_comms.Refused as _no:
+        raise HTTPException(status_code=_no.status, detail=_no.detail)
 
     with db.connect() as conn:
         outbox_mod.enqueue(
             conn, envelope=envelope, destination_url=dest_url,
             destination_pubkey=recipient_pubkey,
         )
+        _sealed_comms.note_sent(conn, envelope, _how, recipient_pubkey)
         conn.commit()
 
     return {
         "ok": True,
         "message_id": envelope["message_id"],
         "destination_url": dest_url,
+        "how": _how["how"],
+        "how_text": _how["text"],
+        "how_why": _how["why"],
     }
 
 
 @app.post("/api/comms/sneakernet/export")
 async def api_comms_sneakernet_export(request: Request, payload: dict = Body(...)):
-    """home2s: build a signed envelope + return a sneakernet bundle to save
+    """Build a signed envelope + return a sneakernet bundle to save
     to USB (zero egress -- carried by hand)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -7297,16 +7794,20 @@ async def api_comms_sneakernet_export(request: Request, payload: dict = Body(...
         signer = ops_chain._get_session_signer()
         if signer is None:
             raise HTTPException(status_code=400, detail="chain locked; unlock to sign")
-        env = comms.build_envelope(
-            sender_priv=signer.private_key,
-            sender_pubkey_hex=signer.pubkey_hex,
-            sender_name=signer.name,
-            recipient_pubkey_hex=(payload.get("recipient_pubkey") or "").strip() or None,
-            body=(payload.get("body") or ""),
-        )
-        bundle = comms.sneakernet_export(env)
+        # The envelope a send would make (app/sealed_comms.py): sealed
+        # and signed with both keys when the recipient's card is here
+        from app import sealed_comms as _sealed_comms
+        try:
+            with db.connect() as conn:
+                env, _how = _sealed_comms.build(
+                    conn, signer, (payload.get("recipient_pubkey") or "").strip() or None,
+                    (payload.get("body") or ""))
+            bundle = _sealed_comms.sneakernet_bundle(env)
+        except _sealed_comms.Refused as _no:
+            raise HTTPException(status_code=_no.status, detail=_no.detail)
         return {"ok": True, "bundle": bundle, "message_id": env["message_id"],
-                "filename": f"sneakernet-{env['message_id'][:12]}.json"}
+                "filename": f"sneakernet-{env['message_id'][:12]}.json",
+                "how": _how["how"], "how_text": _how["text"], "how_why": _how["why"]}
     except HTTPException:
         raise
     except Exception as e:
@@ -7315,17 +7816,20 @@ async def api_comms_sneakernet_export(request: Request, payload: dict = Body(...
 
 @app.post("/api/comms/sneakernet/import")
 async def api_comms_sneakernet_import(request: Request, payload: dict = Body(...)):
-    """home2s: import + verify a sneakernet bundle carried in from USB."""
+    """Import + verify a sneakernet bundle carried in from USB."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
-    from app import comms
+    # A sealed bundle is checked against its sender's contact card
+    # and opened with this device's message key; a plain one from a peer
+    # whose card is here must carry both signatures; any other is checked
+    # as before (app/sealed_comms.py)
+    from app import sealed_comms as _sealed_comms
     try:
-        env = comms.sneakernet_import(payload.get("bundle") or "")
-    except comms.EnvelopeError as e:
-        raise HTTPException(status_code=422, detail=f"verify failed: {e}")
-    return {"ok": True, "message_id": env["message_id"],
-            "sender_name": env.get("sender_name"), "body": env.get("body"),
-            "verified": True}
+        with db.connect() as conn:
+            _got = _sealed_comms.sneakernet_open(conn, payload.get("bundle") or "")
+    except _sealed_comms.Refused as _no:
+        raise HTTPException(status_code=_no.status, detail=_no.detail)
+    return dict(_got, ok=True)
 
 
 @app.post("/api/comms/outbox/{message_id}/retry")
@@ -7358,15 +7862,9 @@ async def api_comms_outbox_cancel(
 
 @app.post("/api/comms/send_email")
 async def api_comms_send_email(request: Request, payload: dict = Body(...)):
-    """home1g: scaffolded email-send endpoint.
+    """Send an email through an account linked in Settings.
 
-    Provider switch via payload["provider"]:
-      - "identitytrusts" — preferred; routes through IdentityTrusts when configured
-      - "standard"       — fallback; uses operator's configured email provider
-
-    Currently returns 501 until the provider integrations are wired. The UI
-    surfaces this clearly so operator knows backend wiring is scaffolded.
-    Real implementation lands in a later push with provider config UI.
+    payload["provider"] names which: "identitytrusts" or "standard".
     """
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
@@ -7386,15 +7884,14 @@ async def api_comms_send_email(request: Request, payload: dict = Body(...)):
             detail="provider must be 'identitytrusts' or 'standard'",
         )
 
-    # Log the intent so the operator can see we received the request, even
-    # though we can't yet deliver.
+    # Log the request so the operator can see it was received.
     db.log_event(
         "comms", "info",
-        f"Email send requested via {provider} to {to[:32]}: scaffolded, "
-        f"not yet configured. body_len={len(body)}"
+        f"Email send requested via {provider} to {to[:32]}. "
+        f"body_len={len(body)}"
     )
 
-    # home2u: real SMTP send via the linked provider (no longer a stub).
+    # SMTP send via the linked provider.
     from app import email_ingest
     # optional library attachments: list of artifact_ids pulled from the Library
     attachments = []
@@ -7409,7 +7906,7 @@ async def api_comms_send_email(request: Request, payload: dict = Body(...)):
             pass
     result = email_ingest.send_email(provider, to, subject, body, attachments=attachments)
     if not result.get("ok"):
-        # if no account linked, that's a clear actionable 400 (not a 501 stub)
+        # If no account is linked, that's a clear actionable 400
         return JSONResponse(status_code=400, content={
             "ok": False, "error": result.get("error"), "provider": provider,
             "next_step": "link this provider in Settings → Email Accounts"})
@@ -7419,7 +7916,7 @@ async def api_comms_send_email(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/email/account_status")
 async def api_email_account_status(request: Request, provider: str = "standard"):
-    """home2u: is an email account linked for this provider?"""
+    """Is an email account linked for this provider?"""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import email_ingest
@@ -7428,7 +7925,7 @@ async def api_email_account_status(request: Request, provider: str = "standard")
 
 @app.post("/api/email/link")
 async def api_email_link(request: Request, payload: dict = Body(...)):
-    """home2u: link an email account (IMAP receive + SMTP send) for a
+    """Link an email account (IMAP receive + SMTP send) for a
     provider. Credentials go in the Vault. ProtonMail -> point at the
     local Bridge."""
     if not _is_same_origin(request):
@@ -7447,7 +7944,7 @@ async def api_email_link(request: Request, payload: dict = Body(...)):
 
 @app.get("/api/library/attachables")
 async def api_library_attachables(request: Request, kind: str = "", limit: int = 50):
-    """home2u: list Library artifacts usable as attachments / source assets
+    """List Library artifacts usable as attachments / source assets
     (images, docs). For the compose attachment picker + media-gen source
     picker. Returns id/title/kind/filename — not the bytes."""
     if not _is_same_origin(request):
@@ -7469,7 +7966,7 @@ async def api_library_attachables(request: Request, kind: str = "", limit: int =
 async def api_comms_gateway_receive(request: Request, payload: dict = Body(...)):
     """Public receive endpoint for the comms gateway.
 
-    Hardened per home0d scope refinement #1:
+    What it refuses, and how:
       Unknown signer pubkey         -> 403 + gateway_reject/v1
       Valid sig but signer revoked  -> 403 + gateway_reject/v1
       Rate limit exceeded            -> 429 + gateway_reject/v1
@@ -7479,6 +7976,18 @@ async def api_comms_gateway_receive(request: Request, payload: dict = Body(...))
     from app import comms as comms_mod, peers as peers_mod, inbox as inbox_mod
 
     sender_ip = request.client.host if request.client else ""
+
+    # A sealed message, or anything from a sender whose contact card
+    # this device holds (it must carry both signatures), is checked and
+    # taken by app/sealed_comms.py. None means an Ed25519-only envelope
+    # from a sender without a card: as before, below.
+    from app import sealed_comms as _sealed_comms
+    try:
+        _taken = _sealed_comms.gateway_receive(payload, sender_ip)
+    except _sealed_comms.Refused as _no:
+        raise HTTPException(status_code=_no.status, detail=_no.detail)
+    if _taken is not None:
+        return _taken
 
     # Body size check (very rough — proper enforcement happens via uvicorn
     # max body settings; this is defense in depth)
@@ -7565,14 +8074,27 @@ async def api_comms_gateway_receive(request: Request, payload: dict = Body(...))
     }
 
 
-# ----- Paul (operator's live Polymarket trading) -----
+# The LAN door (app/lan_door.py) takes a message with the route
+# above, so one that comes in by the LAN has exactly the checks one by
+# the gateway has. Never a reason for HOM3 not to start.
+try:
+    from app import lan_door as _lan_door_v7n
+    _lan_door_v7n.set_handler(api_comms_gateway_receive)
+except Exception as _lan_door_exc:  # pragma: no cover
+    print("[lan door] not ready:", _lan_door_exc)
+
+
+# ----- Trader (the operator's own Polymarket trades) -----
 
 @app.get("/paul/live", response_class=HTMLResponse)
 async def paul_live_tab(request: Request):
-    """PAUL/live tab — operator's live Polymarket trading view.
+    """The Trader's own trades on Polymarket, recorded by hand.
     Distinct from /paul which is the arena human-account scoreboard.
     Both compose: arena tracks Paul vs Paulie score; /paul/live is where
     operator actually places real trades."""
+    gate = _room_gate_redirect("paul", request)       # The Trade room's PIN covers both of its pages
+    if gate is not None:
+        return gate
     from app import paul as paul_mod
     with db.connect() as conn:
         orders = paul_mod.list_orders(conn, limit=50)
@@ -7616,8 +8138,8 @@ async def api_paul_create_order(
     payload: dict = Body(...),
     _: None = Depends(require_unlocked("room:office")),
 ):
-    """Create a Paul order.  PIN-gated via room:office because trading
-    spends real money."""
+    """Record an order.  PIN-gated via room:office because it stands for
+    real money."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import paul as paul_mod
@@ -7646,7 +8168,7 @@ async def api_paul_place_order(
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import paul as paul_mod
-    # home1q: place_order manages its own connection
+    # place_order manages its own connection
     result = await paul_mod.place_order(order_id)
     return result
 
@@ -7687,7 +8209,7 @@ async def api_paul_cancel_order(
 @app.get("/api/paul/markets")
 async def api_paul_markets(limit: int = 30):
     """Reuse the existing polymarket fetcher to populate the markets list
-    for Paul.  Read-only — uses the existing snapshot service."""
+    for the Trader.  Read-only — uses the existing snapshot service."""
     from app import polymarket as poly
     svc = poly.PolymarketService()
     try:
@@ -7706,28 +8228,24 @@ async def api_paul_markets(limit: int = 30):
 
 
 # ============================================================================
-# Pass 3 — room:office PIN gating retrofitted onto dangerous endpoints
+# room:office PIN gating on dangerous endpoints
 # ============================================================================
 # The existing kill/shutdown/secrets routes were defined earlier in this file
 # without dependency injection.  Rather than duplicate them, we wire a
 # minimal middleware that gates these specific paths.
 
-# home1f: shutdown/kill are NO LONGER in the PIN-gated list.
+# shutdown/kill are NOT in the PIN-gated list: the operator must always be
+# able to stop the running process from the UI, regardless of session state.
 #
-# Sovereignty fix: requiring the X-Room-Pin header on every shutdown call
-# meant a locked Logbook session could not be terminated from the UI. That
-# is a sovereignty failure — operator must always be able to kill the
-# running process from the UI, regardless of session state.
-#
-# These endpoints retain TWO layers of protection:
+# These endpoints have TWO layers of protection:
 #   1. The office browser gate (_office_browser_gate middleware) requires
 #      a valid room:office session cookie — the operator has authenticated
 #      to reach the dashboard at all.
 #   2. The endpoints themselves enforce _is_same_origin() — no cross-site
 #      request can hit them.
 #
-# Adding a third "type the PIN again every time" layer was operator-hostile
-# and broke the kill path. Removed.
+# There is no third "type the PIN again every time" layer: the operator
+# must always be able to stop HOM3.
 _OFFICE_PIN_GATED_PATHS = frozenset({
     # Killswitch endpoint kept gated — it's the one truly destructive op
     # (rotates keys, wipes state). Operator typing the PIN there is a
@@ -7737,7 +8255,7 @@ _OFFICE_PIN_GATED_PATHS = frozenset({
 
 
 # ============================================================================
-# home1e — room:library PIN gate (Sprint 2 close-out)
+# Room:library PIN gate
 # Optional second-tier gate for the Library room. Active only when
 # room:library PIN is configured. Uses a separate cookie from office gate
 # so operator can lock/unlock just the Library without affecting Office.
@@ -7810,7 +8328,7 @@ async def api_library_auth_status(request: Request):
 
 @app.middleware("http")
 async def _request_timing(request: Request, call_next):
-    """home1m: per-request timing diagnostic.
+    """per-request timing diagnostic.
 
     Logs a warn-level event if any request takes longer than the
     threshold. Cheap on the happy path (one time.monotonic() before,
@@ -7844,9 +8362,33 @@ async def _request_timing(request: Request, call_next):
                 pass
 
 
+# What the two room gates do when their own check fails (a busy or
+# locked database). Neither opens on an error any more.
+_GATE_PIN_SEEN = {"room:office": False, "room:library": False}
+
+
+def _gate_check_failed(request: Request, room: str):
+    """The answer when a gate could not read whether its PIN is set: None
+    once that PIN has been seen as set (the gate then asks for the session
+    as usual); before that, a 503 that asks the browser to try again."""
+    if _GATE_PIN_SEEN.get(room):
+        return None
+    msg = ("The %s lock could not be checked just now (the database did not "
+           "answer). Nothing is shown until it can be. Trying again..."
+           % ("office" if room == "room:office" else "library"))
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": msg}, status_code=503,
+                            headers={"Retry-After": "3"})
+    return HTMLResponse(
+        '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" '
+        'content="3"><title>HOM3</title>'
+        '<p style="font-family:monospace;padding:24px">' + msg + '</p>',
+        status_code=503, headers={"Retry-After": "3"})
+
+
 @app.middleware("http")
 async def _library_room_gate(request: Request, call_next):
-    """home1e: optional Library PIN gate.
+    """Optional Library PIN gate.
 
     When room:library PIN is NOT configured → middleware is a no-op.
     When it IS configured → /library and /api/library/* paths require
@@ -7881,9 +8423,14 @@ async def _library_room_gate(request: Request, call_next):
     try:
         with db.connect() as conn:
             library_pin_set = _pin.is_set(conn, "room:library")
+        if library_pin_set:
+            _GATE_PIN_SEEN["room:library"] = True
     except Exception:
-        # If we can't check, fail open — don't lock operator out on DB issue
-        return await call_next(request)
+        # The check failed, and the gate does not open on that
+        _refuse = _gate_check_failed(request, "room:library")
+        if _refuse is not None:
+            return _refuse
+        library_pin_set = True
 
     if not library_pin_set:
         # Gate is OFF — pass through
@@ -7924,7 +8471,7 @@ async def library_login_page(request: Request):
 async def library_tab(request: Request):
     """Library room main view — browse shelves of zip-packaged artifacts.
 
-    home1l: instrumented with timing logs. Each phase logs an elapsed-ms
+    Instrumented with timing logs. Each phase logs an elapsed-ms
     figure to the system event log so that if the page hangs the next
     time, we can see where the hang occurred (DB connect, list query,
     stats query, template render). Logging is INFO-level; cheap.
@@ -7970,7 +8517,7 @@ async def library_tab(request: Request):
         "tag_filter": tag_filter,
         "all_kinds": _lib.ALL_KINDS,
     })
-    # home1e: no-cache headers so updated library templates are always fresh
+    # no-cache headers so updated library templates are always fresh
     response = templates.TemplateResponse(request, "library.html", ctx)
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     return response
@@ -7978,7 +8525,7 @@ async def library_tab(request: Request):
 
 @app.get("/audit", response_class=HTMLResponse)
 async def audit_log_tab(request: Request):
-    """home1g + home1h: audit log viewer with two-chain support.
+    """Audit log viewer with two-chain support.
 
     Query params:
       chain    = "v1" (default, live chain) or "v0" (archive, read-only)
@@ -8121,10 +8668,8 @@ async def audit_log_tab(request: Request):
 async def library_artifact_view(request: Request, artifact_id: str):
     """View a single artifact in the reader pane.
 
-    home1e: explicit no-cache headers so the operator never sees a stale
-    template from a previous build. Library viewer logic has shifted across
-    builds and cached HTML in the browser caused the home1d preview-only
-    behavior the operator reported.
+    Explicit no-cache headers so the operator never sees a stale
+    template from a previous build.
     """
     from app import library as _lib
     art = _lib.get_artifact(artifact_id)
@@ -8151,7 +8696,7 @@ async def library_artifact_view(request: Request, artifact_id: str):
 async def library_artifact_content(artifact_id: str, request: Request):
     """Serve artifact content.
 
-    home1v: media artifacts (image/video/audio) are content-addressed
+    Media artifacts (image/video/audio) are content-addressed
     blobs served via a RANGE-AWARE streaming reader (206 Partial Content,
     Accept-Ranges: bytes, bounded chunks, never whole-file-in-memory).
     Documents are served from the zip as before (small, whole-read OK).
@@ -8184,6 +8729,17 @@ async def library_artifact_content(artifact_id: str, request: Request):
             "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "doc": "application/msword",
         }.get(ext, "application/octet-stream")
+
+    # An HTML or SVG artifact opened from HOM3's own address carries a
+    # policy of its own: no script, an origin of its own (so none of
+    # HOM3's cookies or pages), nothing fetched from anywhere. The Library
+    # reader shows such an artifact in a sandboxed frame as well.
+    def _guarded(ctype: str, headers: dict) -> dict:
+        if ctype.split(";")[0].strip() in ("text/html", "image/svg+xml"):
+            headers["Content-Security-Policy"] = (
+                "sandbox; default-src 'none'; img-src data:; media-src data:; "
+                "style-src 'unsafe-inline'; font-src data:")
+        return headers
 
     # --- Media: range-streaming path ---
     info = _lib.get_media_blob_info(artifact_id)
@@ -8218,24 +8774,24 @@ async def library_artifact_content(artifact_id: str, request: Request):
                 reader.stream_range(start, end),
                 status_code=206,
                 media_type=ctype,
-                headers={
+                headers=_guarded(ctype, {
                     "Content-Range": f"bytes {start}-{end}/{total}",
                     "Accept-Ranges": "bytes",
                     "Content-Length": str(length),
                     "Content-Disposition": f'inline; filename="{filename}"',
                     "Cache-Control": "private, no-store",
-                },
+                }),
             )
         # No range: stream the whole blob in chunks (still not whole-in-mem)
         return StreamingResponse(
             reader.stream_all(),
             media_type=ctype,
-            headers={
+            headers=_guarded(ctype, {
                 "Accept-Ranges": "bytes",
                 "Content-Length": str(total),
                 "Content-Disposition": f'inline; filename="{filename}"',
                 "Cache-Control": "private, no-store",
-            },
+            }),
         )
 
     # --- Document: whole-read from zip (unchanged) ---
@@ -8247,10 +8803,10 @@ async def library_artifact_content(artifact_id: str, request: Request):
     return Response(
         content=file_bytes,
         media_type=ctype,
-        headers={
+        headers=_guarded(ctype, {
             "Content-Disposition": f'inline; filename="{filename}"',
             "Cache-Control": "private, no-store",
-        },
+        }),
     )
 
 
@@ -8264,15 +8820,15 @@ async def api_library_ingest(request: Request):
       kind: optional kind override
       tags: optional comma-separated tags
 
-    home1g: explicit 3 GB size cap. Anything beyond that pushes browser
+    Explicit 3 GB size cap. Anything beyond that pushes browser
     memory limits during multipart upload — the file gets read entirely
-    into RAM. For larger files, chunked upload would be needed (Sprint 3).
+    into RAM. Larger files would need chunked upload.
     """
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import library as _lib
 
-    MAX_INGEST_BYTES = 128 * 1024 * 1024 * 1024  # homev1l: 128 GB — operator range: 40-min movie, 3-hour film, 12-hour streamer session. Compression exists so people USE it; the cap only stops runaway writes, never legitimate work.
+    MAX_INGEST_BYTES = 128 * 1024 * 1024 * 1024  # 128 GB — operator range: 40-min movie, 3-hour film, 12-hour streamer session. Compression exists so people USE it; the cap only stops runaway writes, never legitimate work.
 
     # Check Content-Length header early — reject huge uploads before reading
     content_length = request.headers.get("content-length")
@@ -8350,7 +8906,7 @@ async def api_library_ingest(request: Request):
 
 @app.post("/api/library/export_bundle")
 async def api_library_export_bundle(request: Request, payload: dict = Body(...)):
-    """home1d: download a bundle zip containing the selected artifacts.
+    """Download a bundle zip containing the selected artifacts.
 
     POST body: {"artifact_ids": ["abc", "def", ...]}
 
@@ -8396,7 +8952,7 @@ async def api_library_export_bundle(request: Request, payload: dict = Body(...))
 
 @app.post("/api/library/import_bundle")
 async def api_library_import_bundle(request: Request):
-    """home1e: import a bundle zip (round-trip pair to export_bundle).
+    """Import a bundle zip (round-trip pair to export_bundle).
 
     Accepts multipart upload with field name 'bundle'. Returns JSON with
     counts of imported, skipped (already present), and failed entries.
@@ -8445,7 +9001,7 @@ async def api_library_import_bundle(request: Request):
 
 @app.post("/api/library/bulk_delete")
 async def api_library_bulk_delete(request: Request, payload: dict = Body(...)):
-    """home1d: delete multiple artifacts in one call.
+    """Delete multiple artifacts in one call.
 
     POST body: {"artifact_ids": ["abc123", "def456", ...]}
 
@@ -8532,7 +9088,7 @@ async def api_library_stats():
 async def api_library_search(q: str = "", limit: int = 50):
     """Full-text-ish search across the Library.
 
-    home1b: AND-semantics across title, summary, and tags.
+    AND-semantics across title, summary, and tags.
     """
     from app import library as _lib
     if not q.strip():
@@ -8569,11 +9125,11 @@ async def api_library_update_content(
     artifact_id: str,
     payload: dict = Body(...),
 ):
-    """home1d/home2o: edit a text artifact -- now VERSIONED + witnessed.
+    """Edit a text artifact: VERSIONED + witnessed.
 
     The prior version is preserved (recoverable via the versions endpoint),
     the edit is recorded in the manifest's version_history, and a
-    library_edit/v1 event is emitted. No more silent overwrites.
+    library_edit/v1 event is emitted.
 
     POST body: {"content": "<new text>", "note": "<optional edit note>"}
     Returns: {"ok": True, "version": N, "prev_sha256": ..., "new_sha256": ...}
@@ -8598,7 +9154,7 @@ async def api_library_update_content(
 
 @app.get("/api/library/{artifact_id}/versions")
 async def api_library_versions(artifact_id: str, request: Request):
-    """home2o: an artifact's edit history (versioned + witnessed)."""
+    """An artifact's edit history (versioned + witnessed)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import library as _lib
@@ -8607,7 +9163,7 @@ async def api_library_versions(artifact_id: str, request: Request):
 
 @app.get("/library/{artifact_id}/versions/{version}/content")
 async def library_version_content(artifact_id: str, version: int, request: Request):
-    """home2o: read a PRIOR version's content (originals never lost)."""
+    """Read a PRIOR version's content (originals never lost)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import library as _lib
@@ -8626,7 +9182,7 @@ async def _api_library_update_content_legacy(
     artifact_id: str,
     payload: dict = Body(...),
 ):
-    """superseded by the versioned PATCH above (home2o)."""
+    """superseded by the versioned PATCH above."""
     raise HTTPException(status_code=410, detail="use the versioned edit path")
 
 
@@ -8635,7 +9191,7 @@ async def api_library_replace_content(
     request: Request,
     artifact_id: str,
 ):
-    """home1g: replace artifact content with an uploaded binary file.
+    """Replace artifact content with an uploaded binary file.
 
     Working-document FULL expansion: for binary content (docx, xlsx, pptx,
     images, etc.) operator downloads the file, edits externally, then
@@ -8658,7 +9214,7 @@ async def api_library_replace_content(
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import library as _lib
 
-    MAX_BYTES = 128 * 1024 * 1024 * 1024  # match ingest cap (homev1l: 128GB)
+    MAX_BYTES = 128 * 1024 * 1024 * 1024  # match ingest cap (128GB)
     content_length = request.headers.get("content-length")
     if content_length:
         try:
@@ -8746,7 +9302,7 @@ async def partial_library_tile(request: Request):
 
 @app.middleware("http")
 async def _office_browser_gate(request: Request, call_next):
-    """home0g: gate browser access to LLM Ops UI behind the room:office PIN.
+    """Gate browser access to the HOM3 UI behind the room:office PIN.
 
     Layer 1 of the two-tier auth model.  Anyone with browser access to
     127.0.0.1 cannot see Paulie data, projects, secrets etc. without the
@@ -8757,6 +9313,8 @@ async def _office_browser_gate(request: Request, call_next):
       /api/office/unlock             POST PIN here
       /api/office/lock               clear session
       /api/office/status             check auth state (no leaking)
+      /api/session/lock              drops the signing key from memory
+                                     (scripts/lock.ps1; same-origin rule)
       /static/                       CSS/JS for login + dashboard
       /api/comms/gateway/receive     public peer-to-peer endpoint
       /api/boot_id                   liveness probe
@@ -8768,7 +9326,7 @@ async def _office_browser_gate(request: Request, call_next):
     tampered cookies on GET HTML routes -> 302 redirect to /login.
     Missing/expired/tampered on API routes -> 401 JSON.
 
-    home0g escape hatch: if no room:office PIN has been set yet (fresh
+    First run: if no room:office PIN has been set yet (fresh
     install pre-ceremony), the gate is OPEN.  This avoids locking the
     operator out of their own install before they've had a chance to
     configure the PIN.  Once the PIN is set, the gate engages.
@@ -8782,6 +9340,7 @@ async def _office_browser_gate(request: Request, call_next):
         "/api/office/unlock",
         "/api/office/lock",
         "/api/office/status",
+        "/api/session/lock",
         "/static/",
         "/api/comms/gateway/receive",
         "/api/boot_id",
@@ -8796,15 +9355,18 @@ async def _office_browser_gate(request: Request, call_next):
     # Check whether room:office PIN has been set yet.
     # No PIN set -> gate open (fresh install) BUT we surface this state
     # via a response header so the dashboard can show an operator banner.
-    # home0h: the home0g install left some operators in fail-open mode
-    # without realizing it. The banner makes the state legible.
     from app import pin as _pin
     try:
         with db.connect() as conn:
             office_pin_set = _pin.is_set(conn, "room:office")
+        if office_pin_set:
+            _GATE_PIN_SEEN["room:office"] = True
     except Exception:
-        # If we can't check, fail open (don't lock operator out on DB issues)
-        office_pin_set = False
+        # The check failed, and the gate does not open on that
+        _refuse = _gate_check_failed(request, "room:office")
+        if _refuse is not None:
+            return _refuse
+        office_pin_set = True
 
     if not office_pin_set:
         response = await call_next(request)

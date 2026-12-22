@@ -1,6 +1,6 @@
-/* HOM3 narrow navigation (v5a)
+/* HOM3 narrow navigation
  * Items come from static/overlay/nav.json (deterministic manifest, the
- * operator edit point) - no live DOM harvesting of the v4h sidebar, so
+ * operator edit point) - no live DOM harvesting of the sidebar, so
  * markup changes cannot silently break navigation. Active state follows
  * location.pathname, updated on htmx:afterSettle and popstate.
  */

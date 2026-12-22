@@ -37,13 +37,12 @@
         {% endif %}
     {% else %}
         <div style="color: var(--ink-dim); font-size: 0.9em; padding: 8px 0;">
-            No trusted nodes yet.
-            <code style="font-size: 0.82em;">POST /api/peers</code>
-            with name + pubkey_hex.
+            No trusted nodes yet. Add a peer's contact card in
+            <a href="/comms" style="color:inherit;">COMS</a>.
         </div>
     {% endif %}
 
     <div style="margin-top: 8px; font-size: 0.78em; color: var(--ink-dim);">
-        Pass 4 wires LoRa mesh transport. Now: pubkey + trust registry.
+        The devices you trust, by their public keys.
     </div>
 </div>

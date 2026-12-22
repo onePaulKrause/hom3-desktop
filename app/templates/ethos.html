@@ -54,12 +54,12 @@
       if (!d.ok) return;
       var s = d.state, out = [];
       function badge(label, val, warn) {
-        out.push("<span class='eth-badge" + (warn ? " warn" : "") + "'>" + label + " <b>" + val + "</b></span>");
+        out.push("<span class='eth-badge" + (warn ? " warn" : "") + "'>" + label + " <b>" + H3E(val) + "</b></span>");
       }
       if (s.airgap_on !== null) badge("AIRGAP", s.airgap_on ? "ON -- one door, shut" : "OFF -- one door, watched", !s.airgap_on);
       if (s.events !== null) badge("LOGBOOK", s.events + " signed events / " + s.kinds + " kinds");
       if (s.signers !== undefined) badge("SIGNERS", s.signers);
-      if (s.anchors !== undefined && s.anchors !== null) badge("BITCOIN ANCHORS", s.anchors);
+      if (s.anchors !== undefined && s.anchors !== null) badge("ANCHOR BATCHES", (s.anchors_in_bitcoin || 0) + " in Bitcoin / " + s.anchors + " made" + (s.anchors_not_sent ? ", " + s.anchors_not_sent + " not sent yet" : ""));
       if (s.catalog) badge("SKY", s.catalog.stars + " stars / " + s.catalog.figures + " figures, frozen");
       if (s.web_sessions !== null) badge("PORTAL SESSIONS", s.web_sessions + " open, all attested");
       badge("LOCK", s.unlocked ? "OFFICE UNLOCKED" : "OFFICE LOCKED", false);

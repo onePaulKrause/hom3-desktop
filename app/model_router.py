@@ -1,4 +1,4 @@
-"""System-wide model/provider router (homev1f).
+"""System-wide model/provider router.
 
 NO VENDOR LOCK, by construction:
 - Providers are CONFIG, not code: data/models_settings.json declares any
@@ -42,8 +42,9 @@ _DEFAULTS = {
                        "api_key_env": "ANTHROPIC_API_KEY"},
     },
     "roles": {
-        "parlor": {"provider": "local-ollama", "model": "qwen3:4b"},
-        "office": {"provider": "local-ollama", "model": "qwen3:4b"},
+        # no model is named here: LOCAL_MODEL from .env, or the one chosen in Settings
+        "parlor": {"provider": "local-ollama", "model": ""},
+        "office": {"provider": "local-ollama", "model": ""},
     },
     "allow_offdevice_parlor": False,
 }
@@ -51,6 +52,8 @@ _DEFAULTS = {
 
 def load() -> dict:
     cfg = json.loads(json.dumps(_DEFAULTS))  # deep copy
+    for r in cfg["roles"].values():
+        r["model"] = os.environ.get("LOCAL_MODEL", "")
     try:
         if _SETTINGS.exists():
             user = json.loads(_SETTINGS.read_text())
@@ -81,23 +84,49 @@ def save_role(role: str, provider: str, model: str) -> dict:
     cur.setdefault("roles", {})[role] = {"provider": provider, "model": model}
     _SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     _SETTINGS.write_text(json.dumps(cur, indent=2))
-    note = None
+    # Under airgap the role is still saved, and the note says what will happen
+    p = cfg["providers"][provider]
+    notes = []
     try:
         from app import sec_tools
-        if sec_tools.airgap_on() and not _is_loopback(p.get("base_url", "")):
-            raise RuntimeError("airgap is ON: HOME refuses all off-device model "
-                               "calls until you switch it off (Security tab)")
+        if sec_tools.airgap_on() and leaves_device(p.get("base_url", ""), model):
+            notes.append("airgap is ON: HOM3 refuses every off-device model call until you switch it "
+                         "off (Security tab)")
     except ImportError:
         pass
-    if role == "parlor" and not _is_loopback(cfg["providers"][provider].get("base_url", "")):
-        note = ("saved — but the parlor requires a local provider unless "
-                "allow_offdevice_parlor is hand-set true in "
-                "data/models_settings.json; voice turns will refuse until then")
+    if role == "parlor" and not _is_loopback(p.get("base_url", "")):
+        notes.append("the parlor requires a local provider unless allow_offdevice_parlor is hand-set "
+                     "true in data/models_settings.json; voice turns will refuse until then")
+    note = ("saved -- but " + "; and ".join(notes)) if notes else None
     return {"ok": True, "role": role, "provider": provider, "model": model, "note": note}
 
 
 def _is_loopback(base_url: str) -> bool:
-    return "127.0.0.1" in base_url or "localhost" in base_url or "[::1]" in base_url
+    # Decided from the URL's host as the egress guard decides it;
+    # "localhost" anywhere in a URL (a path, a longer name) counted as on
+    # this device, so a parlor turn could go off-device
+    from app import egress_guard
+    return egress_guard.is_loopback_url(str(base_url or ""))
+
+
+def leaves_device(base_url: str, model: str) -> bool:
+    """Would this model run on another machine? True for an address off this
+    machine, and for a cloud model of the Ollama on this machine: Ollama
+    passes those prompts on to its own cloud, so an address of 127.0.0.1
+    says nothing about them. Known by name (its tags end in "cloud") or by
+    what Ollama says about the model."""
+    if not _is_loopback(base_url):
+        return True
+    if "cloud" in str(model or "").lower():
+        return True
+    try:
+        with net.guarded_urlopen(str(base_url).rstrip("/") + "/api/tags", timeout=5) as r:
+            known = json.loads(r.read().decode("utf-8")).get("models", [])
+    except Exception:
+        return False                # not Ollama, or not running: nothing to pass on
+    names = {str(model), str(model) + ":latest"}
+    return any(m.get("remote_host") or m.get("remote_model")
+               for m in known if isinstance(m, dict) and (m.get("name") in names or m.get("model") in names))
 
 
 def _api_key(p: dict) -> str | None:
@@ -114,10 +143,12 @@ def generate(role: str, prompt: str, max_tokens: int = 160, timeout: int = 180) 
     p = cfg["providers"].get(r["provider"])
     if not p:
         raise RuntimeError(f"role '{role}' points at unknown provider '{r['provider']}'")
+    if not str(r.get("model") or "").strip():
+        raise RuntimeError(f"no model is chosen for '{role}' yet: name one in Settings > MODELS")
     try:
         from app import sec_tools
-        if sec_tools.airgap_on() and not _is_loopback(p.get("base_url", "")):
-            raise RuntimeError("airgap is ON: HOME refuses all off-device model "
+        if sec_tools.airgap_on() and leaves_device(p.get("base_url", ""), r["model"]):
+            raise RuntimeError("airgap is ON: HOM3 refuses all off-device model "
                                "calls until you switch it off (Security tab)")
     except ImportError:
         pass

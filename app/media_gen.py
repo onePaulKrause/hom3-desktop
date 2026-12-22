@@ -1,6 +1,7 @@
 """
-Media generation pipeline (image/video) — Option C: local-default, cloud
-explicit per-use opt-in. Built to Overwatch's ruling (2026-06-05).
+Media generation routing (image/video): local first, cloud only by an
+explicit per-use opt-in. It decides where a prompt may go; it calls no
+backend itself.
 
 The two-gate egress model:
   1. LOCAL backend reachable -> use it. Zero egress. No prompt leaves the box.
@@ -11,11 +12,11 @@ The two-gate egress model:
   3. ANY cloud operation -- generate, edit, upscale, extend -- goes through
      this gate. Cloud edits egress your work-in-progress too.
 
-Fences (Overwatch):
+Fences:
   - No sticky "always allow cloud". The most allowed is a SESSION-BOUNDED
     accept that expires; never a permanent silent default.
   - Local transport is LOCKED to 127.0.0.1 in code, never a remote host.
-    (HOME guarantees the transport is local; the operator is responsible
+    (HOM3 guarantees the transport is local; the operator is responsible
     for the backend actually being local -- a ComfyUI workflow with
     cloud-API nodes would egress, and that's on the operator.)
   - Prompt on chain is a SALTED hash commitment: hash(salt || prompt),
@@ -26,12 +27,12 @@ Fences (Overwatch):
   - Video is cloud-only on current hardware -> EVERY video generation
     egresses (prompt + source asset). Labeled honestly, not local-default.
   - Provider key in the Vault. Provider TOS reviewed; training-rights/
-    retention providers disqualified (operator + Overwatch gate).
+    retention providers disqualified by the operator.
   - Cloud-generated output metadata checked before clean-artifact treatment.
 
 The pipeline-of-record stays sovereign even when a generation used cloud:
 prompt+params+output recorded in the Library (chain-witnessed via
-media_gen/v1), edits via the home2o versioned-edit path.
+media_gen/v1), edits via the versioned-edit path.
 """
 from __future__ import annotations
 from app.net import guarded_async_client, guarded_client
@@ -44,20 +45,20 @@ from typing import Any
 
 
 # Local backend is LOCKED to localhost. Not configurable to a remote host
-# (Overwatch Q3: a "local" provider that can be pointed remote isn't local).
+# (a "local" provider that can be pointed remote isn't local).
 LOCAL_GEN_HOST = "127.0.0.1"
 LOCAL_GEN_PORT_DEFAULT = 8188  # ComfyUI default; operator's own process
 CLOUD_KEY_SECRET = "media_gen_cloud_key"
 CLOUD_PROVIDER_SECRET = "media_gen_cloud_provider"
-CLOUD_POSTURE_SECRET = "media_gen_cloud_posture"  # recorded content-rights posture (Q5)
+CLOUD_POSTURE_SECRET = "media_gen_cloud_posture"  # recorded content-rights posture
 
-# Session-bounded cloud consent (Overwatch Q1 refinement): no permanent
+# Session-bounded cloud consent: no permanent
 # sticky bypass. A session accept expires after this many seconds.
 _SESSION_CONSENT_TTL = 1800  # 30 min
 _session_cloud_consent = {"granted_at": 0.0}
 
 
-# ---- salted prompt commitment (Overwatch Q2) ----
+# ---- salted prompt commitment ----
 
 def make_prompt_commitment(prompt: str) -> tuple[str, str]:
     """Return (salt_hex, commitment_hex) where commitment = sha256(salt||prompt).
@@ -78,7 +79,7 @@ def verify_prompt_commitment(prompt: str, salt_hex: str, commitment_hex: str) ->
 
 def grant_session_cloud_consent() -> dict:
     """Operator accepts cloud egress FOR THIS SESSION (expires). Not a
-    permanent default -- the strongest friction-reduction Overwatch allows."""
+    permanent default."""
     _session_cloud_consent["granted_at"] = time.time()
     return {"ok": True, "expires_in_seconds": _SESSION_CONSENT_TTL}
 
@@ -140,14 +141,14 @@ async def generation_status() -> dict:
         "cloud_configured": bool(cloud_key),
         "cloud_provider": _cloud_provider_name(),
         "session_cloud_consent": has_session_cloud_consent(),
-        "note": ("Local generation (127.0.0.1) is the default and egresses "
-                 "nothing. Cloud is a per-use named-egress opt-in. Video has "
-                 "no local fallback on this hardware -- every video generation "
-                 "egresses prompt + source asset."),
+        "note": ("This only says where a prompt would go. A local image "
+                 "program (127.0.0.1) comes first; the cloud needs your say "
+                 "each time; video is cloud only. HOM3 sends nothing from "
+                 "here."),
     }
 
 
-# ---- the two-gate resolution (the heart of Option C) ----
+# ---- the two-gate resolution ----
 
 @dataclass
 class GenRequest:
@@ -180,9 +181,9 @@ async def resolve_backend(req: GenRequest, now: float | None = None) -> dict:
 
     # No local path. Cloud is the only option (always so for video).
     if not _cloud_key():
-        reason = ("video has no local fallback on this hardware and no cloud "
-                  "provider is configured" if is_video else
-                  "no local backend reachable and no cloud provider configured")
+        reason = ("video is cloud only, and no cloud provider is "
+                  "configured" if is_video else
+                  "no local image program found and no cloud provider configured")
         return {"backend": "unavailable", "reason": reason}
 
     # Cloud requires explicit egress consent (per-use OR session-bounded).
@@ -207,16 +208,15 @@ async def resolve_backend(req: GenRequest, now: float | None = None) -> dict:
 
 def connect_cloud(provider: str, api_key: str, tos_reviewed: bool = False,
                   content_rights_posture: str = "") -> dict:
-    """Store the cloud gen provider + key in the Vault (Overwatch Q5).
+    """Store the cloud gen provider + key in the Vault.
 
     ENFORCED TOS gate: a provider cannot be wired without an explicit
     tos_reviewed acknowledgment AND a recorded content-rights posture.
-    Overwatch: disqualify any provider that claims training rights or broad
+    Disqualify any provider that claims training rights or broad
     retention over your prompts/outputs. We can't read the TOS for the
     operator, but we refuse to store a provider key until the operator
-    affirms they reviewed it and records the posture -- so a provider is
-    never wired silently without the review (same discipline as the
-    Ayrshare TOS review). A self-hosted remote GPU is the cleaner path
+    affirms they read it and records the posture -- so a provider is
+    never wired silently. A self-hosted remote GPU is the cleaner path
     (treat as local-over-private-channel), surfaced to the operator.
     """
     if not provider or not api_key:
@@ -253,7 +253,7 @@ def connect_cloud(provider: str, api_key: str, tos_reviewed: bool = False,
                     secrets_vault.rotate_secret(sid, val)
                     continue
             res = secrets_vault.add_secret(name=name, kind="media_gen",
-                                           value=val, note="media gen cloud (home2p)")
+                                           value=val, note="media gen cloud")
             if not res.get("ok"):
                 return {"ok": False, "error": res.get("error", "vault store failed")}
         # witness the provider wiring (auditable: which provider, what posture)
@@ -289,7 +289,7 @@ def record_generation(prompt: str, params: dict, output_bytes: bytes,
     from app import library as _lib
     salt, commitment = make_prompt_commitment(prompt)
 
-    # Cloud output metadata check (Overwatch surface 2): flag that provider
+    # Cloud output metadata check: flag that provider
     # metadata (watermark/C2PA) may be embedded; recorded for the
     # strip-before-clean-artifact step. We note it; stripping is applied at
     # export/publish time (same family as the EXIF disclosure flag).

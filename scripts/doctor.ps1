@@ -1,4 +1,4 @@
-# doctor.ps1 — health check for HOME (Office room).
+﻿# doctor.ps1 - health check for HOM3.
 #
 # Calls /api/health on the running instance and renders a human-readable
 # report.  If no instance is running, runs a static check on the install:
@@ -28,28 +28,39 @@ $ErrorActionPreference = "Continue"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projectRoot = Split-Path -Parent $scriptDir
 
-# Resolve port from env if not given
+# The port the running HOM3 noted, unless one was given
 if ($Port -eq 0) {
-    if ($env:DASHBOARD_PORT) { $Port = [int]$env:DASHBOARD_PORT } else { $Port = 8888 }
+    $portFile = Join-Path $projectRoot "data\runtime-port"
+    if (Test-Path $portFile) { $Port = [int](([string](Get-Content $portFile -Raw)).Trim() -as [int]) }
+    if ($Port -eq 0 -and $env:DASHBOARD_PORT) { $Port = [int]$env:DASHBOARD_PORT }
+    if ($Port -eq 0) { $Port = 8888 }
 }
 
 if (-not $Json) {
     Write-Host ""
     Write-Host "==========================================" -ForegroundColor Cyan
-    Write-Host "  HOME — doctor" -ForegroundColor Cyan
+    Write-Host "  HOM3 - doctor" -ForegroundColor Cyan
     Write-Host "==========================================" -ForegroundColor Cyan
     Write-Host ""
 }
 
 # Try the live instance first
 $liveData = $null
+$refused = $false
 try {
     $resp = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/api/health" `
                               -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
     $liveData = $resp.Content | ConvertFrom-Json
 } catch {
+    # 401 = HOM3 is running and has a PIN: its report is for a signed-in browser
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $refused = $true }
     if (-not $Json) {
-        Write-Host "  (no running instance on port $Port — running static checks)" -ForegroundColor DarkGray
+        if ($refused) {
+            Write-Host "  HOM3 is running on port $Port. Its own report needs your PIN: sign in, then open" -ForegroundColor Green
+            Write-Host "  http://127.0.0.1:$Port/api/health  in that browser. These checks look from outside:" -ForegroundColor Green
+        } else {
+            Write-Host "  (no running instance on port $Port — running static checks)" -ForegroundColor DarkGray
+        }
         Write-Host ""
     }
 }
@@ -143,7 +154,7 @@ if (Test-Path $dataDir) {
     if ($encCount -gt 0 -and $saltCount -gt 0) {
         Add-Check "key_provisioned" "✓" "Green" "device sub-key on disk" "ok"
     } else {
-        Add-Check "key_provisioned" "⚠" "Yellow" "no device sub-key — run setup_keys.py" "warn"
+        Add-Check "key_provisioned" "⚠" "Yellow" "no signing key yet — make one in Settings > SIGNING KEY" "warn"
     }
 } else {
     Add-Check "data_dir" "⚠" "Yellow" "data/ does not exist" "warn"
@@ -167,7 +178,7 @@ $venvActivate = Join-Path $projectRoot ".venv\Scripts\Activate.ps1"
 if (Test-Path $venvActivate) {
     Add-Check "venv" "✓" "Green" "Python venv present" "ok"
 } else {
-    Add-Check "venv" "⚠" "Yellow" "no .venv — run scripts/setup.ps1" "warn"
+    Add-Check "venv" "⚠" "Yellow" "no .venv — run scripts/bootstrap.ps1" "warn"
 }
 
 # .env
@@ -175,7 +186,7 @@ $envPath = Join-Path $projectRoot ".env"
 if (Test-Path $envPath) {
     Add-Check "env_file" "✓" "Green" ".env present" "ok"
 } else {
-    Add-Check "env_file" "⚠" "Yellow" "no .env file" "warn"
+    Add-Check "env_file" "·" "DarkGray" "no .env file (it is optional)" "info"
 }
 
 Write-Host ""

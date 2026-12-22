@@ -1,7 +1,7 @@
 """
-iridium_sbd -- Iridium Short Burst Data over a serial modem (v6h).
+iridium_sbd -- Iridium Short Burst Data over a serial modem.
 
-Real driver, not a stub. Speaks the standard Iridium 9602/9603 (RockBlock)
+Speaks the standard Iridium 9602/9603 (RockBlock)
 AT command set over pyserial -- the same LEAN, direct-protocol approach as
 the LoRa link (no vendor SDK). It:
 

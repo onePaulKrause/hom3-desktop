@@ -1,4 +1,4 @@
-/* HOM3 v4f -- Comms network panel. Networks + Members rail, message
+/* Comms network panel. Networks + Members rail, message
    column, composer. Polls 4s. Vanilla JS. ASCII-only. */
 (function () {
   "use strict";
@@ -7,12 +7,7 @@
   var scope = null;   /* {kind:'ch'|'peer', id, label} */
 
   function el(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s).replace(/[&<>"]/g, function (c) {
-      return {"&": "&amp;", "<": "&lt;", ">": "&gt;",
-              '"': "&quot;"}[c];
-    });
-  }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   function hm(ts) {
     var d = new Date(ts * 1000);
     function p(n) { return (n < 10 ? "0" : "") + n; }
@@ -82,7 +77,11 @@
           return '<div class="cnk-msg' + (m.mine ? " mine" : "") +
             '"><div class="cnk-meta">' + esc(m.alias) + " " +
             hm(m.ts) + (m.sealed ?
-              '<span class="cnk-seal">SEALED</span>' : "") +
+              '<span class="cnk-seal">' + (m.seal === "pq" ? "SEALED" :
+                m.seal === "x25519" ?
+                "SEALED (X25519: before post-quantum)" :
+                "SEALED (how: not recorded)") +
+              '</span>' : "") +
             '</div><div class="cnk-bubble">' + esc(m.text) +
             '</div></div>';
         }).join("") ||

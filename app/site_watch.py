@@ -1,5 +1,5 @@
 """
-site_watch: monitor the operator's OWN web properties (v4i).
+site_watch: monitor the operator's OWN web properties.
 
 Three things the operator asked for, each built on real signals a
 local-first node can obtain -- labeled honestly where a value is
@@ -135,9 +135,8 @@ def _fetch(url: str):
         from app import net
         req = urllib.request.Request(
             url, headers={"User-Agent": "HOM3-sitewatch/1"})
-        # v6i: was a RAW urllib.request.urlopen here, bypassing the one
-        # egress door. net.guarded_urlopen runs egress_guard.check() before
-        # any socket opens, so airgap is enforced for site-watch too.
+        # net.guarded_urlopen runs egress_guard.check() before any socket
+        # opens, so airgap is enforced for site-watch too.
         with net.guarded_urlopen(req, timeout=8) as resp:
             data = resp.read(200000)
             ms = int((time.time() - t0) * 1000)

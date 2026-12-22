@@ -1,5 +1,5 @@
 """
-agents_registry: named agents, custom teams, context assignments (v4g).
+agents_registry: named agents, custom teams, context assignments.
 
 The operator specs an agent -- name it, pick its model (local / cloud /
 custom endpoint), write its system prompt, grant its tools -- spawns

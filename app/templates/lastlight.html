@@ -145,7 +145,6 @@
 </main>
 
 <script>
-/* hom3-x10-balance-v4l */
 (function () {
   "use strict";
   var RARITY = { common: "#9ca3af", uncommon: "#34d399", rare: "#3b82f6", epic: "#a855f7", legendary: "#f59e0b" };
@@ -161,10 +160,7 @@
 
   function $(id) { return document.getElementById(id); }
   function show(id, on) { $(id).style.display = on ? "" : "none"; }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
 
   function flash(t) {
     $("ll-overlay").innerHTML = "<div style=\"background:rgba(3,18,14,0.85);color:#5eead4;" +
@@ -205,7 +201,7 @@
     var eq = (state.equipment || {})[slot];
     var col = eq ? rarColor(eq.rarity) : "#24323a";
     var inner = eq
-      ? "<div style='font-size:9px;color:" + col + ";font-weight:700;line-height:1.15'>" + esc(eq.item) + "</div><div style='font-size:8px;color:#5f7d86'>i" + eq.ilvl + "</div>"
+      ? "<div style='font-size:9px;color:" + col + ";font-weight:700;line-height:1.15'>" + esc(eq.item) + "</div><div style='font-size:8px;color:#5f7d86'>i" + H3E(eq.ilvl) + "</div>"
       : "<div style='font-size:8px;color:#3a4a52;text-transform:uppercase;letter-spacing:1px'>" + slot + "</div>";
     var attr = eq ? " data-unslot=\"" + esc(slot) + "\" class=\"ll-unequip\"" : "";
     return "<div" + attr + " style='grid-column:" + gc + ";grid-row:" + gr + ";border:1px solid " + (eq ? col : "#1e3a5f") +
@@ -240,12 +236,12 @@
     var sh = "<div style='display:grid;grid-template-columns:1fr 1fr;gap:4px'>";
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
-      sh += "<div style='display:flex;justify-content:space-between;background:#06121a;border:1px solid #1e3a5f;padding:3px 6px;font-size:11px'><span style='color:#5f7d86'>" + (labels[k] || k) + "</span><span style='color:#7dd3fc;font-weight:700'>" + (stats[k] || 0) + "</span></div>";
+      sh += "<div style='display:flex;justify-content:space-between;background:#06121a;border:1px solid #1e3a5f;padding:3px 6px;font-size:11px'><span style='color:#5f7d86'>" + (H3E(labels[k] || "") || H3E(k)) + "</span><span style='color:#7dd3fc;font-weight:700'>" + (H3E(stats[k] || "") || 0) + "</span></div>";
     }
     sh += "</div>";
     sh += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:8px;border-top:1px solid #14222b;padding-top:7px'>" +
-      "<div style='font-size:10px;color:#7c9a93'>POWER <span style='color:#fcd34d;font-weight:700'>" + (state.power || 0) +
-      "</span> &middot; GLIMMER <span style='color:#7dd3fc;font-weight:700'>" + (state.glimmer || 0) + "</span></div>" +
+      "<div style='font-size:10px;color:#7c9a93'>POWER <span style='color:#fcd34d;font-weight:700'>" + (H3E(state.power || "") || 0) +
+      "</span> &middot; GLIMMER <span style='color:#7dd3fc;font-weight:700'>" + (H3E(state.glimmer || "") || 0) + "</span></div>" +
       "<button id='ll-reforge'" + (((state.glimmer || 0) < REFORGE_COST) ? " disabled" : "") +
       " style='padding:4px 10px;background:#1e3a5f;color:#7dd3fc;border:none;font-family:inherit;font-size:10px;cursor:pointer;opacity:" +
       (((state.glimmer || 0) < REFORGE_COST) ? "0.5" : "1") + "'>REFORGE &middot; " + REFORGE_COST + "</button></div>";
@@ -270,7 +266,7 @@
       for (var k in sk) statsTxt += (statsTxt ? " " : "") + k + "+" + sk[k];
       html += "<div data-i=\"" + i + "\" class=\"ll-invitem\" style='border:1px solid " + (sel ? "#7dd3fc" : col) + ";box-shadow:" + (sel ? "0 0 0 1px #7dd3fc" : "none") + ";background:#06121a;padding:5px;cursor:pointer;opacity:" + (equipped ? "0.5" : "1") + "'>" +
         "<div style='font-size:10px;color:" + col + ";font-weight:700;line-height:1.15'>" + esc(it.item) + "</div>" +
-        "<div style='font-size:8px;color:#5f7d86'>" + esc(it.slot) + " &middot; i" + it.ilvl + (equipped ? " &middot; <span style=\"color:#34d399\">equipped</span>" : "") + "</div>" +
+        "<div style='font-size:8px;color:#5f7d86'>" + esc(it.slot) + " &middot; i" + H3E(it.ilvl) + (equipped ? " &middot; <span style=\"color:#34d399\">equipped</span>" : "") + "</div>" +
         "<div style='font-size:8px;color:#7c9a93'>" + esc(statsTxt) + "</div></div>";
     }
     html += "</div>";
@@ -303,7 +299,7 @@
       var dcol = delta > 0 ? "#34d399" : (delta < 0 ? "#f87171" : "#5f7d86");
       var dtxt = delta === 0 ? "&middot;" : (delta > 0 ? "+" + delta : "" + delta);
       rows += "<div style='display:flex;justify-content:space-between;font-size:10px;padding:1px 0'><span style='color:#7c9a93'>" +
-        (labels[key] || key) + "</span><span><span style='color:#cbd5e1'>" + iv + "</span> <span style='color:" + dcol + "'>(" + dtxt + ")</span></span></div>";
+        (H3E(labels[key] || "") || H3E(key)) + "</span><span><span style='color:#cbd5e1'>" + H3E(iv) + "</span> <span style='color:" + dcol + "'>(" + dtxt + ")</span></span></div>";
     }
     if (!rows) rows = "<div style='font-size:10px;color:#5f7d86'>no stats</div>";
     var sv = SALVAGE_VALUE[it.rarity] || 1;
@@ -312,7 +308,7 @@
       "<div style='border:1px solid " + col + ";background:#06121a;padding:8px;margin-bottom:8px'>" +
       "<div style='display:flex;justify-content:space-between;align-items:center'>" +
       "<div style='font-size:11px;font-weight:700;color:" + col + "'>" + esc(it.item) + "</div>" +
-      "<div style='font-size:8px;color:#5f7d86'>" + esc(it.slot) + " &middot; i" + it.ilvl + "</div></div>" +
+      "<div style='font-size:8px;color:#5f7d86'>" + esc(it.slot) + " &middot; i" + H3E(it.ilvl) + "</div></div>" +
       "<div style='font-size:8px;color:#5f7d86;margin:3px 0 5px'>" + cmp + "</div>" + rows +
       "<div style='display:flex;gap:6px;margin-top:7px'>" +
       (equippedThis
@@ -358,13 +354,13 @@
     var rightBar = last ? "transparent" : (isCleared ? acc : "#24323a");
     return "<div data-st='" + (s.stage - 1) + "' class='ll-jnode' style='flex:1;text-align:center;cursor:pointer'>" +
       "<div style='display:flex;align-items:center'>" +
-      "<div style='flex:1;height:2px;background:" + leftBar + "'></div>" +
-      "<div style='width:30px;height:30px;border-radius:50%;border:2px solid " + badgeBorder + ";background:" + badgeBg +
-      ";color:" + badgeColor + ";display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;" +
-      (isCur ? "box-shadow:0 0 11px " + acc : "") + "'>" + s.stage + "</div>" +
-      "<div style='flex:1;height:2px;background:" + rightBar + "'></div></div>" +
+      "<div style='flex:1;height:2px;background:" + H3E(leftBar) + "'></div>" +
+      "<div style='width:30px;height:30px;border-radius:50%;border:2px solid " + H3E(badgeBorder) + ";background:" + H3E(badgeBg) +
+      ";color:" + H3E(badgeColor) + ";display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;" +
+      (isCur ? "box-shadow:0 0 11px " + H3E(acc) : "") + "'>" + H3E(s.stage) + "</div>" +
+      "<div style='flex:1;height:2px;background:" + H3E(rightBar) + "'></div></div>" +
       "<div style='font-size:9px;margin-top:4px;color:" + (isLocked ? "#3a4a52" : "#cbd5e1") + ";font-weight:" + (isCur ? "700" : "400") + "'>" + esc(s.name) + "</div>" +
-      "<div style='font-size:8px;color:" + lblCol + "'>" + label + "</div></div>";
+      "<div style='font-size:8px;color:" + H3E(lblCol) + "'>" + H3E(label) + "</div></div>";
   }
 
   function renderJourney(j) {
@@ -392,7 +388,7 @@
     rail += "</div>";
     $("ll-journey-rail").innerHTML = rail;
     if (cur) {
-      $("ll-journey-title").innerHTML = "<span style='color:#5f7d86;font-size:10px;letter-spacing:1px'>STAGE " + cur.stage + " / " + stages.length +
+      $("ll-journey-title").innerHTML = "<span style='color:#5f7d86;font-size:10px;letter-spacing:1px'>STAGE " + H3E(cur.stage) + " / " + stages.length +
         "</span> &middot; <b style='color:#5eead4'>" + esc(cur.name) + "</b> <span style='color:#7c9a93;font-size:10px'>&mdash; " + esc(cur.setting) + "</span>";
       $("ll-journey-threshold").textContent = j.complete ? "The shore is kept. The watch is yours." : (cur.status === "current" ? cur.threshold : "");
     }
@@ -416,7 +412,7 @@
     var acc = (s.palette && s.palette.accent) || "#7dd3fc";
     var line = s.status === "cleared" ? s.cleared_line : (s.status === "locked" ? "Walk the path to reach this." : s.threshold);
     host.style.display = "";
-    host.innerHTML = "<div style='color:" + acc + ";font-size:9px;letter-spacing:1px;margin-bottom:3px'>STAGE " + s.stage + " &middot; " + esc((s.status || "").toUpperCase()) + "</div>" +
+    host.innerHTML = "<div style='color:" + H3E(acc) + ";font-size:9px;letter-spacing:1px;margin-bottom:3px'>STAGE " + H3E(s.stage) + " &middot; " + esc((s.status || "").toUpperCase()) + "</div>" +
       "<div style='color:#9fb4ba;font-style:italic;margin-bottom:4px'>" + esc(line) + "</div>" +
       "<div>" + esc(s.lore) + "</div>" +
       "<div style='color:#5f7d86;margin-top:4px'>&mdash; " + esc(s.giver) + "</div>";
@@ -447,7 +443,7 @@
     var isSig = activeQuest.objective && activeQuest.objective.type === "platform_signal";
     var what = isSig ? (activeQuest.objective.phrase || "a signed act") : "clear waves";
     b.innerHTML = "<b style=\"color:#fcd34d\">" + esc(activeQuest.name) + "</b> &middot; " + esc(what) + " " +
-      Math.min(have, need) + "/" + need + " <span style='color:#5f7d86'>(signed)</span>" +
+      Math.min(have, need) + "/" + H3E(need) + " <span style='color:#5f7d86'>(signed)</span>" +
       (ready ? " <button id=\"ll-turnin\" style=\"margin-left:8px;padding:3px 10px;background:#34d399;color:#03120e;border:none;font-weight:700;font-family:inherit;cursor:pointer;\">TURN IN</button>"
              : (isSig ? " <span style='color:#5f7d86'>(the proof happens elsewhere in the house)</span>"
                       : " <span style='color:#5f7d86'>(clear a full wave to advance)</span>"));
@@ -458,7 +454,7 @@
     var rewGear = (q.reward.gear || []).map(function (g) {
       return "<span style=\"color:" + (RARITY[g.rarity] || "#9ca3af") + "\">" + esc(g.item) + "</span>";
     }).join(", ");
-    var reward = "+" + (q.reward.xp || 0) + " xp" + (rewGear ? " &middot; " + rewGear : "");
+    var reward = "+" + (H3E(q.reward.xp || "") || 0) + " xp" + (rewGear ? " &middot; " + rewGear : "");
     var obj = "";
     if (q.objective && q.objective.type === "platform_signal") obj = q.objective.phrase || "a signed act in the house";
     else if (q.objective && q.objective.count) obj = "clear " + q.objective.count + " waves";
@@ -482,7 +478,7 @@
       "<div style=\"display:flex;justify-content:space-between;gap:6px\"><b style=\"font-size:12px;color:#e6fffa\">" + esc(q.name) + "</b>" + pill + "</div>" +
       "<div style=\"font-size:9px;color:#5f7d86;margin:2px 0\">" + esc(q.giver) + "</div>" +
       "<div style=\"font-size:10px;color:#9fb4b0;font-style:italic;line-height:1.5;margin:4px 0\">" + esc(q.lore) + "</div>" +
-      "<div style=\"font-size:10px;color:#7c9a93\">objective: " + obj + "</div>" +
+      "<div style=\"font-size:10px;color:#7c9a93\">objective: " + H3E(obj) + "</div>" +
       "<div style=\"font-size:10px;color:#7c9a93\">reward: " + reward + "</div>" + body + "</div>";
   }
 
@@ -514,7 +510,7 @@
         "<br><span style='color:#5f7d86;font-size:9px'>" + esc(ev.ts) + " &middot; " + esc(ev.signer_short) + "</span></div>";
     }
     if (!d.chain_ok) {
-      html = "<div style='color:#f87171;font-size:11px;margin-bottom:8px'>TAMPER DETECTED -- chain broke at event " + (d.first_bad_event_id || "?") + "</div>" + html;
+      html = "<div style='color:#f87171;font-size:11px;margin-bottom:8px'>TAMPER DETECTED -- chain broke at event " + (H3E(d.first_bad_event_id || "") || "?") + "</div>" + html;
     }
     $("ll-chronicle").innerHTML = html || "<div style='color:#5f7d86;font-size:10px'>no events yet</div>";
   }
@@ -553,14 +549,14 @@
         btn = "<button data-a=\"" + esc(x.id) + "\" class=\"ll-claim\" style='margin-top:6px;padding:5px 10px;background:#fbbf24;color:#1a1205;border:none;font-weight:700;font-family:inherit;cursor:pointer;font-size:11px'>CLAIM</button>";
       }
       else if (x.status === "pending") { pill = "<span style='color:#5f7d86'>COMING SOON</span>"; }
-      else { pill = "<span style='color:#7dd3fc'>" + x.current + "/" + x.threshold + "</span>"; }
+      else { pill = "<span style='color:#7dd3fc'>" + H3E(x.current) + "/" + H3E(x.threshold) + "</span>"; }
       var bar = (x.status !== "unlocked" && x.status !== "pending")
         ? "<div style='background:#0b1b24;height:6px;margin:5px 0'><div style='height:6px;width:" + pct + "%;background:#fbbf24'></div></div>" : "";
       html += "<div style=\"border:1px solid #2a2414;padding:8px;margin-bottom:8px;background:#06121a;\">" +
         "<div style=\"display:flex;justify-content:space-between;gap:6px\"><b style=\"font-size:12px;color:#fde68a\">" + esc(x.name) + "</b>" + pill + "</div>" +
         "<div style=\"font-size:10px;color:#9fb4b0;font-style:italic;line-height:1.5;margin:4px 0\">" + esc(x.lore) + "</div>" +
         "<div style=\"font-size:10px;color:#7c9a93\">" + esc(x.how) + "</div>" + bar +
-        "<div style=\"font-size:10px;color:#7c9a93\">reward: " + rew + " &middot; +" + (x.reward.xp || 0) + " xp</div>" + btn + "</div>";
+        "<div style=\"font-size:10px;color:#7c9a93\">reward: " + rew + " &middot; +" + (H3E(x.reward.xp || "") || 0) + " xp</div>" + btn + "</div>";
     }
     $("ll-achievements").innerHTML = html;
     var b = document.getElementsByClassName("ll-claim");
@@ -1293,7 +1289,7 @@
     palT = 0;
     var card = $("ll-stagecard");
     if (card && name) {
-      card.innerHTML = "<div style='font-size:10px;letter-spacing:3px;color:" + (p.accent || "#7dd3fc") + "'>YOU HAVE REACHED</div>" +
+      card.innerHTML = "<div style='font-size:10px;letter-spacing:3px;color:" + (H3E(p.accent || "") || "#7dd3fc") + "'>YOU HAVE REACHED</div>" +
         "<div style='font-size:22px;font-weight:800;color:#e2e8f0;margin:4px 0'>" + esc(name) + "</div>" +
         "<div style='font-size:11px;font-style:italic;color:#9fb4ba'>" + esc(lineTxt || "") + "</div>";
       card.style.opacity = "1";
@@ -1625,7 +1621,7 @@
       try {
         var r = await fetch("/api/lastlight/quest/accept", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quest: sq }) });
         var d = await r.json();
-        toast(d.ok ? ("path accepted -- " + esc(sq)) : (d.error || "could not accept"));
+        toast(d.ok ? ("path accepted -- " + esc(sq)) : (H3E(d.error || "") || "could not accept"));
       } catch (e) { toast("could not accept"); }
       closeGuide();
       if (typeof loadState === "function") loadState();
@@ -1886,7 +1882,7 @@
 {% endblock %}
 
 <script>
-/* hom3-jump-v4l -- Space to jump. Grants a short jump window; if the engine
+/* Space to jump. Grants a short jump window; if the engine
    exposes a collision test it is softened for jumpable terrain
    during the window; otherwise the window grants a dash so logs and
    low obstacles can be crossed. Additive only. */

@@ -1,10 +1,10 @@
 """
-v19 -- DEX opportunity logger + track-record dashboard.
+DEX opportunity logger + track-record dashboard.
 
 Logs every cross-chain DEX spread observed. Re-checks at +1m / +5m / +30m
 to measure persistence. Aggregates into a track-record dashboard.
 
-v22b -- adds time-valuation: opportunities get an annualized return estimate
+Time-valuation: opportunities get an annualized return estimate
 based on a conservative cross-chain cycle time. A 4bp spread that persists
 for 5 minutes is worth very different things if you can fire it once a day
 vs every 15 minutes.
@@ -20,7 +20,7 @@ from app import dex
 
 ASSUMED_TRADE_SIZE_USD = 10_000.0
 
-# v22b: Real cross-chain DEX arb cycle time. Buying on chain A, bridging,
+# Real cross-chain DEX arb cycle time. Buying on chain A, bridging,
 # and selling on chain B takes ~10-30 min depending on chains + bridge.
 # Conservative default 15 min; override via env var if you have direct
 # bridge access or batched fills.
@@ -34,7 +34,7 @@ def annualize_opportunity(
     size_usd: float = ASSUMED_TRADE_SIZE_USD,
     cycle_minutes: float = CYCLE_MINUTES,
 ) -> dict:
-    """v22b: Convert one snapshot's per-trade $ profit into annualized return
+    """Convert one snapshot's per-trade $ profit into annualized return
     assuming we could execute one cycle per cycle_minutes. Returns
     {return_pct_per_cycle, annualized_pct, daily_estimate_usd, ...}.
 
@@ -64,7 +64,7 @@ def annualize_opportunity(
 
 
 def persistence_quality(opp: dict) -> str:
-    """v22b: Categorize an opportunity by spread durability.
+    """Categorize an opportunity by spread durability.
        'stale'      -- decayed by 5m (spread halved or worse)
        'transient'  -- intact at 5m but decayed by 30m
        'persistent' -- held >=50% of initial spread at 30m
@@ -117,7 +117,7 @@ def _ensure_tables() -> None:
         CREATE INDEX IF NOT EXISTS arena.idx_opp_status ON opportunities(status);
         CREATE INDEX IF NOT EXISTS arena.idx_opp_pair ON opportunities(pair);
         """)
-        # v22: add validated_* columns if not present
+        # Add validated_* columns if not present
         try:
             cols = [r["name"] for r in conn.execute("PRAGMA arena.table_info(opportunities)").fetchall()]
             if "validated_gross_usd" not in cols:
@@ -166,7 +166,7 @@ async def scan_and_log(pair: str = "WETH/USDC") -> dict:
         return {"ok": True, "logged": False, "reason": "duplicate_recent",
                 "spread_bps": spread_bps}
 
-    # v22: Use validator (UniV3 SqrtPriceMath) to compute real swap math
+    # Use validator (UniV3 SqrtPriceMath) to compute real swap math
     # instead of linear spread * size approximation. Comparing the two
     # gives an honest 'how reliable was the headline number' signal.
     validated_gross_usd = None
@@ -186,7 +186,7 @@ async def scan_and_log(pair: str = "WETH/USDC") -> dict:
                 buy["chain"], buy["address"],
                 buy_pool.get("decimals0", 18),
                 buy_pool.get("decimals1", 18),
-                fee_tier_bps=buy_pool.get("fee_tier", 0),  # v22b
+                fee_tier_bps=buy_pool.get("fee_tier", 0),
             )
             if buy_val.get("ok"):
                 # Take the direction matching the trade (one_for_zero usually
@@ -224,18 +224,16 @@ async def scan_and_log(pair: str = "WETH/USDC") -> dict:
              ASSUMED_TRADE_SIZE_USD, gross_profit_usd, net_profit_usd,
              1 if profitable else 0, db.now_iso(),
              validated_gross_usd, validated_net_usd, validation_error_pct))
-    # v22b: time-value the opportunity. Spread bps is meaningless without a
+    # Time-value the opportunity. Spread bps is meaningless without a
     # cycle time -- annualized %/day $ is the right way to compare opps.
     timev = annualize_opportunity(net_profit_usd)
-    # home-v0.1 (Sprint 1): bring opportunities to log_event parity with
-    # the rest of the codebase — every other consequential action emits an
-    # ops chatter line, this one didn't. Audit caught the gap.
+    # Like every other consequential action, this one emits an ops line.
     db.log_event(
         "system", "info" if profitable else "debug",
         f"Arbie: {pair} {buy['chain']}->{sell['chain']} "
         f"spread={spread_bps}bps net=${net_profit_usd:+.2f}"
     )
-    # home-v0.1 (Sprint 1, opportunity/v1): emit signed event.
+    # opportunity/v1: emit signed event.
     try:
         from app import ops_chain
         ops_chain.emit("opportunity/v1", {
@@ -364,7 +362,7 @@ def track_record(window_days: int = 7) -> dict:
 
 
 def list_recent(limit: int = 50, profitable_only: bool = False) -> list[dict]:
-    """v22b: each row also gets `time_value` (annualized %/$/day) and
+    """Each row also gets `time_value` (annualized %/$/day) and
     `persistence_quality` (stale|transient|persistent|unknown)."""
     _ensure_tables()
     with db.connect() as conn:

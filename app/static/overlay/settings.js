@@ -1,4 +1,4 @@
-/* HOM3 overlay settings (v5a)
+/* HOM3 overlay settings
  * "Input & display" panel. Renders as a bottom sheet from anywhere
  * (keyboard gear key, nav drawer) and, if the app's settings template ever
  * adds <div id="h3-overlay-settings"></div>, the same card renders inline

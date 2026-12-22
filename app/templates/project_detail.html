@@ -188,7 +188,7 @@
         </div>
     </section>
 
-    <!-- v13: SOCIAL CHANNELS for this project -->
+    <!-- SOCIAL CHANNELS for this project -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>SOCIAL CHANNELS</h2>
@@ -250,8 +250,8 @@ async function loadSocials() {
                             <option value="cloud" selected>cloud</option>
                             <option value="local">local</option>
                         </select>
-                        <button class="social-btn research" onclick="researchChannel('${esc(c.id)}')">↻ RESEARCH</button>
-                        <button class="social-btn del" onclick="delSocial('${esc(c.id)}')">✕</button>
+                        <button class="social-btn research" onclick="researchChannel('${H3J(c.id)}')">\u21bb RESEARCH</button>
+                        <button class="social-btn del" onclick="delSocial('${H3J(c.id)}')">\u2715</button>
                     </div>
                     <div class="social-body">
                         <div>
@@ -274,7 +274,7 @@ async function loadSocials() {
                             <span class="lbl">NOTES</span>
                             <span class="editable-field" contenteditable="true" data-channel-id="${esc(c.id)}" data-field="notes" onblur="saveProfileField(this)">${bp && bp.notes ? esc(bp.notes) : '<span class="dim">click to add notes</span>'}</span>
                         </div>
-                        <div class="social-foot">last researched: ${esc(lastTs)}${bp && bp.last_manual_edit ? ' · last manual edit: ' + bp.last_manual_edit.replace('T',' ').substring(0,19) : ''}</div>
+                        <div class="social-foot">last researched: ${esc(lastTs)}${bp && bp.last_manual_edit ? ' \u00b7 last manual edit: ' + H3E(bp.last_manual_edit.replace('T',' ').substring(0,19)) : ''}</div>
                     </div>
                 </div>
             `;
@@ -335,7 +335,7 @@ async function delSocial(channelId) {
     } catch (err) { alert('error: ' + err); }
 }
 
-// v14: inline edit of brand profile fields
+// Inline edit of brand profile fields
 async function saveProfileField(el) {
     const channelId = el.getAttribute('data-channel-id');
     const field = el.getAttribute('data-field');

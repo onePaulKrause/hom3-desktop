@@ -1,5 +1,3 @@
-<!-- hom3-themerow-v4r -->
-<!-- hom3-themebox-v4q -->
 {% extends "_base.html" %}
 {% block title %}SETTINGS{% endblock %}
 {% block content %}
@@ -40,6 +38,16 @@
             } catch (e) { document.getElementById('theme-msg').textContent = 'failed'; }
         }
         </script>
+    </section>
+
+    <section class="tile span-12" id="bottom-bar-settings">
+        <div class="tile-head">
+            <h2>BOTTOM BAR</h2>
+            <span class="tile-sub">the buttons on the phone and deck bar &middot; each theme keeps its own &middot; stored locally (data/ui_bottom_bar.json)</span>
+        </div>
+        <div style="padding:6px 0;">
+        {% include "_bottom_bar_settings.html" %}
+        </div>
     </section>
 
     <section class="tile span-12">
@@ -83,28 +91,24 @@
         </div>
     </section>
 
-    <!-- home3o: MEDIA GENERATION — local-default; cloud provider TOS-gated -->
+    <!-- MEDIA GENERATION — local-default; cloud provider TOS-gated -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>MEDIA GENERATION
                 <span class="info-icon" onclick="toggleInfo('mediagen')">i</span></h2>
-            <span class="tile-sub">local-default (zero egress) · cloud is an explicit opt-in</span>
+            <span class="tile-sub">a cloud provider for the check on the Media page</span>
         </div>
         <div id="info-mediagen" class="info-pop" style="margin:0 4px 8px;">
-            LOCAL (sovereign default): run ComfyUI/Stable-Diffusion on 127.0.0.1 and
-            HOME generates locally — zero egress, your prompt never leaves the box.
-            Nothing to configure here; just start your local backend and the Media tab
-            picks it up. CLOUD (optional): wire one provider below — your prompt (and
-            any source draft) egresses to it per generation, named + confirmed each
-            time. Video has no local fallback on this hardware, so video is cloud-only.
-            Every generation is recorded + chain-witnessed (salted prompt commitment).
+            The Media page checks where a prompt would go: to a local image program
+            (ComfyUI or Stable Diffusion on 127.0.0.1), which needs no setup here, or
+            to the cloud provider you name below. It sends nothing itself. Create makes
+            pictures and video with OpenAI, Google or Runway; its keys are the
+            AI keys from HOM3's first page, kept in the .env file.
         </div>
         <div style="padding:10px 4px;">
             <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
-                For local gen: no setup here — run ComfyUI/SD on <b>127.0.0.1</b> and the
-                Media tab uses it automatically. To wire a CLOUD provider, review its
-                TOS first (disqualify if it claims training rights / broad retention
-                over your prompts + outputs):
+                Before you name a cloud provider, read its terms: does it claim the right
+                to train on your prompts and results, or to keep them?
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:flex-end;">
                 <input id="mg-provider" type="text" placeholder="provider (e.g. replicate, fal)" class="set-in" style="width:170px;">
@@ -119,28 +123,27 @@
         </div>
     </section>
 
-    <!-- home3n: SOCIAL ACCOUNTS — direct-per-platform (sovereign default) + swappable aggregator -->
+    <!-- SOCIAL ACCOUNTS — direct-per-platform (sovereign default) + swappable aggregator -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>SOCIAL ACCOUNTS
                 <span class="info-icon" onclick="toggleInfo('social')">i</span></h2>
-            <span class="tile-sub">connect platforms to post · direct (no middleman) or a swappable aggregator</span>
+            <span class="tile-sub">posts go out through Ayrshare, once you connect it and open the live gate</span>
         </div>
         <div id="info-social" class="info-pop" style="margin:0 4px 8px;">
-            DIRECT (the sovereign default): HOME holds each platform's post-only token in
-            the Vault and posts straight to that platform — no third party sees your
-            content, no cost, no lock-in. Connect each platform one at a time below.
-            AGGREGATOR (optional): one integration for all platforms via a swappable
-            vendor — the vendor sees your content before it goes out, so it's an opt-in.
-            Posting is gated the same either way (provider connected + live-posting gate
-            open + per-post confirm) — the gate is provider-independent.
+            HOM3 posts through Ayrshare: one key for all your platforms. Ayrshare sees
+            your post before it goes out, so connecting it is your choice. Direct mode
+            can keep each platform's own token in the Vault, but HOM3 does not post with
+            those tokens in this version, and it does not post to a self-hosted
+            aggregator either. A post goes live only when Ayrshare is connected and the
+            live-posting gate is open; until then it stays in your queue.
         </div>
         <div style="padding:10px 4px;">
             <div style="display:flex; gap:8px; align-items:center; margin-bottom:12px;">
                 <label style="font-size:11px; color:var(--ink-dim);">Mode</label>
                 <select id="social-mode" onchange="saveSocialMode()" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-size:12px;">
-                    <option value="direct">Direct (per-platform · sovereign)</option>
-                    <option value="aggregator">Aggregator (one integration · swappable)</option>
+                    <option value="direct">Direct (keeps tokens, does not post)</option>
+                    <option value="aggregator">Aggregator (Ayrshare posts for you)</option>
                 </select>
                 <span id="social-mode-status" style="font-size:11px; color:var(--ink-dim);"></span>
             </div>
@@ -150,7 +153,7 @@
                 <div style="font-size:11px; color:var(--ink-dim); margin-bottom:6px;">
                     Link each platform's <b>post-only</b> token (from that platform's developer
                     console / OAuth). Stored encrypted in the Vault; post-only scope, never a
-                    fund key.
+                    fund key. HOM3 keeps it and does not post with it in this version.
                 </div>
                 <div id="social-platforms"></div>
             </div>
@@ -160,12 +163,11 @@
                 <div style="background:#2d2a14; border-radius:4px; padding:8px; margin-bottom:8px; font-size:11px; color:#d4c879;">
                     An aggregator sees your content before it posts. Review its TOS for
                     training-rights/retention before wiring it (disqualify if it claims
-                    rights to your content). A self-hosted open-source aggregator (Postiz/
-                    Mixpost) is the most-sovereign option — you host it, no third party.
+                    rights to your content).
                 </div>
                 <select id="social-agg-vendor" style="background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:6px 8px; border-radius:3px; font-size:12px;">
                     <option value="ayrshare">Ayrshare (hosted)</option>
-                    <option value="selfhosted">Self-hosted (Postiz/Mixpost — you host)</option>
+                    <option value="selfhosted">Self-hosted (address kept, does not post)</option>
                 </select>
                 <input id="social-agg-key" type="password" placeholder="aggregator API key / self-host URL" class="set-in" style="width:280px; margin-left:6px;">
                 <button class="lb-btn" onclick="connectAggregator()" style="padding:6px 12px; cursor:pointer; margin-left:6px;">WIRE AGGREGATOR</button>
@@ -174,7 +176,7 @@
         </div>
     </section>
 
-    <!-- home3h: FIRST MATE auto-launch -->
+    <!-- FIRST MATE auto-launch -->
     <section class="tile span-12" id="firstmate-settings" style="display:none;">
         <div class="tile-head">
             <h2>FIRST MATE
@@ -185,7 +187,7 @@
             A procedural animated avatar (the "Cybernet Head") that can greet you and
             reflect conversation state. It's a cosmetic face in its own Launch Avatar —
             no agent engine, no key handling, touches no chain or vault. Launch it
-            anytime from the dashboard; or have it open automatically when HOME starts.
+            anytime from the dashboard; or have it open automatically when HOM3 starts.
         </div>
         <div style="padding:10px 4px;">
             <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
@@ -200,22 +202,67 @@
         </div>
     </section>
 
-    <!-- home3g: SILICON-ANCHORED IDENTITY -->
+    <!-- OFFICE PIN: change the door PIN here; the keys it locks follow -->
+    <section class="tile span-12" id="office-pin-settings">
+        <div class="tile-head">
+            <h2>OFFICE PIN
+                <span class="info-icon" onclick="toggleInfo('officepin')">i</span></h2>
+            <span class="tile-sub">the PIN at your office door &middot; change it here &middot; your vault and signing key follow it</span>
+        </div>
+        <div id="info-officepin" class="info-pop" style="margin:0 4px 8px;">
+            Your current PIN is checked first; wrong tries count toward the
+            lockout. Every key locked under it is opened, locked again under the
+            new PIN and read back before the PIN itself changes. If anything
+            fails, everything is put back and nothing changes. A key made at a
+            terminal under a different PIN is left as it is, and the result says
+            so. If the PIN that wakes your signing key was the same, it changes too.
+            Room PINs (library, vault, comms...) are separate: PER-ROOM PIN below.
+        </div>
+        <div style="padding:10px 4px;">
+        {% include "_office_pin_change.html" %}
+        </div>
+    </section>
+
+    <!-- SIGNING KEY: the logbook's pen (in-app ceremony and replace; console
+         form with Shamir stays in scripts/setup_keys.py) -->
+    <section class="tile span-12" id="signing-key-settings">
+        <div class="tile-head">
+            <h2>SIGNING KEY
+                <span class="info-icon" onclick="toggleInfo('signingkey')">i</span></h2>
+            <span class="tile-sub">the logbook's pen &middot; made from 24 words on paper &middot; wrapped under your PIN &middot; replaceable here</span>
+        </div>
+        <div id="info-signingkey" class="info-pop" style="margin:0 4px 8px;">
+            Every logbook entry is signed by this device's key. It is derived from a
+            24-word master you write on paper; the words are shown once, never
+            stored, and four are checked back before anything is written.
+            Replacing makes a new key from 24 new words: the old key signs the
+            handoff, is revoked on your logbook and archived in data/key-archive/.
+            Shamir splitting of the master is available at a terminal via
+            scripts/setup_keys.py. Moving the key into the TPM is the next section.
+        </div>
+        <div style="padding:10px 4px;">
+        {% with dk_context='settings', dk_rotate_sessions=true %}{% include "_device_key_ceremony.html" %}{% endwith %}
+        </div>
+    </section>
+
+    <!-- SILICON-ANCHORED IDENTITY -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>SILICON-ANCHORED IDENTITY
                 <span class="info-icon" onclick="toggleInfo('silicon')">i</span></h2>
-            <span class="tile-sub">move HOME's signing key into the secure element · rehearse-then-commit</span>
+            <span class="tile-sub">not built yet: HOM3 signs with a software key, PIN-encrypted on disk</span>
         </div>
         <div id="info-silicon" class="info-pop" style="margin:0 4px 8px;">
-            Moves HOME's per-device identity/signing key into the hardware secure
-            element (TPM 2.0), non-extractable — so the OS physically cannot forge
-            HOME's signatures. The BIP39 master (your 5 Shamir notes) stays the
-            recoverable root and NEVER goes in the chip: a dead chip is recoverable
-            (recover master → provision a new device key). Only the identity key is
-            involved — never a fund key. Honest tradeoff: you trust the chip vendor
-            instead of the OS; the lab-extraction residual is recoverable via
-            rotation.
+            Not built yet: HOM3 detects a TPM 2.0 but cannot make or use a key in it, so the
+            rehearsal stops at key generation and HOM3 signs with a software key,
+            PIN-encrypted on disk. The plan: HOM3's per-device identity/signing key is made
+            inside the TPM and cannot be copied out (anything running on the PC could still
+            ask the chip to sign while it runs). The BIP39 master
+            (your 24 words, or 5 Shamir notes from the console ceremony) stays the recoverable
+            root and NEVER goes in the chip: a dead chip is recoverable (recover master, then
+            provision a new device key). Only the identity key is involved -- never a fund
+            key. Honest tradeoff: you trust the chip vendor instead of the OS; the
+            lab-extraction residual is recoverable via rotation.
         </div>
         <div style="padding:10px 4px;">
             <div id="silicon-status" style="font-size:11px; color:var(--ink-dim); margin-bottom:10px;">checking…</div>
@@ -231,7 +278,7 @@
         </div>
     </section>
 
-    <!-- home3c: SCREEN LOCK timing -->
+    <!-- SCREEN LOCK timing -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>SCREEN LOCK</h2>
@@ -239,7 +286,7 @@
         </div>
         <div style="padding:10px 4px;">
             <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
-                After this much inactivity, HOME shows the lock screen. "Off"
+                After this much inactivity, HOM3 shows the lock screen. "Off"
                 disables auto-lock (the screen stays on the dashboard).
             </div>
             <select id="lock-timing" onchange="saveLockTiming()"
@@ -256,18 +303,17 @@
         </div>
     </section>
 
-    <!-- home3c: PER-ROOM PIN -->
+    <!-- PER-ROOM PIN -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>PER-ROOM PIN</h2>
-            <span class="tile-sub">set an independent PIN on a room (library, vault, comms…) · separate from the home PIN</span>
+            <span class="tile-sub">set an independent PIN on a room (library, vault, comms…) · separate from your office PIN</span>
         </div>
         <div style="padding:10px 4px;">
             <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
                 Add a PIN gate to a specific room. Entering it is required to
-                open that room, on top of the home unlock. Set, change, or
-                clear per room. The home PIN and the office (destructive-actions)
-                PIN are unaffected.
+                open that room, after the office door. Set, change, or clear
+                per room. Your office PIN stays as it is.
             </div>
             <div style="display:flex; gap:6px; align-items:flex-end; flex-wrap:wrap;">
                 <div>
@@ -278,16 +324,17 @@
                         <option value="room:comms">Comms</option>
                         <option value="room:media">Media</option>
                         <option value="room:paul">Trade</option>
+                        <option value="room:office">Office (front door: changes in OFFICE PIN)</option>
                     </select>
                 </div>
-                <input id="room-pin-value" type="password" placeholder="new PIN (blank to clear)" class="set-in" style="width:160px;">
+                <input id="room-pin-value" type="password" placeholder="new PIN, 6+ (blank to clear)" class="set-in" style="width:190px;">
                 <button class="lb-btn" onclick="saveRoomPin()" style="padding:7px 14px; cursor:pointer;">SET / CLEAR</button>
             </div>
             <div id="room-pin-status" style="font-size:11px; color:var(--ink-dim); margin-top:8px;"></div>
         </div>
     </section>
 
-    <!-- home2u: EMAIL ACCOUNTS — link IdentityTrusts + standard (ProtonMail via Bridge) -->
+    <!-- EMAIL ACCOUNTS — link IdentityTrusts + standard (ProtonMail via Bridge) -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>EMAIL ACCOUNTS</h2>
@@ -321,16 +368,15 @@
         </div>
     </section>
 
-    <!-- home2u: LIVE GATES — go-live ceremonies, also surfaced here (additive) -->
+    <!-- LIVE GATES — go-live ceremonies, also surfaced here (additive) -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>LIVE GATES</h2>
-            <span class="tile-sub">go-live toggles + ceremonies · also available in their own rooms</span>
+            <span class="tile-sub">what may go live, and whether it is open</span>
         </div>
         <div style="padding:10px 4px;">
             <div style="font-size:11px; color:var(--ink-dim); margin-bottom:10px;">
-                Consequential go-live toggles, gathered here for visibility. Each stays
-                available in its own room too. Opening a gate is a deliberate,
+                The switches that let something go out. Opening one is a deliberate,
                 witnessed act — read the warning before confirming.
             </div>
             <div id="gates-list">
@@ -344,8 +390,8 @@
                 </div>
             </div>
             <div style="font-size:10px; color:var(--ink-dim); margin-top:8px;">
-                Toggle ceremonies live in Media (social) and Comms (mesh); this panel
-                shows current state. Full toggle-from-here lands as these gates mature.
+                This panel shows how they stand. Open or close them in Media
+                (social) and Comms (mesh).
             </div>
         </div>
     </section>
@@ -365,15 +411,15 @@
         <div class="tile-head">
             <h2>SECRETS VAULT</h2>
             <span class="tile-sub">
-                AES-256-GCM · master key derived from pk88 seed + random salt ·
-                stored in .env (backed up alongside DB)
+                AES-256-GCM · master key wrapped under your PIN (Argon2id) ·
+                kept in data/keys/, not in .env
             </span>
         </div>
 
         <div style="margin-bottom: 14px; padding: 10px 12px; background: var(--bg-raised); border-left: 3px solid var(--accent); font-size: 11px; color: var(--ink-dim);">
             ▸ Secret values are encrypted at rest. They are NEVER returned via the API once stored.
             Only metadata (name, kind, dates) is visible. Server-side code can decrypt for use
-            (e.g. authenticated API calls). Back up <code>.env</code> to preserve the master key.
+            (e.g. authenticated API calls). The master key is wrapped under your PIN in <code>data/keys/</code>: back up that folder together with your databases. <code>.env</code> does not hold it.
         </div>
 
         <div id="secrets-list">loading...</div>
@@ -412,7 +458,7 @@
             <span class="tile-sub">how First Mate speaks — local, offline, yours to choose</span></div>
         <div style="padding:8px 12px;font:12px monospace;">
             <div id="voice-list">loading…</div>
-            <div style="opacity:.6;margin-top:6px;">Amy ships as the default. Downloads come from the Piper voice library (one explicit fetch, then offline forever).</div>
+            <div style="opacity:.6;margin-top:6px;">Amy is the default. Downloads come from the Piper voice library (one explicit fetch, then offline forever).</div>
             <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
                 <b>Start soundtrack</b> — plays at unlock, your threshold sound:
                 <select id="strk-mode" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;" onchange="strkSet()">
@@ -435,14 +481,15 @@
     async function voiceLoad(){
         const r = await fetch('/api/voice/options', {credentials:'same-origin'});
         const d = await r.json();
-        document.getElementById('voice-list').innerHTML = d.catalog.map(function(v){
+        const voices = d.catalog.concat((d.installed||[]).filter(function(v){ return d.catalog.indexOf(v) < 0; }));
+        document.getElementById('voice-list').innerHTML = voices.map(function(v){
             const inst = d.installed.indexOf(v) >= 0;
             const sel = d.selected === v;
             return '<div style="padding:4px 0;border-bottom:1px solid var(--border);">'
-              + '<b>' + v + '</b> '
+              + '<b>' + H3E(v) + '</b> '
               + (sel ? '<span style="color:#7dd87d;">— speaking now</span>'
-                 : inst ? '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;font-size:10px;" onclick="voiceSelect(\''+v+'\')">use this voice</button>'
-                 : '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;font-size:10px;" onclick="voiceFetch(\''+v+'\',this)">download</button>')
+                 : inst ? '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;font-size:10px;" onclick="voiceSelect(\''+H3J(v)+'\')">use this voice</button>'
+                 : '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;font-size:10px;" onclick="voiceFetch(\''+H3J(v)+'\',this)">download</button>')
               + '</div>';
         }).join('');
     }
@@ -482,13 +529,13 @@ async function loadSecrets() {
                 </div>
                 <div class="secret-meta">
                     ${s.note ? esc(s.note) + ' · ' : ''}
-                    created ${(s.created_ts || '').replace('T',' ').substring(0,19)}
-                    ${s.last_used_ts ? '· used ' + s.last_used_ts.replace('T',' ').substring(0,19) : '· never used'}
-                    ${s.rotation_count > 0 ? '· rotated ' + s.rotation_count + 'x' : ''}
+                    created ${H3E((s.created_ts || '').replace('T',' ').substring(0,19))}
+                    ${s.last_used_ts ? '\u00b7 used ' + H3E(s.last_used_ts.replace('T',' ').substring(0,19)) : '\u00b7 never used'}
+                    ${s.rotation_count > 0 ? '\u00b7 rotated ' + H3E(s.rotation_count) + 'x' : ''}
                 </div>
                 <div class="secret-actions">
-                    <button class="secret-btn rotate" onclick="rotateSecret('${esc(s.id)}', '${esc(s.name)}')">↻ ROTATE</button>
-                    <button class="secret-btn del" onclick="delSecret('${esc(s.id)}', '${esc(s.name)}')">✕ DELETE</button>
+                    <button class="secret-btn rotate" onclick="rotateSecret('${H3J(s.id)}', '${H3J(s.name)}')">\u21bb ROTATE</button>
+                    <button class="secret-btn del" onclick="delSecret('${H3J(s.id)}', '${H3J(s.name)}')">\u2715 DELETE</button>
                 </div>
             </div>
         `).join('');
@@ -540,8 +587,8 @@ async function loadBots() {
         const r = await fetch('/api/bots/list');
         const data = await r.json();
         const bots = data.bots || [];
-        const localTag = data.available?.local_model || '?';
-        const cloudTag = data.available?.cloud_model || '?';
+        const localTag = data.available?.local_model || 'none';
+        const cloudTag = data.available?.cloud_model || 'none';
         if (!bots.length) {
             el.innerHTML = '<div class="empty">no bots</div>';
             return;
@@ -558,15 +605,15 @@ async function loadBots() {
                 </div>
                 <div class="bot-controls">
                     <span class="bot-kind ${esc(b.kind)}">${esc(b.kind.toUpperCase())}</span>
-                    <span class="bot-model">${esc(b.model)}</span>
-                    <select class="bot-kind-pick" onchange="setBotKind('${esc(b.id)}', this.value)">
+                    <span class="bot-model">${esc(b.model || 'no model yet')}</span>
+                    <select class="bot-kind-pick" onchange="setBotKind('${H3J(b.id)}', this.value)">
                         <option value="">switch...</option>
                         <option value="cloud">→ CLOUD (${esc(cloudTag)})</option>
                         <option value="local">→ LOCAL (${esc(localTag)})</option>
                     </select>
                     <input type="text" class="bot-custom-model" placeholder="custom model tag (optional)"
                            id="custom-${esc(b.id)}">
-                    <button class="bot-btn" onclick="setBotCustomModel('${esc(b.id)}', '${esc(b.kind)}')">SET</button>
+                    <button class="bot-btn" onclick="setBotCustomModel('${H3J(b.id)}', '${H3J(b.kind)}')">SET</button>
                 </div>
             </div>
         `).join('');
@@ -613,7 +660,7 @@ async function loadLocationStatus() {
         const statusEl = document.getElementById('loc-status');
         const ephEl = document.getElementById('eph-status');
         if (d.location_set) {
-            statusEl.innerHTML = 'Location set' + (d.location_label ? ': <b>' + d.location_label + '</b>' : '') + ' (coordinates stored locally, not shown here for privacy).';
+            statusEl.innerHTML = 'Location set' + (d.location_label ? ': <b>' + H3E(d.location_label) + '</b>' : '') + ' (coordinates stored locally, not shown here for privacy).';
         } else {
             statusEl.innerHTML = '<span style="color:#d4a017;">Location not set</span> — the lock screen shows a placeholder sky until you set it below.';
         }
@@ -661,7 +708,7 @@ async function emLoadStatus() {
         const r = await fetch('/api/email/account_status?provider=' + encodeURIComponent(p), { credentials:'same-origin' });
         const d = await r.json();
         el.innerHTML = d.linked
-            ? '<span style="color:#5a9;">● linked: ' + (d.user||'') + '</span>'
+            ? '<span style="color:#5a9;">\u25cf linked: ' + (H3E(d.user || "")||'') + '</span>'
             : '<span style="color:var(--ink-dim);">○ not linked</span>';
     } catch (e) { el.textContent = 'status unavailable'; }
 }
@@ -683,7 +730,7 @@ async function emLink() {
         const d = await r.json();
         out.innerHTML = d.ok
             ? '<span style="color:#5a9;">✓ linked. You can now send from Comms + ingest below.</span>'
-            : '<span style="color:#c77;">failed: ' + (d.error||'?') + '</span>';
+            : '<span style="color:#c77;">failed: ' + (H3E(d.error || "")||'?') + '</span>';
         document.getElementById('em-pass').value = '';
         emLoadStatus();
     } catch (e) { out.textContent = 'error: ' + e.message; }
@@ -697,8 +744,8 @@ async function emIngest() {
             body: JSON.stringify({ max_messages: 25 }), credentials:'same-origin' });
         const d = await r.json();
         out.innerHTML = d.ok
-            ? '<span style="color:#5a9;">✓ ingested ' + (d.ingested||0) + ' (skipped ' + (d.skipped_duplicate||0) + ' dupes)</span>'
-            : '<span style="color:#c77;">failed: ' + (d.error||'?') + '</span>';
+            ? '<span style="color:#5a9;">\u2713 ingested ' + (H3E(d.ingested || "")||0) + ' (skipped ' + (H3E(d.skipped_duplicate || "")||0) + ' dupes)</span>'
+            : '<span style="color:#c77;">failed: ' + (H3E(d.error || "")||'?') + '</span>';
     } catch (e) { out.textContent = 'error: ' + e.message; }
 }
 async function loadGateStatus() {
@@ -740,14 +787,36 @@ async function loadRoomPins() {
         const status = document.getElementById('room-pin-status');
         const set = Object.entries(d.room_pins || {}).filter(([k,v]) => v).map(([k]) => k.replace('room:',''));
         status.innerHTML = set.length
-            ? 'Rooms with a PIN: <b>' + set.join(', ') + '</b>'
+            ? 'Rooms with a PIN: <b>' + H3E(set.join(', ')) + '</b>'
             : '<span style="color:var(--ink-dim);">No room PINs set.</span>';
     } catch (e) {}
 }
+// Office is listed with the room PINs so it can be found, but the
+// office PIN also locks your vault and signing key, so it changes only in
+// OFFICE PIN (which re-locks them). Picking it points there.
+(function () {
+    const sel = document.getElementById('room-pin-room');
+    if (!sel) { return; }
+    sel.addEventListener('change', function () {
+        const val = document.getElementById('room-pin-value');
+        const off = sel.value === 'room:office';
+        val.disabled = off;
+        val.placeholder = off ? 'change it in OFFICE PIN above' : 'new PIN (blank to clear)';
+        if (off) {
+            document.getElementById('room-pin-status').textContent = 'The office PIN is your front door. It also locks your vault and signing key, so it changes in OFFICE PIN above (press SET / CLEAR to go there).';
+        } else { loadRoomPins(); }
+    });
+})();
 async function saveRoomPin() {
     const scope = document.getElementById('room-pin-room').value;
     const pin = document.getElementById('room-pin-value').value;
     const out = document.getElementById('room-pin-status');
+    if (scope === 'room:office') {
+        out.textContent = 'The office PIN changes in OFFICE PIN, which also re-locks your vault and signing key. Taking you there.';
+        const t = document.getElementById('office-pin-settings');
+        if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        return;
+    }
     try {
         const r = await fetch('/api/settings/room_pin', {
             method:'POST', headers:{'Content-Type':'application/json'},
@@ -755,8 +824,8 @@ async function saveRoomPin() {
         const d = await r.json();
         if (d.ok) {
             out.innerHTML = d.cleared
-                ? '<span style="color:#5a9;">✓ PIN cleared for ' + scope.replace('room:','') + '</span>'
-                : '<span style="color:#5a9;">✓ PIN set for ' + scope.replace('room:','') + '</span>';
+                ? '<span style="color:#5a9;">\u2713 PIN cleared for ' + H3E(scope.replace('room:','')) + '</span>'
+                : '<span style="color:#5a9;">\u2713 PIN set for ' + H3E(scope.replace('room:','')) + '</span>';
             document.getElementById('room-pin-value').value = '';
             setTimeout(loadRoomPins, 600);
         } else { out.textContent = 'failed: ' + (d.detail || '?'); }
@@ -770,8 +839,10 @@ async function loadSiliconStatus() {
         const b = d.backend || {}; const m = d.migration || {};
         const el = document.getElementById('silicon-status');
         const backend = b.silicon_anchored
-            ? '<span style="color:#5a9;">● TPM 2.0 present — silicon-anchored available</span>'
-            : '<span style="color:#d4c879;">○ no usable TPM — software fallback (lower security; an external hardware signer is the better option)</span>';
+            ? '<span style="color:#5a9;">&#9679; TPM 2.0 present &mdash; silicon-anchored available</span>'
+            : (b.tpm2_present
+                ? '<span style="color:#d4c879;">&#9675; TPM 2.0 present, but HOM3 cannot use it yet (not built): the signing key is a software key, PIN-encrypted on disk</span>'
+                : '<span style="color:#d4c879;">&#9675; no usable TPM &mdash; software fallback (lower security; an external hardware signer is the better option)</span>');
         const state = m.committed
             ? '<span style="color:#5a9;"> · migration committed (silicon key is the signing path)</span>'
             : (m.rehearsal_passed ? '<span style="color:#d4c879;"> · rehearsal passed — ready to commit</span>'
@@ -790,25 +861,25 @@ async function siliconRehearse() {
         const r = await fetch('/api/identity/rehearse', { method:'POST', credentials:'same-origin' });
         const d = await r.json();
         if (d.ok) {
-            out.innerHTML = '<span style="color:#5a9;">✓ rehearsal passed:</span>\n  ' + (d.steps||[]).join('\n  ')
+            out.innerHTML = '<span style="color:#5a9;">\u2713 rehearsal passed:</span>\n  ' + H3E((d.steps||[]).join('\n  '))
                 + '\n\nYou may now COMMIT.';
             const btn = document.getElementById('silicon-commit-btn');
             btn.disabled = false; btn.style.opacity = '1';
         } else {
-            out.innerHTML = '<span style="color:#e08;">⛔ rehearsal failed: ' + (d.reason||'?') + '</span>\n' + (d.steps||[]).join('\n  ');
+            out.innerHTML = '<span style="color:#e08;">\u26d4 rehearsal failed: ' + (H3E(d.reason || "")||'?') + '</span>\n' + H3E((d.steps||[]).join('\n  '));
         }
     } catch (e) { out.textContent = 'error: ' + e.message; }
 }
 async function siliconCommit() {
-    if (!confirm('Commit the silicon migration?\n\nThe secure-element key becomes the SOLE signing path and the software key is revoked on-chain. Only do this after a successful rehearsal confirmed recovery works. Your Shamir master remains the recovery net.')) return;
+    if (!confirm('Commit the silicon migration?\n\nThe secure-element key becomes the SOLE signing path and the software key is revoked on-chain. Only do this after a successful rehearsal confirmed recovery works. Your master (24 words or Shamir notes) remains the recovery net.')) return;
     const out = document.getElementById('silicon-out');
     out.textContent = 'committing…';
     try {
         const r = await fetch('/api/identity/commit_silicon', { method:'POST', credentials:'same-origin' });
         const d = await r.json();
         out.innerHTML = r.ok
-            ? '<span style="color:#5a9;">✓ committed — silicon key is now HOME\'s signing path; software key revoked on-chain.</span>'
-            : '<span style="color:#e08;">⛔ ' + (d.detail||'commit refused') + '</span>';
+            ? '<span style="color:#5a9;">✓ committed — silicon key is now HOM3\'s signing path; software key revoked on-chain.</span>'
+            : '<span style="color:#e08;">\u26d4 ' + (H3E(d.detail || "")||'commit refused') + '</span>';
         loadSiliconStatus();
     } catch (e) { out.textContent = 'error: ' + e.message; }
 }
@@ -849,12 +920,12 @@ async function loadSocialAccounts() {
             const row = document.createElement('div');
             row.style.cssText = 'display:flex; gap:8px; align-items:center; margin-bottom:6px; flex-wrap:wrap;';
             row.innerHTML =
-                '<span style="width:110px; font-size:12px;">' + (labels[p]||p) + '</span>' +
+                '<span style="width:110px; font-size:12px;">' + (labels[p]||H3E(p)) + '</span>' +
                 '<span style="font-size:11px; color:' + (connected?'#5a9':'var(--ink-dim)') + ';">' +
                     (connected ? '● connected' : '○ not connected') + '</span>' +
-                '<input type="password" id="social-tok-'+p+'" placeholder="post-only token for '+(labels[p]||p)+'" ' +
+                '<input type="password" id="social-tok-'+H3E(p)+'" placeholder="post-only token for '+(labels[p]||H3E(p))+'" ' +
                     'style="flex:1; min-width:200px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); padding:5px 7px; border-radius:3px; font-size:11px;">' +
-                '<button class="lb-btn" onclick="connectPlatform(\''+p+'\')" style="font-size:11px; padding:5px 10px; cursor:pointer;">' +
+                '<button class="lb-btn" onclick="connectPlatform(\''+H3J(p)+'\')" style="font-size:11px; padding:5px 10px; cursor:pointer;">' +
                     (connected?'RE-LINK':'LINK') + '</button>';
             box.appendChild(row);
         }
@@ -888,8 +959,8 @@ async function connectPlatform(platform) {
             body: JSON.stringify({ platform, token }), credentials:'same-origin' });
         const d = await r.json();
         out.innerHTML = (r.ok && d.ok)
-            ? '<span style="color:#5a9;">✓ ' + platform + ' linked (post-only, in the Vault)</span>'
-            : '<span style="color:#c77;">' + (d.detail||d.error||'failed') + '</span>';
+            ? '<span style="color:#5a9;">\u2713 ' + H3E(platform) + ' linked (post-only, in the Vault)</span>'
+            : '<span style="color:#c77;">' + (H3E(d.detail || "")||H3E(d.error || "")||'failed') + '</span>';
         loadSocialAccounts();
     } catch (e) { out.textContent = 'error: ' + e.message; }
 }
@@ -908,8 +979,8 @@ async function connectAggregator() {
             credentials:'same-origin' });
         const d = await r.json();
         out.innerHTML = (r.ok && d.ok)
-            ? '<span style="color:#5a9;">✓ aggregator wired (' + vendor + ')</span>'
-            : '<span style="color:#d4c879;">' + (d.detail||d.error||'check the vendor/key') + '</span>';
+            ? '<span style="color:#5a9;">\u2713 aggregator wired (' + H3E(vendor) + ')</span>'
+            : '<span style="color:#d4c879;">' + (H3E(d.detail || "")||H3E(d.error || "")||'check the vendor/key') + '</span>';
     } catch (e) { out.textContent = 'error: ' + e.message; }
 }
 
@@ -928,8 +999,8 @@ async function connectMediaGen() {
             body: JSON.stringify(body), credentials:'same-origin' });
         const d = await r.json();
         out.innerHTML = d.ok
-            ? '<span style="color:#5a9;">✓ cloud gen provider wired (' + (d.provider||'') + ')</span>'
-            : '<span style="color:#d4c879;">' + (d.error||d.detail||'check the TOS box + posture') + '</span>';
+            ? '<span style="color:#5a9;">\u2713 cloud gen provider wired (' + (H3E(d.provider || "")||'') + ')</span>'
+            : '<span style="color:#d4c879;">' + (H3E(d.error || "")||H3E(d.detail || "")||'check the TOS box + posture') + '</span>';
         if (d.ok) { document.getElementById('mg-key').value = ''; }
     } catch (e) { out.textContent = 'error: ' + e.message; }
 }
@@ -950,32 +1021,56 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:10px 14px;">
   <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">TABS — hide, never delete</h3>
+  <div id="tabs-theme" style="font:12px monospace;margin-top:6px;opacity:.85;"></div>
   <div id="tabs-boxes" style="font:12px monospace;margin-top:8px;display:flex;flex-wrap:wrap;gap:10px;"></div>
-  <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;">
     <input id="tabs-pin" type="password" placeholder="room:office PIN" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;font:12px monospace;padding:4px 8px;">
-    <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="tabsSave()">save</button>
+    <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="tabsSave('theme')">save for this theme</button>
+    <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="tabsSave('all')">save for every theme</button>
+    <button class="lb-btn" style="padding:4px 12px;cursor:pointer;opacity:.75;" onclick="tabsReset('theme')">reset this theme</button>
+    <button class="lb-btn" style="padding:4px 12px;cursor:pointer;opacity:.75;" onclick="tabsReset('all')">reset every theme</button>
     <span id="tabs-status" style="font:11px monospace;opacity:.8;"></span>
   </div>
 </section>
 <script>
-var ALL_TABS=['paul','paulie','arby','research','vc','projects','library','vault','stars','audit','sandbox','media','stream','arcade','nft','memorabilia','security'];
-// v6h: display labels so the picker reads meaningfully instead of showing
+var ALL_TABS=['paul','paulie','arby','research','vc','projects','library','vault','stars','audit','sandbox','media','stream','music','creator','arcade','nft','memorabilia','security'];
+// Display labels so the picker reads meaningfully instead of showing
 // raw ids (PAUL/PAULIE/ARBY). Route ids are unchanged.
-var TAB_LABELS={paul:'Trade (you)',paulie:'Trade (bot)',arby:'Arbie'};
+var TAB_LABELS={paul:'Trade (you)',paulie:'Trade (bot)',arby:'Arbie',creator:'Studio'};
 function tabLabel(t){return TAB_LABELS[t]||t;}
-async function tabsLoad(){
-  var d = await (await fetch('/api/ui/tabs',{credentials:'same-origin'})).json();
+var TABS_THEME='';
+function tabsDraw(d){
+  TABS_THEME = d.theme || TABS_THEME;
+  document.getElementById('tabs-theme').textContent = 'Theme: '+String(TABS_THEME).toUpperCase()+
+    (d.custom ? ' -- your own list.' : ' -- this theme\'s preset.')+
+    ' Each theme keeps its own list (like the bottom bar); this edits the theme you are on now.';
+  var hidden = d.hidden || [];
   document.getElementById('tabs-boxes').innerHTML = ALL_TABS.map(function(t){
-    return '<label><input type="checkbox" value="'+t+'" '+(d.hidden.indexOf(t)>=0?'':'checked')+'> '+tabLabel(t)+'</label>';
+    return '<label><input type="checkbox" value="'+H3E(t)+'" '+(hidden.indexOf(t)>=0?'':'checked')+'> '+H3E(tabLabel(t))+'</label>';
   }).join('');
 }
-async function tabsSave(){
+async function tabsLoad(){
+  var d = await (await fetch('/api/ui/tabs',{credentials:'same-origin',cache:'no-store'})).json();
+  tabsDraw(d);
+}
+async function tabsPost(body, okText){
+  var st = document.getElementById('tabs-status');
+  body.theme = TABS_THEME;
+  try{
+    var r = await fetch('/api/ui/tabs',{method:'POST',credentials:'same-origin',cache:'no-store',
+      headers:{'Content-Type':'application/json','X-Room-Pin':document.getElementById('tabs-pin').value},
+      body:JSON.stringify(body)});
+    var d = await r.json().catch(function(){ return {}; });
+    if(r.ok && d.ok){ tabsDraw(d); st.textContent = okText+' -- reload to apply'; }
+    else { st.textContent = d.detail || d.error || 'not saved'; }
+  }catch(e){ st.textContent = 'request failed; not saved'; }
+}
+function tabsSave(scope){
   var hidden=[].slice.call(document.querySelectorAll('#tabs-boxes input')).filter(function(c){return !c.checked;}).map(function(c){return c.value;});
-  var r = await fetch('/api/ui/tabs',{method:'POST',credentials:'same-origin',
-    headers:{'Content-Type':'application/json','X-Room-Pin':document.getElementById('tabs-pin').value},
-    body:JSON.stringify({hidden:hidden})});
-  var d = await r.json();
-  document.getElementById('tabs-status').textContent = r.ok ? '✓ saved — reload to apply' : (d.detail||'failed');
+  return tabsPost({hidden:hidden, scope:scope}, scope==='all' ? 'saved for every theme' : 'saved for this theme');
+}
+function tabsReset(scope){
+  return tabsPost({reset:true, scope:scope}, scope==='all' ? 'every theme is back to its preset' : 'this theme is back to its preset');
 }
 tabsLoad();
 </script>
@@ -992,7 +1087,7 @@ tabsLoad();
     document.getElementById('plat-os').textContent = d.os+' · Python '+d.python+' — '+d.summary;
     var col = {full:'#5a9','needs-binaries':'#d4c879',optional:'#9fc7b0',partial:'#d4c879',beta:'#9fc7b0'};
     document.getElementById('plat-caps').innerHTML = d.capabilities.map(function(c){
-      return '<div style="padding:2px 0;"><span style="color:'+(col[c.status]||'#9fc7b0')+';">['+c.status+']</span> '+c.feature+' <span style="opacity:.55;">— '+c.note+'</span></div>';
+      return '<div style="padding:2px 0;"><span style="color:'+(col[c.status]||'#9fc7b0')+';">['+H3E(c.status)+']</span> '+H3E(c.feature)+' <span style="opacity:.55;">\u2014 '+H3E(c.note)+'</span></div>';
     }).join('');
   }catch(e){}
 })();
@@ -1011,19 +1106,19 @@ tabsLoad();
     var provs = Object.keys(d.providers||{});
     var rows = Object.keys(d.roles||{}).map(function(role){
       var r = d.roles[role];
-      var pOpts = provs.map(function(p){ return '<option value="'+p+'"'+(p===r.provider?' selected':'')+'>'+p+'</option>'; }).join('');
+      var pOpts = provs.map(function(p){ return '<option value="'+H3E(p)+'"'+(p===r.provider?' selected':'')+'>'+H3E(p)+'</option>'; }).join('');
       return '<div style="display:flex;gap:8px;align-items:center;padding:3px 0;">'
-        + '<b style="width:80px;">'+role+'</b>'
-        + '<select id="mr-p-'+role+'" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;">'+pOpts+'</select>'
-        + '<input id="mr-m-'+role+'" value="'+(r.model||'')+'" style="flex:1;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 8px;">'
-        + '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;" onclick="mrSave(\''+role+'\',this)">save</button>'
+        + '<b style="width:80px;">'+H3E(role)+'</b>'
+        + '<select id="mr-p-'+H3E(role)+'" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;">'+pOpts+'</select>'
+        + '<input id="mr-m-'+H3E(role)+'" value="'+(H3E(r.model || "")||'')+'" style="flex:1;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 8px;">'
+        + '<button class="lb-btn" style="padding:2px 10px;cursor:pointer;" onclick="mrSave(\''+H3J(role)+'\',this)">save</button>'
         + '</div>';
     }).join('');
     document.getElementById('mr-rows').innerHTML = rows ||
       '<span style="opacity:.6;">no roles configured</span>';
     var local = (d.local_models||[]).map(function(m){return m.name;}).join(', ');
     if(local) document.getElementById('mr-rows').innerHTML +=
-      '<div style="opacity:.55;margin-top:6px;">local models available: '+local+'</div>';
+      '<div style="opacity:.55;margin-top:6px;">local models available: '+H3E(local)+'</div>';
   }catch(e){ document.getElementById('mr-rows').textContent='error: '+e.message; }
 })();
 async function mrSave(role, btn){

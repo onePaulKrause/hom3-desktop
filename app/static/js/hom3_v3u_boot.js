@@ -1,4 +1,4 @@
-/* HOM3 v3y -- in-app integration for the v3u theme layer. Runs from
+/* in-app integration for the theme layer. Runs from
    _base.html on every page: banner lockup around the existing brand,
    nautical fx nodes, per-theme tab filtering, and mounts the Appearance
    controls inside Settings. No template surgery beyond the one asset
@@ -134,33 +134,6 @@
       }).catch(function () {});
   }
 
-  function mountTeamPill() {
-    var path = location.pathname.replace(/\/+$/, "");
-    if (path !== "/projects" && path !== "/research") return;
-    var ctx = "tab:" + path.slice(1);
-    fetch("/agents/resolve?context=" + encodeURIComponent(ctx))
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (!d || !d.agents || !d.agents.length) return;
-        var bar = document.createElement("div");
-        bar.className = "hom3-teampill";
-        var label = d.team ? d.team.name : d.agents[0].name;
-        bar.innerHTML = '<span class="tp-name">TEAM ' +
-          label.replace(/[&<>]/g, "") + "</span>" +
-          d.agents.map(function (a) {
-            return '<span class="ag-chip">' +
-              String(a.name).replace(/[&<>]/g, "") + "</span>";
-          }).join("") +
-          '<a href="/settings" title="manage agents">&#9881;</a>';
-        var css = document.createElement("link");
-        css.rel = "stylesheet"; css.href = "/static/css/agents.css";
-        document.head.appendChild(css);
-        var host = document.querySelector("main") ||
-          document.querySelector(".content") || document.body;
-        host.insertBefore(bar, host.firstChild);
-      }).catch(function () {});
-  }
-
   function wireAppearance(box) {
     box.querySelectorAll("[data-theme-radio]").forEach(function (r) {
       r.addEventListener("change", function () {
@@ -208,7 +181,7 @@
     try { fxNodes(); } catch (e) {}
     try { filterTabs(); } catch (e) {}
 
-  /* ---- v4r: theme asset loader ONLY. No buttons, no pickers,
+  /* ---- theme asset loader ONLY. No buttons, no pickers,
      no theme logic -- just guarantees the two theme stylesheets and
      fx are present on every page, same effect as shipping them in
      the base template. Idempotent by element id. ---- */
@@ -234,6 +207,5 @@
   }
   try { hom3ThemeAssets(); } catch (e) {}
     try { mountSettings(); } catch (e) {}
-    try { mountTeamPill(); } catch (e) {}
   });
 })();

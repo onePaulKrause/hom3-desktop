@@ -204,7 +204,7 @@
         {% set content_url = "/library/" + artifact.id + "/content" %}
         {% set fname = (manifest.content_filename or '').lower() %}
 
-        {# home1d: dispatch by filename extension primarily; falls back to
+        {# Dispatch by filename extension primarily; falls back to
            kind for binary types (image/video/audio/3d). This lets migrated
            content (project/vc/transcript with .md files) render as
            formatted text rather than dumping to a download link. #}
@@ -226,7 +226,7 @@
                 </button>
             </div>
         {% elif fname.endswith('.xlsx') or fname.endswith('.xls') or fname.endswith('.csv') or fname.endswith('.tsv') %}
-            {# home1g: spreadsheet preview — render CSV/TSV inline as table;
+            {# Spreadsheet preview — render CSV/TSV inline as table;
                XLSX/XLS get a clean download CTA since rendering Excel in browser
                requires a full library (deferred). #}
             {% if fname.endswith('.csv') or fname.endswith('.tsv') %}
@@ -256,9 +256,7 @@
                         html += `<div style="color:#8a8a9a; padding:10px; font-size:11px;">showing first ${max} of ${rows.length} rows. download for full file.</div>`;
                     }
                     document.getElementById('csv-table-content').innerHTML = html;
-                    function escapeHtml(s) {
-                        return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-                    }
+                    function escapeHtml(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
                 })();
                 </script>
             {% else %}
@@ -321,7 +319,7 @@
                 </div>
             </div>
         {% elif fname.endswith('.docx') or fname.endswith('.doc') %}
-            {# home1g: surface .docx as clean download with replace #}
+            {# Surface .docx as clean download with replace #}
             <div style="text-align:center; padding:60px 40px; background:#181826;
                 border:1px solid #2a2a3a; border-radius:6px;">
                 <div style="font-size:48px; margin-bottom:14px;">📝</div>
@@ -391,7 +389,17 @@
                 if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
                     el.innerHTML = renderMarkdown(text);
                 } else if (lower.endsWith('.html') || lower.endsWith('.htm')) {
-                    el.innerHTML = text;
+                    // An HTML artifact is shown in a frame that cannot
+                    // run script or reach HOM3 (the frame is sandboxed, and
+                    // the content route sends its own policy as well)
+                    const fr = document.createElement('iframe');
+                    fr.setAttribute('sandbox', '');
+                    fr.setAttribute('referrerpolicy', 'no-referrer');
+                    fr.setAttribute('title', 'artifact');
+                    fr.style.cssText = 'width:100%; height:72vh; border:1px solid #2a2a3a; border-radius:3px; background:#fff;';
+                    fr.src = "{{ content_url }}";
+                    el.textContent = '';
+                    el.appendChild(fr);
                 } else {
                     el.innerHTML = '<pre>' + escapeHtml(text) + '</pre>';
                 }
@@ -481,7 +489,7 @@
                 </div>
             </div>
             <script>
-            // home1b: optional three.js 3D viewer.
+            // Optional three.js 3D viewer.
             // Checks for /static/vendored/three.min.js, GLTFLoader.js, OrbitControls.js.
             // If any are missing, falls back to download-only view.
             (async function() {
@@ -500,8 +508,9 @@
 
                 if (!threeExists || !loaderExists || !controlsExists) {
                     statusEl.innerHTML =
-                        'Interactive 3D viewer requires three.js to be vendored locally. ' +
-                        '<br>See <code>app/static/vendored/README.md</code> for setup.';
+                        'The 3D viewer needs three files that do not come with HOM3: ' +
+                        'three.min.js, GLTFLoader.js and OrbitControls.js. ' +
+                        'Put them in <code>app/static/vendored</code> and open this page again.';
                     return;
                 }
 
@@ -700,7 +709,7 @@
         <div class="sidebar-section" style="opacity:0.6;">
             <div class="sidebar-label">Celestial Witness</div>
             <div class="sidebar-value" style="font-size:10px; color:#6a6a7a;">
-                Will populate when Nav Station Phase 3 ships
+                none recorded for this item
             </div>
         </div>
         {% endif %}
@@ -759,7 +768,7 @@ async function saveTags() {
     } catch (e) { alert('Error: ' + e.message); }
 }
 
-// home1d: inline content edit
+// Inline content edit
 let _editOriginalContent = null;
 
 async function toggleEdit() {
@@ -831,7 +840,7 @@ async function saveContent() {
     }
 }
 
-// home1g: Working-document FULL expansion — replace content for binary artifacts.
+// Working-document FULL expansion — replace content for binary artifacts.
 // Operator downloads the file, edits externally, uploads the modified version.
 function openReplaceContent() {
     // Create the hidden input on demand if it doesn't exist

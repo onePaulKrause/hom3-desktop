@@ -1,4 +1,4 @@
-/* HOM3 v4n -- GAMER theme FX layer. Ember particles rising through a
+/* GAMER theme FX layer. Ember particles rising through a
    scanline field with a breathing vignette. Mounts only under
    html.theme-gamer; pauses when the tab hides; disabled entirely
    under prefers-reduced-motion. Pointer-events none -- never in the

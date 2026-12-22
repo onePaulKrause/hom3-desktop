@@ -1,4 +1,4 @@
-"""helm_nav_db: read-only helm.db instrument fallback (v4g).\nFinds the telemetry table by shape (lat*/lon* columns), decodes the\nscaled-int suffixes, returns the newest row for the instrument tiles.\nNo fastapi dependency so it is testable standalone. ASCII-only."""
+"""helm_nav_db: read-only helm.db instrument fallback.\nFinds the telemetry table by shape (lat*/lon* columns), decodes the\nscaled-int suffixes, returns the newest row for the instrument tiles.\nNo fastapi dependency so it is testable standalone. ASCII-only."""
 from __future__ import annotations
 
 import os

@@ -1,16 +1,16 @@
 """
-home:// authority root — registry + resolver core + CasAdapter (R1).
+home:// authority root — registry + resolver core + adapters.
 
 Authority-root, not execution-root: a resolver + registry + signed
 provenance over transports. NOT a filesystem driver. Composes on the chain
 protocol (home_binding/v1 + home_unbinding/v1 — new kinds, existing
 envelope), the CAS, the SQLite data layer, and the identity key.
 
-R1 scope: address grammar + canonicalizer (home_address) + registry schema
-+ the kinds + the resolver core with the CasAdapter (home://you/... resolves
-to the content-addressed blob store). LocalAdapter/WebAdapter are R2/R3.
+Here: the registry schema, the kinds and the resolver core with its
+adapters: CasAdapter (home://you/... resolves to the content-addressed blob
+store), LocalAdapter and WebAdapter.
 
-Sovereignty fences (Overwatch §6), enforced here:
+Sovereignty fences, enforced here:
   - SELECTIVE: resolve() returns NotInNamespace for anything unregistered;
     NEVER auto-discovers content. Authority only over registered addresses.
   - AUTHORITY IS THE SIGNED CHAIN: the registry is a rebuildable
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS home_registry (
 CREATE INDEX IF NOT EXISTS idx_home_authority ON home_registry(authority);
 CREATE INDEX IF NOT EXISTS idx_home_mount ON home_registry(mount_id);
 
--- home2x (R2): explicit selective mounts. HOME claims authority ONLY over
+-- Explicit selective mounts. HOM3 claims authority ONLY over
 -- roots the operator deliberately mounts -- never the whole disk by default.
 CREATE TABLE IF NOT EXISTS home_mounts (
     mount_id        TEXT PRIMARY KEY,
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS home_mounts (
     revoked         INTEGER NOT NULL DEFAULT 0
 );
 
--- home2y (R3): the configured web allowlist. home://web fetches ONLY hosts
+-- The configured web allowlist. home://web fetches ONLY hosts
 -- the operator deliberately registered (no arbitrary-URL fetching).
 CREATE TABLE IF NOT EXISTS home_web_allowlist (
     host            TEXT PRIMARY KEY,
@@ -172,7 +172,7 @@ class CasAdapter:
 
 
 class LocalAdapter:
-    """Disk transport (R2). Resolves ONLY to paths under an explicitly-
+    """Disk transport. Resolves ONLY to paths under an explicitly-
     mounted root, and PHYSICALLY cannot escape the mount: after resolving
     the real path it re-verifies containment (defense beyond the §1
     traversal reject — catches symlink escapes / anything that slipped the
@@ -238,10 +238,10 @@ def _mount_root(mount_id: str) -> str | None:
 _ADAPTERS = {"cas": CasAdapter(), "local": LocalAdapter(_mount_root)}
 
 
-# ---- home2y (R3): WebAdapter — egress=true, behind the knowing-opt-in ----
+# ---- WebAdapter — egress=true, behind the knowing-opt-in ----
 #
-# home://web resolution is a NETWORK FETCH. Per Overwatch's third
-# sovereignty surface: knowing-opt-in (session-bounded, not silent), logged,
+# home://web resolution is a NETWORK FETCH. It takes a
+# knowing opt-in (session-bounded, not silent), logged,
 # and CONFIGURED/KNOWN fetch behavior only (an allowlist of hosts the
 # operator registered) — not "fetch any URL the binding names." Same posture
 # as weather/RPC/media-gen.
@@ -293,7 +293,7 @@ def _web_host_allowed(url: str) -> bool:
 
 
 class WebAdapter:
-    """Fetches URLs (R3). egress=true -> resolution requires the egress
+    """Fetches URLs. egress=true -> resolution requires the egress
     opt-in AND the host on the configured allowlist. Read-only. No surprise
     egress; known fetch behavior only."""
     def read(self, target: str) -> bytes:
@@ -357,7 +357,7 @@ def list_web_allowlist(conn: sqlite3.Connection) -> list[dict]:
 
 def mount(conn: sqlite3.Connection, mount_id: str, root_path: str,
           label: str = "") -> dict:
-    """home2x (R2): register an EXPLICIT selective mount. HOME claims
+    """Register an EXPLICIT selective mount. HOME claims
     authority over this root only — never the whole disk. Mounting is a
     deliberate, signed act. The stored root is the resolved absolute path,
     so containment checks are unambiguous."""
@@ -419,8 +419,8 @@ def register(conn: sqlite3.Connection, address: str, transport: str,
     if transport not in ("cas", "local", "web"):
         raise ResolveError(f"unknown transport '{transport}'")
     if transport in ("local", "web") and transport not in _ADAPTERS:
-        raise ResolveError(f"transport '{transport}' not available until its adapter ships (R3)")
-    # home2x: a local binding must reference an EXISTING explicit mount
+        raise ResolveError(f"transport '{transport}' is not available")
+    # A local binding must reference an EXISTING explicit mount
     # (selective fence — no binding to disk without a deliberate mount).
     if transport == "local":
         mid = transport_target.split(":", 1)[0] if ":" in transport_target else ""
@@ -503,7 +503,7 @@ def resolve(conn: sqlite3.Connection, address: str,
     transport = d["transport"]
     adapter = _ADAPTERS.get(transport)
     if adapter is None:
-        raise ResolveError(f"transport '{transport}' adapter not available (R2/R3)")
+        raise ResolveError(f"transport '{transport}' is not available")
 
     # step 4 — egress gate (web only; cas/local egress=false). Knowing
     # opt-in: either the per-call flag OR an active session consent. Never

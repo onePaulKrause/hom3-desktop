@@ -14,7 +14,7 @@
       <span style="font-size:10px; color:var(--ink-dim);">synthetic replay -- PORT-A &rarr; PORT-B structured test scenario, declared as such in every artifact</span>
     </div>
 
-{# v3w nav station -- movable cards; sits between the voyage box and the tools below #}
+{# Nav station -- movable cards; sits between the voyage box and the tools below #}
 {% include "_helm_nav.html" %}
 
     <div id="hm-ctrlrow" style="padding:12px; display:none; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -62,7 +62,7 @@
       <div style="background:var(--bg-tile); border:1px solid var(--border); padding:12px;">
         <div style="font-size:12px; font-weight:700; color:var(--accent); margin-bottom:8px;">CARGO &middot; ENVIRONMENTAL CHAIN</div>
         <div id="hm-pallets" style="display:grid; gap:8px;"></div>
-        <div style="font-size:10px; color:var(--ink-dim); margin-top:8px;">Envelope tolerances are harness placeholders -- production values come from the food-control counterpart, never invented here.</div>
+        <div style="font-size:10px; color:var(--ink-dim); margin-top:8px;">The tolerances here are test values. Real ones come from the cargo's food-control authority.</div>
       </div>
 
       <div style="background:var(--bg-tile); border:1px dashed var(--border); padding:12px; opacity:.75;">
@@ -135,10 +135,11 @@
     function X(lon){ return ( (lon-lo0)/(lo1-lo0) )*(cv.width-40)+20; }
     function Y(lat){ return cv.height-20-((lat-la0)/(la1-la0))*(cv.height-40); }
     g.strokeStyle = "rgba(140,160,180,.25)"; g.setLineDash([4,4]);
-    g.beginPath(); g.moveTo(X(-59.616e6), Y(13.098e6)); g.lineTo(X(-0.0000e6), Y(0.0000e6)); g.stroke(); g.setLineDash([]);
+    // The planned route, PORT-A to PORT-B, at app/helm.py's BGI and DOM (PORT-B was at 0,0, off the map)
+    g.beginPath(); g.moveTo(X(-59.616e6), Y(13.098e6)); g.lineTo(X(-61.387e6), Y(15.301e6)); g.stroke(); g.setLineDash([]);
     g.fillStyle = "#8aa0b5"; g.font = "10px monospace";
     g.fillText("PORT-A", X(-59.616e6)-70, Y(13.098e6)+12);
-    g.fillText("PORT-B", X(-0.0000e6)+8, Y(0.0000e6)-6);
+    g.fillText("PORT-B", X(-61.387e6)+8, Y(15.301e6)-6);
     if(S.track.length){
       g.strokeStyle = getComputedStyle(document.body).getPropertyValue("--accent") || "#5cffb3";
       g.lineWidth = 2; g.beginPath();
@@ -154,7 +155,7 @@
     document.getElementById("hm-ctrlrow").style.display = noV ? "none" : "flex";
     if(noV){
       var sc = document.getElementById("hm-scn");
-      if(S && S.scenarios && !sc.options.length) sc.innerHTML = S.scenarios.map(function(s){return "<option>"+s+"</option>";}).join("");
+      if(S && S.scenarios && !sc.options.length) sc.innerHTML = S.scenarios.map(function(s){return "<option>"+H3E(s)+"</option>";}).join("");
       return;
     }
     var r = S.replay, n = S.now;
@@ -172,31 +173,31 @@
     var e = S.energy;
     document.getElementById("hm-zff").innerHTML = S.zeroff_live ? "<span style='color:var(--ok); font-size:10px;'>ZEROFF (operator-computed)</span>" : "<span style='color:var(--bad); font-size:10px;'>FOSSIL DETECTED</span>";
     document.getElementById("hm-energy").innerHTML =
-      "generated <b>" + e.gen_wh + " Wh</b> (solar " + e.solar_wh + " / regen " + e.regen_wh + ")<br>" +
-      "consumed <b>" + e.load_wh + " Wh</b> &middot; fossil <b>" + e.fossil_wh + " Wh</b><br>" +
+      "generated <b>" + H3E(e.gen_wh) + " Wh</b> (solar " + H3E(e.solar_wh) + " / regen " + H3E(e.regen_wh) + ")<br>" +
+      "consumed <b>" + H3E(e.load_wh) + " Wh</b> &middot; fossil <b>" + H3E(e.fossil_wh) + " Wh</b><br>" +
       "net " + (e.gen_wh - e.load_wh) + " Wh";
     document.getElementById("hm-fix").textContent = "attested fixes: " + S.track.length + " shown (decimated) -- seals carry the sky over each fix";
     document.getElementById("hm-pallets").innerHTML = S.pallets.map(function(p){
       var col = p.status === "chain_broken" ? "var(--bad)" : (p.status === "recovered" ? "var(--warn)" : "var(--ok)");
       return "<div style='border:1px solid var(--border); border-left:3px solid " + col + "; padding:6px 8px; font-size:11px;'>" +
-        "<b>" + p.pid + "</b> " + p.commodity + " <span style='color:var(--ink-dim)'>(" + p.klass + ")</span>" +
-        "<span style='float:right; color:" + col + "'>" + p.status.replace("_"," ") + "</span><br>" +
-        "<span style='color:var(--ink-dim)'>phyto " + p.phyto_sha.slice(0,10) + "&hellip; &middot; excursion " + p.excursion_min + " min</span></div>";
+        "<b>" + H3E(p.pid) + "</b> " + H3E(p.commodity) + " <span style='color:var(--ink-dim)'>(" + H3E(p.klass) + ")</span>" +
+        "<span style='float:right; color:" + col + "'>" + H3E(p.status.replace("_"," ")) + "</span><br>" +
+        "<span style='color:var(--ink-dim)'>phyto " + H3E(p.phyto_sha.slice(0,10)) + "&hellip; &middot; excursion " + H3E(p.excursion_min) + " min</span></div>";
     }).join("");
-    document.getElementById("hm-fc").innerHTML = S.forecast_hint.label + "<br>corridor avg forecast wind: " + (S.forecast_hint.avg_wind_kn_e2/100).toFixed(0) + " kn";
+    document.getElementById("hm-fc").innerHTML = H3E(S.forecast_hint.label) + "<br>corridor avg forecast wind: " + (S.forecast_hint.avg_wind_kn_e2/100).toFixed(0) + " kn";
     document.getElementById("hm-sealcount").textContent = "-- " + S.n_seals + " sealed, chain live";
     document.getElementById("hm-seals").innerHTML = S.seals.map(function(s){
-      return "<div>#" + s.seq + " <span style='color:var(--ink-dim)'>" + fmtT(s.t1) + "</span> " + s.state +
-        " &middot; " + s.n_batches + " batches &middot; root " + s.merkle_root.slice(0,8) + "&hellip;" +
+      return "<div>#" + H3E(s.seq) + " <span style='color:var(--ink-dim)'>" + fmtT(s.t1) + "</span> " + H3E(s.state) +
+        " &middot; " + H3E(s.n_batches) + " batches &middot; root " + H3E(s.merkle_root.slice(0,8)) + "&hellip;" +
         (s.witness_bound ? " <span style='color:var(--ok)' title='position-bound celestial witness'>&#9733;</span>" : " <span style='color:var(--ink-dim)'>&#9734;</span>") +
-        " <span style='color:var(--ink-dim)'>#"+ s.eid +"</span></div>";
+        " <span style='color:var(--ink-dim)'>#"+ H3E(s.eid) +"</span></div>";
     }).join("") || "<span style='color:var(--ink-dim)'>no seals yet -- run the replay</span>";
     document.getElementById("hm-anchors").textContent = "OTS anchoring: " + S.anchors_pending + " events pending batch (rides the existing anchor scheduler)";
     document.getElementById("hm-log").innerHTML = S.logents.map(function(l){
-      return "<div><span style='color:var(--ink-dim)'>" + fmtT(l.t) + "</span> <b style='color:" + (l.auto ? "var(--ink-dim)" : "var(--accent)") + "'>" + l.author + "</b> <span style='color:var(--ink-dim)'>[" + l.category + "]</span> " + l.body + "</div>";
+      return "<div><span style='color:var(--ink-dim)'>" + fmtT(l.t) + "</span> <b style='color:" + (l.auto ? "var(--ink-dim)" : "var(--accent)") + "'>" + H3E(l.author) + "</b> <span style='color:var(--ink-dim)'>[" + H3E(l.category) + "]</span> " + H3E(l.body) + "</div>";
     }).join("");
     if(S.bundle){
-      document.getElementById("hm-bundle").innerHTML = "<b>" + S.bundle.path + "</b><br>sha256 " + S.bundle.sha256 + "&hellip; &middot; <a href='/verifier/v1/helm/voyage/" + S.voyage.id + "/bundle' style='color:var(--accent)'>download</a> &middot; <a href='/verifier/v1/helm/voyage/" + S.voyage.id + "/manifest' style='color:var(--accent)'>manifest</a>";
+      document.getElementById("hm-bundle").innerHTML = "<b>" + H3E(S.bundle.path) + "</b><br>sha256 " + H3E(S.bundle.sha256) + "&hellip; &middot; <a href='/verifier/v1/helm/voyage/" + H3E(S.voyage.id) + "/bundle' style='color:var(--accent)'>download</a> &middot; <a href='/verifier/v1/helm/voyage/" + H3E(S.voyage.id) + "/manifest' style='color:var(--accent)'>manifest</a>";
     }
     drawTrack();
   }

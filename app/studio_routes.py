@@ -1,5 +1,5 @@
 """
-studio_routes: the merged Social + Content Creation surface (v4h).
+studio_routes: the merged Social + Content Creation surface.
 One pipeline, one POST gate. Registered by the apply hook; the panel
 embeds at the top of BOTH the social and content pages so they are one
 experience -- nothing removed. ASCII-only.

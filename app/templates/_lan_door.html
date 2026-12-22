@@ -1,0 +1,47 @@
+{# WiFi Mesh: the LAN door. Included by comms.html where the old
+   WiFi Mesh section was. Says, in the server's words (app/lan_door.py),
+   whether this device takes messages from devices on its network;
+   opens the door on one of this machine's LAN addresses, and closes it.
+   Plain markup on purpose -- the HOM3OS native front end draws this.
+   All server data is rendered via textContent, never innerHTML. #}
+<style>
+    /* this section only: fields keep inside their box (phone widths) */
+    #ld-root input, #ld-root select { box-sizing: border-box; max-width: 100%; }
+    #ld-root .ld-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    #ld-url { word-break: break-all; }
+</style>
+<div class="transport-section" id="ld-root" style="border-left: 3px solid #79e08f;">
+    <div class="head">
+        <h2>WiFi Mesh <span style="color:#79e08f; font-size: 11px;">(the LAN door: this network, no radio)</span></h2>
+        <span class="status-chip status-wireframe" id="ld-chip">checking</span>
+    </div>
+    <div class="body">
+        <div id="ld-text" style="font-size:12px; color:var(--ink);">checking...</div>
+        <div id="ld-url" style="display:none; font:11px monospace; color:var(--ink-dim); margin-top:6px;"></div>
+        <div style="font-size:11px; color:var(--ink-dim); margin-top:8px;">
+            HOM3 listens on 127.0.0.1 only: no other device can reach it. The LAN door is a second
+            listener on one of this machine's LAN addresses. It takes messages and nothing else, with
+            the gateway's own checks: a sealed message from a peer whose contact card is here needs
+            both signatures, and opens only with this device's key. To send by WiFi, pick WiFi mesh
+            (LAN) in Compose and give the peer's LAN door address. The LAN is shared: anyone on it can
+            see that two devices talk, when, and how much. A seal hides what a message says; a message
+            to a peer without a contact card travels readable. Under airgap the door takes nothing and
+            nothing is sent. Windows asks once whether Python may take connections: allow it on
+            Private networks only.
+        </div>
+        <div class="send-form">
+            <div style="font-size:12px; margin-bottom:6px;"><strong>Open the LAN door</strong></div>
+            <div class="ld-row">
+                <select id="ld-host" title="this machine's addresses on its networks"></select>
+                <input id="ld-host-typed" type="text" maxlength="64" placeholder="or type this machine's LAN address">
+                <input id="ld-port" type="text" maxlength="5" inputmode="numeric" placeholder="port" style="width:7em;">
+            </div>
+            <div class="ld-row" style="margin-top:6px;">
+                <button type="button" id="ld-open-btn" onclick="ldOpen()">open the LAN door</button>
+                <button type="button" id="ld-close-btn" onclick="ldClose()">close it</button>
+                <span id="ld-msg" style="font-size:11px;"></span>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="/static/js/hom3_lan_door.js"></script>

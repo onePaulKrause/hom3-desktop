@@ -1,5 +1,5 @@
 """
-comms_routes: Discord-format Comms endpoints (v4f). Networks (group
+comms_routes: Discord-format Comms endpoints. Networks (group
 channels) and Members (sealed DMs) over the comms_net backend --
 mesh when hom3sync is live, local sidecar otherwise; mode is always
 reported honestly. Registered by the apply hook. ASCII-only.

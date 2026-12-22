@@ -49,14 +49,14 @@
                 </select>
                 <input type="number" step="any" id="wl-value" placeholder="threshold value" style="width:140px;">
                 <input type="text" id="wl-params" placeholder='{} extra params (dex_pool needs {"chain":"arbitrum","decimals0":18,"decimals1":6})' style="flex:1; min-width:200px;">
-                <button onclick="addWatchlistItem()" style="border-color: var(--ok); color: var(--ok);">▸ ADD</button>
+                <button onclick="addWatchlistItem()" style="background: transparent; border: 1px solid var(--ok); color: var(--ok);">▸ ADD</button>
             </div>
             <div id="wl-form-hint" style="margin-top:6px; font-size:10px; color:var(--ink-faint);"></div>
         </div>
         <div id="watchlist-list">loading…</div>
     </section>
 
-    <!-- v20b: EOD report history -->
+    <!-- EOD report history -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>PAST EOD REPORTS</h2>
@@ -84,15 +84,15 @@ async function loadBrief() {
         el.innerHTML = data.cards.map(card => {
             if (card.error) return `<div class="brief-card"><div class="brief-card-head"><h3>${esc(card.title)}</h3></div><div class="empty">error: ${esc(card.error)}</div></div>`;
             const isEmpty = card.count === 0;
-            const link = card.link ? `<a href="${esc(card.link)}" class="brief-card-link">→</a>` : '';
+            const link = card.link ? `<a href="${H3U(card.link)}" class="brief-card-link">\u2192</a>` : '';
             const body = isEmpty
                 ? `<div class="brief-empty">${esc(card.empty_msg || 'nothing right now')}</div>`
                 : renderCardBody(card);
             return `
-                <div class="brief-card priority-${card.priority || 9}">
+                <div class="brief-card priority-${H3E(card.priority || "") || 9}">
                   <div class="brief-card-head">
                     <h3>${esc(card.title)}</h3>
-                    ${card.count > 0 ? `<span class="brief-count">${card.count}</span>` : ''}
+                    ${card.count > 0 ? `<span class="brief-count">${H3E(card.count)}</span>` : ''}
                     ${link}
                   </div>
                   ${body}
@@ -116,11 +116,11 @@ function renderCardBody(card) {
             const stratRows = (r.per_strategy || []).map(s => `
                 <tr>
                   <td><strong>${esc(s.strategy_name)}</strong></td>
-                  <td>${s.daily_picks}</td>
+                  <td>${H3E(s.daily_picks)}</td>
                   <td>${s.daily_pnl >= 0 ? '+' : ''}$${s.daily_pnl.toFixed(2)}</td>
-                  <td>${s.monthly_picks}</td>
+                  <td>${H3E(s.monthly_picks)}</td>
                   <td>${s.monthly_pnl >= 0 ? '+' : ''}$${s.monthly_pnl.toFixed(2)}</td>
-                  <td>${s.resolved_total}</td>
+                  <td>${H3E(s.resolved_total)}</td>
                   <td>${(s.hit_rate * 100).toFixed(1)}%</td>
                   <td>${s.alltime_roi_pct.toFixed(1)}%</td>
                 </tr>
@@ -153,9 +153,9 @@ function renderCardBody(card) {
                 <table class="research-table" style="margin-bottom:10px;">
                   <thead><tr><th>Window</th><th>Spotted</th><th>Profitable</th><th>Projected $</th></tr></thead>
                   <tbody>
-                    <tr><td>Today</td><td>${(arbie.daily||{}).spotted||0}</td><td>${(arbie.daily||{}).profitable||0}</td><td>$${((arbie.daily||{}).profit_usd||0).toFixed(2)}</td></tr>
-                    <tr><td>Month</td><td>${(arbie.monthly||{}).spotted||0}</td><td>${(arbie.monthly||{}).profitable||0}</td><td>$${((arbie.monthly||{}).profit_usd||0).toFixed(2)}</td></tr>
-                    <tr><td>All-Time</td><td>${(arbie.alltime||{}).spotted||0}</td><td>${(arbie.alltime||{}).profitable||0}</td><td>$${((arbie.alltime||{}).profit_usd||0).toFixed(2)}</td></tr>
+                    <tr><td>Today</td><td>${H3E((arbie.daily||{}).spotted || "")||0}</td><td>${H3E((arbie.daily||{}).profitable || "")||0}</td><td>$${((arbie.daily||{}).profit_usd||0).toFixed(2)}</td></tr>
+                    <tr><td>Month</td><td>${H3E((arbie.monthly||{}).spotted || "")||0}</td><td>${H3E((arbie.monthly||{}).profitable || "")||0}</td><td>$${((arbie.monthly||{}).profit_usd||0).toFixed(2)}</td></tr>
+                    <tr><td>All-Time</td><td>${H3E((arbie.alltime||{}).spotted || "")||0}</td><td>${H3E((arbie.alltime||{}).profitable || "")||0}</td><td>$${((arbie.alltime||{}).profit_usd||0).toFixed(2)}</td></tr>
                   </tbody>
                 </table>
                 ${r.digest_text ? `
@@ -172,19 +172,19 @@ function renderCardBody(card) {
             const cool = (card.extra && card.extra.cooling) || [];
             return `
                 <ul class="brief-list">${card.items.map(s => `
-                    <li>🔥 <strong>${esc(s.sector)}</strong> · ${s.velocity}x velocity
-                    <span class="brief-meta">${s.rounds_7d} rounds 7d / ${s.rounds_30d} 30d · ${s.new_companies_7d} new companies</span></li>
+                    <li>\ud83d\udd25 <strong>${esc(s.sector)}</strong> \u00b7 ${H3E(s.velocity)}x velocity
+                    <span class="brief-meta">${H3E(s.rounds_7d)} rounds 7d / ${H3E(s.rounds_30d)} 30d \u00b7 ${H3E(s.new_companies_7d)} new companies</span></li>
                 `).join('')}</ul>
                 ${cool.length ? `<div class="brief-extra">cooling: ${cool.map(esc).join(', ')}</div>` : ''}
             `;
         case 'whale_convergence':
             return `<ul class="brief-list">${card.items.map(s => `
-                <li>⚡ <strong>${s.trader_count} traders</strong> on ${esc(s.side)}: ${esc(s.question.substring(0, 90))}</li>
+                <li>\u26a1 <strong>${H3E(s.trader_count)} traders</strong> on ${esc(s.side)}: ${esc(s.question.substring(0, 90))}</li>
             `).join('')}</ul>`;
         case 'polymarket_paulie':
             return `<ul class="brief-list">${card.items.map(m => `
-                <li><a href="${esc(m.url)}" target="_blank" style="color:var(--ink); text-decoration:none;">${esc(m.question.substring(0, 90))}</a>
-                <span class="brief-meta">YES ${(m.yes_price*100).toFixed(0)}¢ · 1h ${m.move_pct_1h >= 0 ? '+' : ''}${m.move_pct_1h.toFixed(1)}% · vol ${m.vol_liq_ratio.toFixed(1)}x liq · paulie ${m.paulie_score}</span></li>
+                <li><a href="${H3U(m.url)}" target="_blank" style="color:var(--ink); text-decoration:none;">${esc(m.question.substring(0, 90))}</a>
+                <span class="brief-meta">YES ${(m.yes_price*100).toFixed(0)}\u00a2 \u00b7 1h ${m.move_pct_1h >= 0 ? '+' : ''}${m.move_pct_1h.toFixed(1)}% \u00b7 vol ${m.vol_liq_ratio.toFixed(1)}x liq \u00b7 paulie ${H3E(m.paulie_score)}</span></li>
             `).join('')}</ul>`;
         case 'dex_movers':
             return `<ul class="brief-list">${card.items.map(d => `
@@ -195,9 +195,9 @@ function renderCardBody(card) {
             const ex = card.extra || {};
             const cyc = ex.cycle_minutes || 15;
             return `
-                <div class="brief-extra"><strong>$${(ex.total_net_profit_usd || 0).toFixed(2)}</strong> projected profit (7d) · avg spread ${(ex.avg_spread_bps || 0).toFixed(1)}bps · ${ex.total_spotted || 0} total spotted · cycle ${cyc}min</div>
+                <div class="brief-extra"><strong>$${(ex.total_net_profit_usd || 0).toFixed(2)}</strong> projected profit (7d) \u00b7 avg spread ${(ex.avg_spread_bps || 0).toFixed(1)}bps \u00b7 ${H3E(ex.total_spotted || "") || 0} total spotted \u00b7 cycle ${H3E(cyc)}min</div>
                 <ul class="brief-list">${card.items.map(o => {
-                    // v22b: time-valued display. Annualized % is the right way
+                    // Time-valued display. Annualized % is the right way
                     // to read a bp number; spread alone is meaningless.
                     const ann = o.annualized_pct;
                     const daily = o.daily_estimate_usd;
@@ -212,14 +212,14 @@ function renderCardBody(card) {
                         : '';
                     return `
                     <li><strong>${esc(o.pair)}</strong> · ${esc(o.chain_buy)} → ${esc(o.chain_sell)}
-                    <span class="brief-meta">${o.spread_bps.toFixed(1)}bp · ${annStr}${dailyStr} · <span style="color:${pqColor}">${pq}</span> · $${o.net_profit_usd.toFixed(2)}/cycle · ${esc((o.spotted_ts || '').replace('T', ' ').substring(0, 16))}</span></li>
+                    <span class="brief-meta">${o.spread_bps.toFixed(1)}bp \u00b7 ${annStr}${dailyStr} \u00b7 <span style="color:${H3E(pqColor)}">${H3E(pq)}</span> \u00b7 $${o.net_profit_usd.toFixed(2)}/cycle \u00b7 ${esc((o.spotted_ts || '').replace('T', ' ').substring(0, 16))}</span></li>
                     `;
                 }).join('')}</ul>
-                <div class="brief-extra" style="font-size:10px; color:var(--ink-faint); margin-top:4px;">* annualized assuming one ${cyc}min cycle fires perfectly per period; real take is capped by persistence + capital</div>
+                <div class="brief-extra" style="font-size:10px; color:var(--ink-faint); margin-top:4px;">* annualized assuming one ${H3E(cyc)}min cycle fires perfectly per period; real take is capped by persistence + capital</div>
             `;
         case 'paulie_paused':
             return `<ul class="brief-list">${card.items.map(s => `
-                <li>⏸ <strong>${esc(s.strategy_name)}</strong> · ROI ${s.roi_pct.toFixed(1)}% over ${s.n_picks} picks
+                <li>\u23f8 <strong>${esc(s.strategy_name)}</strong> \u00b7 ROI ${s.roi_pct.toFixed(1)}% over ${H3E(s.n_picks)} picks
                 <span class="brief-meta">${esc(s.reason || '')}</span></li>
             `).join('')}</ul>`;
         case 'system_warnings':
@@ -312,8 +312,8 @@ async function loadWatchlist() {
                     <td><span style="font-size:10px;">${esc(lastEval)}</span></td>
                     <td>${enabled ? '<span style="color:#6BE680">ON</span>' : '<span style="color:#9AA8B5">OFF</span>'}</td>
                     <td>
-                      <button class="strategy-toggle-btn" onclick="toggleWatchItem('${esc(i.id)}', ${enabled ? 'false' : 'true'})">${enabled ? 'PAUSE' : 'RESUME'}</button>
-                      <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="deleteWatchItem('${esc(i.id)}', '${esc(i.label)}')">DEL</button>
+                      <button class="strategy-toggle-btn" onclick="toggleWatchItem('${H3J(i.id)}', ${enabled ? 'false' : 'true'})">${enabled ? 'PAUSE' : 'RESUME'}</button>
+                      <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="deleteWatchItem('${H3J(i.id)}', '${H3J(i.label)}')">DEL</button>
                     </td>
                   </tr>
                 `;
@@ -362,7 +362,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(loadBrief, 60000);
 });
 
-// v20b: EOD history
+// EOD history
 async function loadEodHistory() {
     const el = document.getElementById('eod-history-list');
     el.innerHTML = '<span class="dim">loading…</span>';
@@ -375,7 +375,7 @@ async function loadEodHistory() {
         }
         el.innerHTML = `
             <table class="research-table">
-              <thead><tr><th>Date</th><th>Paul Value</th><th>Paulie Value</th><th>Generated</th><th></th></tr></thead>
+              <thead><tr><th>Date</th><th>Trader Value</th><th>Paulie Value</th><th>Generated</th><th></th></tr></thead>
               <tbody>
               ${data.reports.map(r => `
                 <tr>
@@ -383,7 +383,7 @@ async function loadEodHistory() {
                   <td>${r.paul_value !== null ? '$' + Number(r.paul_value).toFixed(2) : '--'}</td>
                   <td>${r.paulie_value !== null ? '$' + Number(r.paulie_value).toFixed(2) : '--'}</td>
                   <td><span style="font-size:10px;">${esc((r.generated_ts || '').replace('T',' ').substring(0,19))}</span></td>
-                  <td><button class="strategy-toggle-btn" onclick="loadEodDetail('${esc(r.report_date)}')">▸ VIEW</button></td>
+                  <td><button class="strategy-toggle-btn" onclick="loadEodDetail('${H3J(r.report_date)}')">\u25b8 VIEW</button></td>
                 </tr>
               `).join('')}
               </tbody>
@@ -410,11 +410,11 @@ async function loadEodDetail(dateIso) {
         const stratRows = (rep.per_strategy || []).map(s => `
             <tr>
               <td><strong>${esc(s.strategy_name)}</strong></td>
-              <td>${s.daily_picks}</td>
+              <td>${H3E(s.daily_picks)}</td>
               <td>${s.daily_pnl >= 0 ? '+' : ''}$${s.daily_pnl.toFixed(2)}</td>
-              <td>${s.monthly_picks}</td>
+              <td>${H3E(s.monthly_picks)}</td>
               <td>${s.monthly_pnl >= 0 ? '+' : ''}$${s.monthly_pnl.toFixed(2)}</td>
-              <td>${s.resolved_total}</td>
+              <td>${H3E(s.resolved_total)}</td>
               <td>${(s.hit_rate * 100).toFixed(1)}%</td>
               <td>${s.alltime_roi_pct.toFixed(1)}%</td>
             </tr>
@@ -448,9 +448,9 @@ async function loadEodDetail(dateIso) {
               <table class="research-table" style="margin-bottom:10px;">
                 <thead><tr><th>Window</th><th>Spotted</th><th>Profitable</th><th>Projected $</th></tr></thead>
                 <tbody>
-                  <tr><td>Today</td><td>${(arbie.daily||{}).spotted||0}</td><td>${(arbie.daily||{}).profitable||0}</td><td>$${((arbie.daily||{}).profit_usd||0).toFixed(2)}</td></tr>
-                  <tr><td>Month</td><td>${(arbie.monthly||{}).spotted||0}</td><td>${(arbie.monthly||{}).profitable||0}</td><td>$${((arbie.monthly||{}).profit_usd||0).toFixed(2)}</td></tr>
-                  <tr><td>All-Time</td><td>${(arbie.alltime||{}).spotted||0}</td><td>${(arbie.alltime||{}).profitable||0}</td><td>$${((arbie.alltime||{}).profit_usd||0).toFixed(2)}</td></tr>
+                  <tr><td>Today</td><td>${H3E((arbie.daily||{}).spotted || "")||0}</td><td>${H3E((arbie.daily||{}).profitable || "")||0}</td><td>$${((arbie.daily||{}).profit_usd||0).toFixed(2)}</td></tr>
+                  <tr><td>Month</td><td>${H3E((arbie.monthly||{}).spotted || "")||0}</td><td>${H3E((arbie.monthly||{}).profitable || "")||0}</td><td>$${((arbie.monthly||{}).profit_usd||0).toFixed(2)}</td></tr>
+                  <tr><td>All-Time</td><td>${H3E((arbie.alltime||{}).spotted || "")||0}</td><td>${H3E((arbie.alltime||{}).profitable || "")||0}</td><td>$${((arbie.alltime||{}).profit_usd||0).toFixed(2)}</td></tr>
                 </tbody>
               </table>
               ${rep.digest_text ? `

@@ -97,26 +97,7 @@
         {% endif %}
     </section>
 
-    <!-- FOREX (placeholder) -->
-    <section class="arby-section arby-placeholder">
-        <div class="arby-section-head">
-            <h3>FOREX <span class="placeholder-badge">SOON</span></h3>
-            <span class="arby-section-sub">FX carry & cross-venue spot arbitrage</span>
-        </div>
-        <div class="placeholder-body">
-            <div class="placeholder-icon">⚑</div>
-            <div class="placeholder-text">
-                Planned strategies:<br>
-                · Carry trade signals (high-yield vs low-yield rate differentials)<br>
-                · Spot arb across OANDA / IBKR / Kraken FX<br>
-                · CPI/NFP event volatility plays<br>
-                · Stablecoin-FX basis (USDT/MXN, USDC/BRL)
-            </div>
-            <div class="placeholder-foot">data sources to wire: ECB, Fed rates, forex.com feeds</div>
-        </div>
-    </section>
-
-    <!-- v11: POLYMARKET -- live data -->
+    <!-- POLYMARKET -- live data -->
     <div class="arby-polymarket-region"
          hx-get="/partials/polymarket_full"
          hx-trigger="load, every 60s"

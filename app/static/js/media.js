@@ -1,4 +1,4 @@
-/* HOM3 v4j -- merged MEDIA console. bigopt fork + capture. ASCII. */
+/* Merged MEDIA console. bigopt fork + capture. ASCII. */
 (function () {
   "use strict";
   var root = document.getElementById("hom3-media");
@@ -6,11 +6,7 @@
   root.setAttribute("data-wired", "1");
 
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>]/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c];
-    });
-  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   var reduce = window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 

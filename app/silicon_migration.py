@@ -1,13 +1,13 @@
 """
 Silicon migration — device-key rotation, recovery, and the rehearse-then-
-commit interlock (home3g).
+commit interlock.
 
 The migration (the first rotation): generate the silicon device key ->
 register it on-chain SIGNED BY THE CURRENT software device key -> [operator
 rehearses] -> commit: silicon key becomes the sole signing path, old
 software key revoked on-chain.
 
-The ONE hard interlock (Overwatch, non-negotiable): the silicon key does
+The ONE hard interlock: the silicon key does
 NOT become the sole signing path until the operator has REHEARSED the
 rotation/recovery on their actual box and confirmed recovery works. Binding
 to silicon without a proven recovery is the one way this creates an

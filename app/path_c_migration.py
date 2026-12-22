@@ -6,7 +6,7 @@ archived as logbook_v0_archive.db. A fresh v1 chain starts. Operator's
 master mnemonic, Shamir shares, and device sub-key derivation are
 unchanged — only the chain's wire format and starting point change.
 
-Sequence (per Overwatch's Path C implementation requirements):
+Sequence:
 
   1. Snapshot logbook.db + secrets.db + relevant state to
      data/backups/manual/pre_v1_migration_<timestamp>/. Verify integrity.
@@ -16,8 +16,6 @@ Sequence (per Overwatch's Path C implementation requirements):
   4. Initialize fresh logbook.db with v1 schema.
   5. Emit v1 device/v1 genesis (prev_hash = 64 zeros) signed by operator's
      root key (same master mnemonic).
-  6. Emit v1 ship/v1 for home1h (recorded via existing ship gate, NOT
-     duplicated here — operator runs scripts/ship.ps1 home1h as normal).
 
 If any step fails, the snapshot remains; operator can restore.
 
@@ -135,7 +133,7 @@ def _has_any_events(conn: sqlite3.Connection, table: str) -> bool:
 def execute_path_c_migration(
     data_dir: Path,
     operator_signer,
-    reason: str = "v0→v1 canonical-bytes spec migration per CONSTELLATION.md v1",
+    reason: str = "v0→v1 canonical-bytes spec migration",
 ) -> MigrationResult:
     """Run the full Path C sequence.
 

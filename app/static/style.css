@@ -23,9 +23,9 @@
 /* THEME: corporate -- white/blue, matched to the HOM3 pitch palette.
    The whole app is tokenized on the :root set above, so a theme is one
    coherent override, switched by body[data-theme]. */
-/* v6h: corporate header contrast. The .topbar background is hardcoded
+/* Corporate header contrast. The .topbar background is hardcoded
    DARK on EVERY theme, so on the light corporate page the header text must
-   be LIGHT, not dark. (v6g darkened it -> dark-on-dark -> invisible.) */
+   be LIGHT, not dark. */
 body[data-theme="corporate"] .topbar-meta { color: #b9cbe0; }
 body[data-theme="corporate"] .topbar-meta b { color: #eaf1f9; }
 body[data-theme="corporate"] .brand-sub { color: #b9cbe0; }
@@ -39,7 +39,7 @@ body[data-theme="corporate"] {
     --border-lit:   #b7cde4;
     --ink:          #16324f;
     --ink-dim:      #5a7392;
-    --ink-faint:    #9db2c9;
+    --ink-faint:    #6a83a1;
     --accent:       #1f6fd6;     /* corporate blue */
     --accent-dim:   #7aa8e0;
     --warn:         #b7791f;
@@ -1038,7 +1038,7 @@ html, body {
     border-bottom: 1px solid var(--border);
     padding: 0 18px;
     background: var(--bg-tile);
-    /* v6o: single-row carousel. When the tabs would overflow (mobile, narrow
+    /* single-row carousel. When the tabs would overflow (mobile, narrow
        windows), swipe/scroll horizontally instead of stacking into rows.
        Touch momentum on iOS/Android; scrollbar hidden but scroll still works;
        tabs never compress or clip. */
@@ -1051,7 +1051,7 @@ html, body {
 }
 .tab-nav::-webkit-scrollbar { display: none; }  /* WebKit/Blink */
 
-/* v6q: desktop affordance for the tab carousel. overflow-x scrolls, but with
+/* Desktop affordance for the tab carousel. overflow-x scrolls, but with
    the scrollbar hidden a plain mouse had no way to move it -- these clickable
    arrows are that way, and they double as the "there's more" signal nobody
    got from an invisible scroll. Arrows appear ONLY when the nav overflows and
@@ -1099,7 +1099,7 @@ html, body {
     text-decoration: none;
     border-bottom: 2px solid transparent;
     transition: color 0.15s, border-color 0.15s;
-    flex-shrink: 0;              /* v6o: never compress; carousel scrolls */
+    flex-shrink: 0;              /* never compress; the row scrolls */
     white-space: nowrap;
     scroll-snap-align: start;
 }
@@ -2057,7 +2057,7 @@ html, body {
 }
 
 /* ============================================================
-   v7b: blessing banner, launch, screensaver, vault,
+   Blessing banner, launch, screensaver, vault,
         media tab, sales pipeline
    ============================================================ */
 
@@ -2458,7 +2458,7 @@ html, body {
 .deal-actions button:hover { background: var(--bad); color: var(--bg); }
 
 /* ============================================================
-   v8: Auto-draft toast for scanner alerts
+   Auto-draft toast for scanner alerts
    ============================================================ */
 .draft-toast {
     position: fixed;
@@ -2526,7 +2526,7 @@ html, body {
 .draft-toast-actions button:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ============================================================
-   v8: Polish pass -- better empty & loading states
+   Polish pass -- better empty & loading states
    ============================================================ */
 .empty {
     padding: 14px;
@@ -2556,7 +2556,7 @@ html, body {
 .validation-tile .tile-head { margin-bottom: 10px; }
 
 /* ============================================================
-   v9: Run intervention controls
+   Run intervention controls
    ============================================================ */
 
 .intervention-bar {
@@ -2657,7 +2657,7 @@ html, body {
 .turn-block.FORCED .turn-speaker { color: #A855F7; font-style: italic; }
 
 /* ============================================================
-   v10: Backup & restore tile
+   Backup & restore tile
    ============================================================ */
 
 .backup-tile { padding: 14px 16px; }
@@ -2784,7 +2784,7 @@ html, body {
 .backup-row-btn.del:hover { background: rgba(255, 92, 122, 0.1); }
 
 /* ============================================================
-   v11: Polymarket
+   Polymarket
    ============================================================ */
 
 .polymarket-tile { padding: 12px 14px; }
@@ -2882,7 +2882,7 @@ html, body {
 .poly-question { font-size: 12px; }
 
 /* ============================================================
-   v12: ARENA -- Paul vs Arbie
+   ARENA -- Trader vs Paulie
    ============================================================ */
 
 /* Nav tabs */
@@ -3120,7 +3120,7 @@ html, body {
 .cancel-btn:hover { background: rgba(255, 92, 122, 0.08); }
 
 /* ============================================================
-   v13: Secrets vault + Social channels
+   Secrets vault + Social channels
    ============================================================ */
 
 /* Secrets list */
@@ -3269,7 +3269,7 @@ html, body {
 }
 
 /* ============================================================
-   v13b: Bot model selector + social channel model picker
+   Bot model selector + social channel model picker
    ============================================================ */
 
 .bot-row {
@@ -3359,7 +3359,7 @@ html, body {
 }
 
 /* ============================================================
-   v14: Inline editable brand profile fields
+   Inline editable brand profile fields
    ============================================================ */
 .editable-field {
     display: inline-block;
@@ -3385,7 +3385,7 @@ html, body {
 }
 
 /* ============================================================
-   v14: Research tab
+   Research tab
    ============================================================ */
 .research-controls {
     display: flex;
@@ -3594,7 +3594,7 @@ html, body {
 }
 
 /* ============================================================
-   v16: Strategy Ledger
+   Strategy Ledger
    ============================================================ */
 .strategy-table th, .strategy-table td {
     font-size: 11px;
@@ -3620,7 +3620,7 @@ html, body {
 }
 
 /* ============================================================
-   v19: Messages tab - brief cards
+   Messages tab - brief cards
    ============================================================ */
 #brief-cards {
     display: grid;
@@ -3722,7 +3722,7 @@ html, body {
 }
 
 /* ============================================================
-   v19: Strategy Diagnostics on Paulie page
+   Strategy Diagnostics on Paulie page
    ============================================================ */
 .diag-strategy {
     padding: 10px 12px;
@@ -3746,7 +3746,7 @@ html, body {
 }
 
 /* ============================================================
-   v20c: Master power controls (bottom-right, fixed)
+   Master power controls (bottom-right, fixed)
    ============================================================ */
 #power-controls {
     position: fixed;
@@ -3784,7 +3784,7 @@ html, body {
 }
 
 /* ============================================================
-   v21-demo: Demo banner + restrictions
+   Demo banner + restrictions
    ============================================================ */
 .demo-banner {
     position: sticky;
@@ -3821,3 +3821,49 @@ html, body {
     border-top: 1px solid var(--border);
     margin-top: 30px;
 }
+
+/* A button that is off still says what it is, on every theme. */
+button.lb-btn:disabled {
+    background: transparent;
+    color: var(--ink-dim);
+    border: 1px solid var(--border);
+}
+
+/* THEME: corporate, the rest. Some panels are dark on every theme, and some
+   labels carry a colour made for a dark page. Here the panels get light
+   ink, and the labels a colour that reads on white. */
+body[data-theme="corporate"] .transport-section .send-form,
+body[data-theme="corporate"] .commsnet,
+body[data-theme="corporate"] #neutrino-panel {
+    --ink:       #e3ebf5;
+    --ink-dim:   #a9bad0;
+    --ink-faint: #8096b3;
+    --bg-tile:   #1c1c2a;
+    --bg-raised: #1c1c2a;
+    --border:    #33415c;
+    color: var(--ink);
+}
+body[data-theme="corporate"] .commsnet {
+    --cnk-acc:    #7fb2f5;
+    --cnk-acc-lo: #33507a;
+    --cnk-ink:    #16233a;
+}
+body[data-theme="corporate"] .cx-toggle, body[data-theme="corporate"] .lb-toggle,
+body[data-theme="corporate"] #ll-progress, body[data-theme="corporate"] #ll-voices { background-color: #16233a; color: #d9a441; }
+body[data-theme="corporate"] .ll-title { color: #8a6500; }
+body[data-theme="corporate"] .ll-hint  { color: var(--ink); opacity: .75; }
+body[data-theme="corporate"] .tab-link.arena-tab.paul   { color: #1a7f4e; }
+body[data-theme="corporate"] .tab-link.arena-tab.paulie { color: #8a6500; }
+body[data-theme="corporate"] .arena-tag.manual,
+body[data-theme="corporate"] .bot-kind.local { color: var(--ok); border-color: var(--ok); }
+body[data-theme="corporate"] [style*="color:#6BE680" i]:not([style*="background"]),
+body[data-theme="corporate"] [style*="color:#7dd87d" i]:not([style*="background"]),
+body[data-theme="corporate"] [style*="color:#79e08f" i]:not([style*="background"]),
+body[data-theme="corporate"] [style*="color:#7CFFB0" i]:not([style*="background"]),
+body[data-theme="corporate"] [style*="rgb(125, 216, 125)"]:not([style*="background"]),
+body[data-theme="corporate"] [style*="rgb(121, 224, 143)"]:not([style*="background"]) { color: var(--ok) !important; }
+body[data-theme="corporate"] [style*="color:#d4c879" i]:not([style*="background"]),
+body[data-theme="corporate"] [style*="color:#d4c79a" i]:not([style*="background"]),
+body[data-theme="corporate"] [style*="color:#d4a017" i]:not([style*="background"]),
+body[data-theme="corporate"] [style*="rgb(212, 200, 121)"]:not([style*="background"]),
+body[data-theme="corporate"] [style*="rgb(212, 199, 154)"]:not([style*="background"]) { color: var(--warn) !important; }

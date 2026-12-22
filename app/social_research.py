@@ -8,10 +8,10 @@ and stores a structured brand profile that the Researcher reads when drafting.
 Notes on platform support:
   - LinkedIn: scrapes public-facing content from the URL provided. Auth-walled
     pages return whatever's visible to anonymous viewers (which on LinkedIn is
-    increasingly limited; OAuth token use comes in v14).
-  - X: same -- public timeline scrape only. Better fidelity once OAuth is wired.
+    increasingly limited).
+  - X: same -- public timeline scrape only.
   - Generic web: any URL, full HTML fetch + text extraction.
-  - IG/TikTok: deferred to v14 (anti-bot countermeasures make scraping unreliable).
+  - IG/TikTok: not supported (anti-bot countermeasures make scraping unreliable).
 
 Brand profile structure (intentionally NO frequency field -- user controls cadence,
 not the bot):
@@ -149,7 +149,7 @@ def update_brand_profile(channel_id: str, profile: dict) -> dict:
     return {"ok": True}
 
 
-# v14: inline editing of individual brand profile fields
+# Inline editing of individual brand profile fields
 ALLOWED_PROFILE_FIELDS = ("voice", "themes", "engagement_signals", "audience_snapshot", "notes")
 
 def edit_profile_field(channel_id: str, field: str, value: str) -> dict:
@@ -200,7 +200,7 @@ async def fetch_channel_content(platform: str, handle_or_url: str) -> dict:
         url = f"https://x.com/{url.lstrip('@/')}"
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; LLMOpsResearcher/1.0)"
+        "User-Agent": "Mozilla/5.0 (compatible; HOM3-Research/1.0)"
     }
     try:
         async with guarded_async_client(timeout=20.0, follow_redirects=True) as client:

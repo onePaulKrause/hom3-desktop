@@ -23,9 +23,9 @@ What is LITE vs FULL (honest):
     Bitcoin peers (getcfilters/getcfheaders), sync the filter-header chain,
     verify filters against headers, scan locally. After initial sync the
     ongoing cost is tiny (filter headers ~tens of MB/year, no 600GB chain).
-    This is HOME peering with the Bitcoin node network and verifying
+    This is HOM3 peering with the Bitcoin node network and verifying
     locally -- the financial instance of the same sovereignty primitive as
-    the Meshtastic presence-witness. See docs/VAULT_SOVEREIGNTY.md.
+    the Meshtastic presence-witness.
 
 This module has NO private-key path. It works only with public addresses
 (their scriptPubKey), same watch-only safety property as the rest of the
@@ -241,8 +241,6 @@ def mode_status() -> dict:
         "mode": NEUTRINO_MODE,
         "local_matching": True,   # the sovereign core: matching is local
         "header_chain_verified": NEUTRINO_MODE == "full",
-        "note": ("Lite: filters fetched from a configured source, matched "
-                 "LOCALLY (source never learns which address). Full Neutrino "
-                 "P2P with header-chain verification is a tracked future build "
-                 "aligned with the mesh/P2P model."),
+        "note": ("Not in use: HOM3 does not fetch block filters. The vault's "
+                 "Bitcoin balances come from blockstream.info (app/vault.py)."),
     }

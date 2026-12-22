@@ -1,0 +1,130 @@
+/* HOM3 overlay theming (app line). ASCII-only.
+ *
+ * The capability overlay (static/overlay/, overlay line) draws the phone
+ * and deck chrome: bottom bar, menu sheet, touch keyboard, toasts. This
+ * file is the app's side of that seam. Nothing in static/overlay/ is
+ * changed; every rule here is something the app owns:
+ *   1. the overlay's colors follow the theme you are on
+ *   2. the bar's menu button draws its icon, on every theme
+ *   3. the menu sheet marks the page you are on, on every theme
+ *   4. the touch keyboard leaves nothing on screen while it is closed
+ *   5. the app's own bottom-edge controls sit above the bar, not under it
+ *   6. the bar steps aside while the launch screen or screensaver shows
+ */
+
+/* 1. Colors. The overlay reads the --h3-ov-* tokens (overlay/base.css,
+ * dark neutral defaults) and names this as the override point: "redefine
+ * the --h3-ov-* tokens per theme root". They are set on <body> because
+ * the app's own theme tokens (--bg-raised, --ink, --accent ...) are set
+ * there per theme, and everything the overlay draws lives inside <body>. */
+body {
+  --h3-ov-bg: var(--bg-raised, #121714);
+  --h3-ov-fg: var(--ink, #d7e6dd);
+  --h3-ov-mut: var(--ink-dim, #6f8479);
+  --h3-ov-line: var(--border, #1f2b24);
+  --h3-ov-accent: var(--accent, #5cffb3);
+}
+
+/* Light theme: the overlay's key and shadow tokens are white-on-dark by
+ * default; give them ink-on-white so keys and sheets read on corporate. */
+body[data-theme="corporate"] {
+  --h3-ov-key: rgba(22, 50, 79, 0.08);
+  --h3-ov-key-act: rgba(22, 50, 79, 0.18);
+  --h3-ov-shadow: 0 -6px 24px rgba(22, 50, 79, 0.18);
+}
+
+/* Gamer and celestial carry their own palettes (--gm-*, --ce-*), not the
+ * base tokens. Literal fallbacks keep these right even before the client
+ * theme class lands. */
+body[data-theme="gamer"] {
+  --h3-ov-bg: var(--gm-carbon, #120609);
+  --h3-ov-fg: var(--gm-text, #f2e9ec);
+  --h3-ov-mut: var(--gm-dim, #b3919c);
+  --h3-ov-line: rgba(229, 19, 60, 0.32);
+  --h3-ov-accent: var(--gm-neon, #ff2b4a);
+}
+body[data-theme="celestial"] {
+  --h3-ov-bg: var(--ce-navy, #081226);
+  --h3-ov-fg: var(--ce-text, #e8f0fa);
+  --h3-ov-mut: var(--ce-dim, #8aa3c0);
+  --h3-ov-line: rgba(125, 184, 232, 0.26);
+  --h3-ov-accent: var(--ce-sun, #f5c542);
+}
+
+/* 2. The bar's menu button (far left, three lines). Its icon had no
+ * stroke rule, so it drew nothing; and the gamer and celestial themes
+ * style every <button>, which turned it into a colored block. Draw the
+ * icon and keep the button plain on every theme. */
+.h3-navbar .h3-nav-menu {
+  background: none !important;
+  border: 0 !important;
+  border-right: 1px solid var(--h3-ov-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  filter: none !important;
+  color: var(--h3-ov-mut) !important;
+}
+.h3-navbar .h3-nav-menu:active { color: var(--h3-ov-fg) !important; }
+.h3-navbar .h3-nav-menu svg {
+  width: 22px; height: 22px;
+  stroke: currentColor; fill: none; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* 3. Menu sheet. Gamer and celestial color every link, which hid which
+ * page you are on. Plain ink for the list, the accent for the current.
+ * (html body ...: the theme sheets are also added again after this one by
+ * the theme asset loader, so these must win on weight, not on order.) */
+html body .h3-sheet.h3-drawer a { color: var(--h3-ov-fg); text-shadow: none; }
+html body .h3-sheet.h3-drawer a.h3-on { color: var(--h3-ov-accent); }
+
+/* 4. The touch keyboard waits just under the bottom edge while closed.
+ * Its shadow and the tops of its two small buttons reached back up over
+ * the bar. Hidden once it has slid away; shown the moment it opens. */
+.h3k-root:not(.h3k-open) {
+  box-shadow: none;
+  visibility: hidden;
+  transition: transform 160ms ease, visibility 0s linear 160ms;
+}
+
+/* 5. The app's own controls at the bottom edge sat exactly where the bar
+ * goes: under it, so taps landed on the bar. With the bar up, each keeps
+ * its own spacing and moves up by the bar's height: First Mate dock,
+ * PWR / FORCE, the mic-live glow, the First Mate panel, the draft toast
+ * and the two alert popups. No bar (desktop, or bar switched off):
+ * nothing here applies and they stay where they always were. */
+html.h3-nav-on #home-dock,
+html.h3-nav-on #power-controls,
+html.h3-nav-on #listen-glow,
+html.h3-nav-on #lite-split-panel,
+html.h3-nav-on .draft-toast,
+html.h3-nav-on .maa-pop,
+html.h3-nav-on .sm-pop {
+  margin-bottom: calc(var(--h3-nav-h, 56px) + env(safe-area-inset-bottom, 0px));
+}
+/* First Mate panel set to "big" is a full screen tall: stop at the bar. */
+html.h3-nav-on #lite-split-panel {
+  max-height: calc(100vh - var(--h3-nav-h, 56px) - env(safe-area-inset-bottom, 0px));
+}
+/* The Parlor's two full-screen surfaces (a docked room, the curate
+ * sheet) end at the bar instead of running under it. */
+html.h3-nav-on #r3-dock,
+html.h3-nav-on #r3-curate {
+  bottom: calc(var(--h3-nav-h, 56px) + env(safe-area-inset-bottom, 0px));
+}
+
+/* 6. The launch screen (boot, office PIN) and the screensaver cover the
+ * whole page, but the bar sat on top of both: it is drawn above everything
+ * the app has. While either one shows, the bar steps aside (the touch
+ * keyboard, which the PIN may need, is left alone). Each is shown by
+ * taking its "hidden" class away (static/app.js). Two rules on purpose: a
+ * browser without :has() drops a rule with it in, so the html class that
+ * static/js/hom3_bar_glyphs.js sets is in a rule of its own. */
+html body:has(#launch-overlay:not(.hidden)) .h3-navbar,
+html body:has(#screensaver:not(.hidden)) .h3-navbar {
+  visibility: hidden !important;
+}
+html.h3-cover-on .h3-navbar {
+  visibility: hidden !important;
+}

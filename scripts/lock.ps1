@@ -1,6 +1,6 @@
-# lock.ps1 — lock both Office (UI) and Home (chain) sessions from the terminal.
+﻿# lock.ps1 — lock both Office (UI) and Home (chain) sessions from the terminal.
 #
-# home0g: gives operator a way to immediately revoke both auth layers without
+# Gives operator a way to immediately revoke both auth layers without
 # clicking through the UI. Useful when stepping away from the machine or when
 # you've reason to believe someone may have observed your PIN entry.
 #
@@ -28,7 +28,7 @@ $repoRoot   = Split-Path -Parent $scriptRoot
 $macKey     = Join-Path $repoRoot "data\office-session.mac"
 $portFile   = Join-Path $repoRoot "data\runtime-port"
 
-# home0h: if -Port not given, read from runtime-port file (ephemeral port support)
+# If -Port not given, read from runtime-port file (ephemeral port support)
 if ($Port -eq 0) {
     if (Test-Path $portFile) {
         $portStr = (Get-Content $portFile -Raw).Trim()
@@ -45,11 +45,11 @@ $lockHome   = -not $OfficeOnly
 $lockOffice = -not $HomeOnly
 
 Write-Host ""
-Write-Host "=== HOME — lock.ps1 ===" -ForegroundColor Cyan
+Write-Host "=== HOM3 - lock.ps1 ===" -ForegroundColor Cyan
 Write-Host ""
 
 if ($lockHome) {
-    Write-Host "[1/2] Locking HOME chain session..." -ForegroundColor Yellow
+    Write-Host "[1/2] Locking HOM3 chain session..." -ForegroundColor Yellow
     try {
         $resp = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/session/lock" `
                                   -Method POST `

@@ -1,10 +1,9 @@
-"""campaigns (homev2j) — the marketing workstation registry.
+"""campaigns — the marketing workstation registry.
 
-Harry's flow: ideate -> plan -> create -> schedule -> manage. This module
+The flow: ideate -> plan -> create -> schedule -> manage. This module
 holds clients + campaigns (plain JSON registry, exportable, no lock-in)
 and drives ideation/planning through the SAME model_router office role
-the rest of the house uses — Claude, OpenClaw gateway, local model:
-whatever the operator bound. Plans are drafts; publishing stays behind
+the rest of the house uses: whatever model the operator chose. Plans are drafts; publishing stays behind
 the social gate ceremony. Prepare freely, commit through the gate.
 """
 from __future__ import annotations

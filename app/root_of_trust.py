@@ -1,13 +1,18 @@
 """
-RootOfTrust — silicon-anchored identity (home3g, the final architecture build).
+RootOfTrust — silicon-anchored identity (the final architecture build).
 
-Moves HOME's per-device IDENTITY/SIGNING key into the hardware secure
-element (non-extractable), so the OS physically cannot forge HOME's
-signatures. Software-enforced "above the PC" becomes silicon-enforced. It
-strengthens the signature under everything; it does NOT change the
-architecture.
+As it stands: the TPM backend is not built. It detects a TPM 2.0 and
+stops there (generate_device_key and sign raise), so every device key is a
+software key, PIN-encrypted on disk, and nothing is silicon-anchored yet;
+backend_status() says so.
 
-Built to Overwatch's contract (2026-06-08). The fences [CONTRACT]:
+The plan: HOME's per-device IDENTITY/SIGNING key is made inside the
+hardware secure element and cannot be copied out. Anything running on the
+PC could still ask the chip to sign while it runs; what it cannot do is
+take the key away. It strengthens the signature under everything; it does
+NOT change the architecture.
+
+The fences:
   1. Per-device sub-key is silicon-bound; the BIP39 MASTER stays
      Shamir-recoverable and NEVER goes in the chip. Dead chip -> recover
      master -> provision a new device key. Lost device key != lost identity.
@@ -34,10 +39,9 @@ Backends:
     as the better option)
   - (Secure Enclave on macOS is a clean future backend, not built here)
 
-Honest sandbox caveat: the actual secure-element generate/sign + the
-recovery rehearsal validate on the operator's box. The multi-algorithm
-verification, rotation logic, recovery logic, never-custody, and fallback
-detection are tested in-sandbox.
+Built today: detecting the chip, the multi-algorithm verification, the
+rotation and recovery logic and the software fallback. Making and using a key
+inside the chip is not built, and HOM3 says so.
 """
 from __future__ import annotations
 
@@ -104,13 +108,12 @@ def verify_signature(pubkey_hex: str, algorithm: str, signature: bytes,
 
 class Tpm2RootOfTrust:
     """TPM 2.0 backend — the canonical/sovereign reference (open multi-vendor
-    standard, not a single vendor's chip). On Windows 11 (H2) via CNG/TBS;
+    standard, not a single vendor's chip). On Windows 11 via CNG/TBS;
     on Linux via tpm2-tss. The device key is generated IN the TPM,
     non-extractable; sign() runs inside the chip.
 
-    The actual TPM calls run on the operator's box (the sandbox has no TPM).
-    is_present() detects a usable TPM; generate/sign raise a clear
-    not-on-this-box error in the sandbox rather than faking it."""
+    is_present() detects a usable TPM; generate/sign are not built and raise
+    a clear error rather than faking it."""
     backend = "tpm2"
 
     def __init__(self):
@@ -141,11 +144,12 @@ class Tpm2RootOfTrust:
                 "external signer where no TPM is available")
         # Real implementation calls the TPM to create a non-extractable
         # primary/child key (ECDSA-P256 is the broadest TPM 2.0 support;
-        # some chips also do Ed25519). Validated on the operator's box.
-        raise RuntimeError("TPM key generation validates on the operator's box")
+        # some chips also do Ed25519).
+        raise RuntimeError("TPM key generation is not built yet: HOM3 detects the "
+                           "TPM and stops there; the device key stays a software key")
 
     def sign(self, data: bytes) -> bytes:
-        raise RuntimeError("TPM signing validates on the operator's box")
+        raise RuntimeError("TPM signing is not built yet: the device key is a software key")
 
     def public_key(self) -> tuple[bytes, str]:
         if self._handle is None:
@@ -168,7 +172,7 @@ class SoftwareRootOfTrust:
     BETTER_OPTION = ("This box has no usable secure element. The software "
                      "key is extractable (lower security). For the silicon "
                      "property, use an external hardware signer (Ledger/"
-                     "equivalent) as HOME's signing device.")
+                     "equivalent) as HOM3's signing device.")
 
     def __init__(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -218,7 +222,12 @@ def backend_status() -> dict:
     return {
         "tpm2_present": tpm_present,
         "active_backend": "tpm2" if tpm_present else "software",
-        "silicon_anchored": tpm_present,
+        # The TPM backend is not built, so nothing is silicon-anchored
+        "silicon_anchored": False,
+        "tpm2_backend_built": False,
+        "note": ("A TPM 2.0 is present, but HOM3's TPM backend is not built: it detects "
+                 "the chip and stops there. HOM3 signs with a software key, "
+                 "PIN-encrypted on disk.") if tpm_present else None,
         "fallback_is_lower_security": not tpm_present,
         "external_signer_recommended": not tpm_present,
         "external_signer_note": SoftwareRootOfTrust.BETTER_OPTION if not tpm_present else None,

@@ -1,39 +1,70 @@
 HOM3 -- WINDOWS INSTALL (step by step)
 ======================================
-Works on Windows 10/11. ~10 minutes. Every optional step is skippable;
-nothing optional is required to run HOM3.
+Works on Windows 10/11, 64-bit. ~10 minutes. Every optional step is
+skippable; nothing optional is required to run HOM3.
 
 THE SHORT VERSION
 1. Verify your zip (START_HERE, section 1), then unzip HOM3 anywhere
    (e.g. Desktop) -- right-click -> Extract All. Open the HOM3 folder.
-2. Double-click START-HOM3-Windows.cmd.
+2. Double-click HOM3.cmd.
    (SmartScreen: "More info" -> "Run anyway". One time.)
-   First run builds the environment from the bundled vendored-wheels --
-   no network needed. A few minutes.
-3. Your browser opens HOM3 at a local address, on your machine only.
-   Set your PIN -- your front door.
-4. AI models (optional): HOM3 never picks a provider for you. In
-   Settings -> MODELS, point HOM3 at any local model server (for
-   example Ollama, LM Studio, or llama.cpp) or add API keys for any
-   provider you choose -- or run without models entirely.
-5. License file (optional): place your license file at
-   data\license.json inside the HOM3 folder. HOM3 is fully functional
-   without it; the update channel requires it.
+   The first run builds the environment from the packages in the folder.
+   No network needed. A few minutes.
+   It needs 64-bit Python 3.12. If your PC doesn't have it, the launcher
+   says so and offers to open the download page:
+     https://www.python.org/downloads/release/python-31210/
+   There, near the bottom, choose "Windows installer (64-bit)". Install it
+   as it is and double-click HOM3.cmd again. Other versions of Python can
+   stay installed.
+3. Your browser opens HOM3 at a local address, on your machine only. If
+   it doesn't, copy the address from the launcher's window. Accept the
+   license, set your PIN -- your front door -- and make your signing key.
+4. License file (optional): save it as data\license.json inside the
+   HOM3 folder. HOM3 is fully functional without it; the update channel
+   requires it.
+
+AI MODELS (optional)
+  HOM3 never picks a model for you, and runs without one. It looks on
+  this machine for Ollama (port 11434) and for a server with the OpenAI
+  interface on port 1234, such as LM Studio or llama.cpp. Name the model
+  for First Mate in Settings -> MODELS, and one for each bot in Settings
+  -> BOT MODELS. LOCAL_MODEL=name and CLOUD_MODEL=name in the file .env
+  in the HOM3 folder set them for all bots at once.
+  Keys for cloud providers go in on HOM3's first page. To add one later,
+  put it in .env as NAME=your-key, one line each, and start HOM3 again.
+  The names HOM3 looks for:
+    ANTHROPIC_API_KEY  OPENAI_API_KEY  GEMINI_API_KEY  RUNWAY_API_KEY
+  HOM3 starts with AIRGAP on. Cloud providers, market data and feeds work
+  once you turn it off in the Security room.
 
 FALLBACKS
 - "Windows protected your PC": that is SmartScreen. "More info" ->
   "Run anyway". Same goodbye, different doorman.
-- PowerShell execution-policy complaint: open PowerShell, run
-    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-  then run the launcher again.
-- Python missing: the launcher names exactly what to install and
-  where to get it. Install it, run the launcher again.
+- "running scripts is disabled on this system": start the script this way:
+    powershell -ExecutionPolicy Bypass -File scripts\run.ps1
+- Setup stopped halfway (window closed, PC restarted): double-click
+  HOM3.cmd again. It starts setup over.
+- First Mate has no voice yet, or no ears: in the HOM3 folder run this and
+  answer Y at the voice question. It works with AIRGAP on too.
+    powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
+- First Mate's voice stops with a missing file such as MSVCP140.dll or
+  VCRUNTIME140.dll: install Microsoft's free Visual C++ runtime, then start
+  HOM3 again:  https://aka.ms/vc14/vc_redist.x64.exe
+- HOM3 still runs after you closed its window: open PowerShell in the
+  HOM3 folder and run
+    powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
 
 UPDATING (your data is never touched)
-  Verify the new zip's SHA first (START_HERE, section 1). Then:
-    .\scripts\update.ps1 <new zip>
-    .\scripts\run.ps1
-  Keep the previous zip -- rolling back is applying it the same way.
+  Verify the new zip's SHA first (START_HERE, section 1). Open PowerShell
+  in the HOM3 folder and run, on one line:
+    powershell -ExecutionPolicy Bypass -File scripts\update.ps1 <new zip>
+  Then double-click HOM3.cmd. Keep the previous zip -- rolling back is
+  applying it the same way.
+  A copy made before December 2026: unzip the new version into a new
+  folder, and copy your data folder and your .env file into it before
+  you start it for the first time.
 
 UNINSTALL
-  Delete the HOM3 folder. That's it -- nothing else was touched.
+  Delete the HOM3 folder, and the Desktop shortcut if you made one. Your
+  data is in that folder too: copy the data folder out first if you want
+  to keep it.

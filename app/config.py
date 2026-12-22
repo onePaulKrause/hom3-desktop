@@ -1,5 +1,5 @@
 """
-Configuration for the LLM Ops orchestrator.
+Configuration for the HOM3 orchestrator.
 
 Values are read from environment variables with sensible defaults so you can
 just run the app after the setup script. Override anything by editing .env
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# home1e: data directory is overrideable via LLM_OPS_DATA_DIR env var.
+# Data directory is overrideable via LLM_OPS_DATA_DIR env var.
 # Production behavior (env var unset): defaults to ROOT/data, same as before.
 # Tests/CI set the env var to isolate state. Path is resolved at import time;
 # changing the env var after import has no effect (callers must re-import or
@@ -46,11 +46,13 @@ class Settings:
     # and pulled a -cloud tagged model, so the base URL is the same.
     ollama_base_url: str = _env("OLLAMA_BASE_URL", "http://localhost:11434")
 
-    # Home base model - small, fast, always on
-    local_model: str = _env("LOCAL_MODEL", "qwen3:4b")
+    # Home base model - small, fast, always on. HOM3 names none: it is empty
+    # until its owner puts LOCAL_MODEL in .env
+    local_model: str = _env("LOCAL_MODEL", "")
 
-    # Cloud model - big brain, used in bounded sessions only
-    cloud_model: str = _env("CLOUD_MODEL", "qwen3-coder:480b-cloud")
+    # Cloud model - big brain, used in bounded sessions only. Empty until
+    # its owner puts CLOUD_MODEL in .env
+    cloud_model: str = _env("CLOUD_MODEL", "")
 
     # --- Budget guardrails --------------------------------------------------
     # Hard ceilings. The session manager refuses to start or continue work

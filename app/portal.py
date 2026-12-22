@@ -23,8 +23,8 @@ Invariants held:
   - ephemeral profile burned on close; downloads scoped to portal/downloads
   - no key custody: nothing in this module touches signer/keystore/seed;
     attests go through ops_chain like every other confirmed act
-  - honest badge: this drop's isolation = engine sandbox + ephemeral profile
-    (best-effort). Kernel-enforced isolation arrives with the Sovereign OS.
+  - honest badge: the isolation = engine sandbox + ephemeral profile
+    (best-effort). Kernel-enforced isolation is the operating system's job.
 
 ASCII-only. Tamper-evident, not tamper-proof.
 """
@@ -293,9 +293,12 @@ def open_web(url: str) -> dict[str, Any]:
             "--disable-features=Translate",
             "--app=" + full]
     try:
-        proc = subprocess.Popen(argv, cwd=profile,
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+        # Started through app/child_procs.py, so HOM3 stops it when HOM3
+        # stops (the browser ends its own helpers; anything else is the OS's)
+        from app import child_procs
+        proc = child_procs.popen(argv, what="portal window (%s)" % host, cwd=profile,
+                                 stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
     except Exception as exc:
         shutil.rmtree(profile, ignore_errors=True)
         raise PortalError("engine failed to launch: %s" % exc)
@@ -368,10 +371,10 @@ def close_web(token: str) -> bool:
 
 
 def containment_check() -> dict[str, Any]:
-    """M2 harness. Runs the acceptance gates as LIVE self-checks and reports
+    """Runs the containment gates as LIVE self-checks and reports
     each honestly as enforced / best-effort / os-layer. No overclaiming:
     where isolation is kernel-dependent, it says so and defers to the
-    Sovereign OS rather than pretending the delta app enforces it."""
+    operating system rather than pretending this app enforces it."""
     from app import egress_guard
     gates: list[dict[str, Any]] = []
 
@@ -417,7 +420,7 @@ def containment_check() -> dict[str, Any]:
     gates.append({"gate": "A3", "name": "filesystem scoping",
                   "status": "best-effort" if scoped else "failed",
                   "detail": "downloads pinned under portal/downloads; kernel "
-                            "sandbox scoping arrives with the Sovereign OS."})
+                            "sandbox is the operating system's job."})
 
     # A4: no key/logbook write path reachable from the engine. Structural
     # guarantee: open_web passes ONLY [engine, profile flags, app url]; no
@@ -432,8 +435,10 @@ def containment_check() -> dict[str, Any]:
     # OS/packaging control (signed masters), not an in-app check.
     gates.append({"gate": "A5", "name": "tamper-evident binary",
                   "status": "os-layer",
-                  "detail": "public masters are signed + Overwatch-attested at "
-                            "cut; runtime binary attestation is an OS control."})
+                  "detail": "HOM3 does not check its own files when it starts. "
+                            "Comparing a copy with its published SHA-256, and "
+                            "keeping a changed program from starting, are left to "
+                            "the operator and the operating system."})
 
     enforced = sum(1 for g in gates if g["status"] == "enforced")
     return {"gates": gates, "enforced": enforced, "total": len(gates),
@@ -455,6 +460,7 @@ def state() -> dict[str, Any]:
     from app import home_root, db
     eng = find_engine()
     with db.connect() as conn:
+        home_root.init_db(conn)          # a new install has no namespace tables yet
         allow = home_root.list_web_allowlist(conn)
     return {"engine": os.path.basename(eng) if eng else None,
             "engine_found": bool(eng),
@@ -462,5 +468,5 @@ def state() -> dict[str, Any]:
             "sessions": sessions(),
             "containment": "best-effort",
             "containment_note": ("ephemeral profile + engine sandbox; "
-                                 "kernel isolation arrives with the Sovereign OS"),
+                                 "kernel isolation is the operating system's job"),
             "harness": containment_check()}

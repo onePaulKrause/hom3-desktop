@@ -1,5 +1,5 @@
 """
-media_store (v4j): pure on-node media library + capture persistence for
+media_store: pure on-node media library + capture persistence for
 the merged MEDIA surface. No web framework imported here (engine/routes
 split, matching the rest of HOM3). Local-first: nothing leaves the box.
 Storage: data/media/ plus data/media_index.db. ASCII-only.

@@ -160,10 +160,9 @@
     <h1>AUDIT{% if chain == 'v0' %} <span style="color:#8a8a9a; font-weight:normal; font-size:14px;">· v0 archive (read-only)</span>{% endif %}</h1>
     <p class="lede">
         {% if chain == 'v1' %}
-            Read-only view of chain events. Every signed event the system emits — Library
-            ingests, anchor fires, ship attestations, killswitches, ceremony events — appears
-            here. Anchored events have an OpenTimestamps batch ID; unanchored ones are
-            local-only until the next anchor fires.
+            Read-only view of the logbook. Everything HOM3 signs appears here: Library items,
+            timestamps, key changes, gates opened and closed. An entry with a batch number is in an
+            OpenTimestamps batch; the others wait for the next one.
         {% else %}
             Pre-migration v0 chain (archived). Read-only. Events were signed under
             v0 canonical-bytes rules; the v0 verifier in app/logbook_v0.py walks
@@ -235,6 +234,14 @@
         </div>
     </div>
 
+    {% if chain == 'v1' %}
+    {# What the calendars' proofs tie to Bitcoin. Drawn by
+       static/js/hom3_anchors.js from /api/logbook/anchors. #}
+    <link rel="stylesheet" href="/static/css/hom3_anchors.css">
+    <div class="h3a-box" id="h3a-anchors" hidden></div>
+    <script src="/static/js/hom3_anchors.js" defer></script>
+    {% endif %}
+
     <form method="get" class="audit-filters" action="/audit">
         <input type="hidden" name="chain" value="{{ chain }}">
         <label style="font-size:11px; color:#8a8a9a;">Kind:</label>
@@ -258,7 +265,7 @@
             background:#333; border:1px solid #555; color:#ccc; border-radius:3px;
             font-size:11px; text-transform:uppercase; letter-spacing:1px;">Clear</a>
 
-        {# home1o: proof export button. Only on live (v1) chain — v0
+        {# Proof export button. Only on live (v1) chain — v0
            archive verification path is the v0 verifier, separate UX. #}
         {% if chain == 'v1' %}
         <span style="margin-left:auto; display:flex; gap:8px; align-items:center;">
@@ -276,7 +283,7 @@
 
     {% if chain == 'v1' %}
     <script>
-    // home1o: client-side proof package export. Builds a query from the
+    // client-side proof package export. Builds a query from the
     // current filters, POSTs to /api/proof/export, downloads the zip.
     async function exportProofPackage() {
         const btn = document.getElementById('proof-export-btn');
@@ -372,8 +379,7 @@
             {% if kind_filter or severity_filter %}
                 No events match the current filter.
             {% else %}
-                No chain events yet. Once the system emits a signed event
-                (Library ingest, anchor fire, ship attestation, etc.) it appears here.
+                No entries yet. The first thing HOM3 signs appears here.
             {% endif %}
         </div>
     {% endif %}

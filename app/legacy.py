@@ -7,8 +7,7 @@ forging was witnessed on the logbook; an heirloom IS a signed declaration
 from an adult naming what passes down and to whom. Nothing is a row that
 can be quietly edited -- legacy that cannot be falsified.
 
-Kid access is DECLARED here (server truth) and enforced progressively:
-this drop declares + displays; the session gate lands next (v3i scope).
+Kid access is DECLARED here and shown; HOM3 does not enforce it yet.
 ASCII-only. Soli Deo Gloria -- to a thousand generations.
 """
 from __future__ import annotations
@@ -25,7 +24,7 @@ KID_ACCESS = {
     "rooms_sealed": ["terminal", "portal", "settings", "office"],
     "comms": "family ring only -- no untrusted, no URL sends",
     "egress": "none -- the one door stays shut for kids",
-    "note": "declared server-side; the session gate enforces it (next drop)",
+    "note": "This is the plan for a kid's house. HOM3 does not enforce it yet.",
 }
 
 
@@ -91,7 +90,7 @@ def forge_member(name: str, role: str) -> dict[str, Any]:
         serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
     _emit({"ev": "member_forged", "name": name, "role": role, "pubkey": pub})
     # NOTE: the private key is intentionally NOT retained here. Kid signing
-    # sessions derive their own keys at gate time (v3i); this drop witnesses
+    # sessions derive their own keys at gate time; this witnesses
     # WHO exists, not custody. No key custody on any shared surface.
     return {"name": name, "role": role, "pubkey": pub}
 

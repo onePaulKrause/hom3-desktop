@@ -1,4 +1,4 @@
-"""Security tools (homev1m). Operator decision: WARNINGS AND AUDITS, never
+"""Security tools. Operator decision: WARNINGS AND AUDITS, never
 app-blocking — these tools surface truth and the operator decides. The one
 exception, by explicit operator request: connection KILL controls (chat
 leave, airgap toggle), which stop HOME's OWN egress only. Nothing here
@@ -37,8 +37,15 @@ _AIRGAP = DATA / "airgap.json"
 def airgap_on() -> bool:
     try:
         return bool(json.loads(_AIRGAP.read_text()).get("on"))
-    except (OSError, ValueError):
-        return False
+    except FileNotFoundError:
+        return False                # nobody has set it
+    except (OSError, ValueError, AttributeError):
+        return True                 # set, but unreadable: stay shut
+
+
+def airgap_is_set() -> bool:
+    """Has airgap been set on this install, on or off?"""
+    return _AIRGAP.exists()
 
 
 def set_airgap(on: bool) -> dict:
@@ -53,8 +60,14 @@ def logbook_report() -> dict:
         from app import logbook as _lb, db as _db
         with _db.connect() as conn:
             ok, bad_id, msg = _lb.verify_chain(conn)
+            try:                    # Reported, not a failure
+                back = _lb.time_steps_back(conn)
+            except Exception:
+                back = {"count": 0, "first": []}
         return {"tool": "logbook", "ok": bool(ok),
-                "detail": {"message": msg, "first_bad_event_id": bad_id}}
+                "detail": {"message": msg, "first_bad_event_id": bad_id,
+                           "time_steps_back": back["count"],
+                           "time_steps_back_first": back["first"][:5]}}
     except Exception as e:
         return {"tool": "logbook", "ok": False, "detail": {"error": f"verify failed to run: {e}"}}
 
@@ -175,7 +188,27 @@ def secrets_report() -> dict:
 # ---------- 2. egress / live connections ----------
 def declared_egress() -> list[dict]:
     out = [{"name": "Ollama (parlor/office)", "where": "127.0.0.1:11434",
-            "local": True, "why": "model inference"}]
+            "local": True, "why": "model inference (its cloud models, tags ending in cloud, run on "
+                                  "Ollama's servers: airgap refuses those)"}]
+    # Public data HOM3 fetches by itself while airgap is off, or for a page
+    # that is open. All of it goes through the egress guard.
+    for name, where, why in (
+            ("by itself: trading pools", "*.publicnode.com, *.drpc.org, rpc.ankr.com, mainnet.base.org, "
+             "arb1.arbitrum.io, mainnet.optimism.io", "pool prices, every two minutes"),
+            ("by itself: SEC filings", "efts.sec.gov, www.sec.gov", "new Form D filings, at start and once a day"),
+            ("by itself: TechCrunch", "techcrunch.com", "its venture feed, at start and once a day"),
+            ("by itself: Polymarket", "gamma-api.polymarket.com, data-api.polymarket.com, lb-api.polymarket.com",
+             "Paulie's paper picks, at start and every six hours; open paper positions; the market pages"),
+            ("by itself: prices for the pools", "api.coingecko.com", "the price of ether, with the trading pools"),
+            ("by itself: end-of-day report", "api.llama.fi", "trading volumes, once a day after 4 pm Pacific"),
+            ("open page: prices", "api.coingecko.com", "the Bitcoin price at the top of each page; coin prices"),
+            ("open page: markets", "api.hyperliquid.xyz, indexer.dydx.trade, api.jup.ag, api.dexscreener.com, "
+             "api.llama.fi", "Dashboard, Arbie, SolSurfer and Messages, while they are open"),
+            ("when you ask: research", "query1/query2.finance.yahoo.com, api.stlouisfed.org, news feeds "
+             "(CNBC, MarketWatch, Yahoo, NYT, NPR, Seeking Alpha)", "the Research page and your watchlist"),
+            ("when you ask: vault", "blockstream.info and public chain nodes", "balances of the addresses you added"),
+            ("when you ask: voices", "huggingface.co", "voice model files")):
+        out.append({"name": name, "where": where, "local": False, "why": why})
     try:
         from app import model_router
         for name, p in model_router.load()["providers"].items():
@@ -204,11 +237,45 @@ def declared_egress() -> list[dict]:
                             "why": "creative generation (operator-configured, key by env name)"})
     except Exception:
         pass
-    # Overwatch: declared egress must include CLIENT-SIDE fetches too — these
+    # Review note: declared egress must include CLIENT-SIDE fetches too — these
     # leave from the browser, not the server, and are sealed by the airgap CSP.
     out.append({"name": "client:radio", "where": "user-chosen stream URLs",
                 "local": False, "why": "browser <audio> radio (client-side; CSP-sealed under airgap)",
                 "client_side": True})
+    # Music tab, server side. Both go through net.guarded_urlopen, so
+    # airgap refuses them before any socket opens.
+    out.append({"name": "music:now-playing", "where": "the station you are playing",
+                "local": False, "why": "song title the station sends (ICY), only while you listen"})
+    out.append({"name": "music:directory", "where": "*.api.radio-browser.info",
+                "local": False, "why": "station search, only when you search"})
+    # Browsing the station directory by style, country or most played
+    out.append({"name": "music:directory-browse", "where": "*.api.radio-browser.info",
+                "local": False, "why": "stations by style, by country or most played, only when you pick one"})
+    # The logbook's anchors (they were never on this list). The
+    # scheduler sends a batch's Merkle root to the calendars and asks them
+    # for the finished proof; a block source is contacted only when the
+    # operator presses Check the block. All through app/net.py: airgap
+    # refuses each before a socket opens.
+    try:
+        from app import anchors as _anchors
+        _cals = ", ".join(c.split("//")[-1] for c in _anchors.CALENDARS)
+    except Exception:
+        _cals = "the OpenTimestamps calendars"
+    out.append({"name": "logbook:anchors", "where": _cals,
+                "local": False, "why": "an anchor batch's Merkle root (a hash), for a Bitcoin timestamp"})
+    out.append({"name": "logbook:anchor-proofs",
+                "where": "*.calendar.opentimestamps.org, *.calendar.eternitywall.com, "
+                         "*.calendar.catallaxy.com",
+                "local": False, "why": "a batch's finished proof, from the calendar that holds it"})
+    try:
+        from app import anchor_proofs as _anchor_proofs
+        out.append({"name": "logbook:block-check",
+                    "where": ", ".join(_anchor_proofs.settings()["block_sources"]),
+                    "local": False,
+                    "why": "a Bitcoin block header, only when you press Check the block "
+                           "(Audit page, or a release in Studio)"})
+    except Exception:
+        pass
     out.append({"name": "client:nft-images", "where": "IPFS/HTTP image URLs in metadata",
                 "local": False, "why": "browser <img> NFT art (client-side; CSP-sealed under airgap)",
                 "client_side": True})
@@ -308,7 +375,7 @@ def audit_to_logbook(report: dict) -> dict:
         return {"logged": False, "why": str(e)}
 
 
-# ---------- SENTRY (homev1s): mic / camera / screen access + phone-homes ----------
+# ---------- SENTRY: mic / camera / screen access + phone-homes ----------
 # Operator addition to the Security tab. REPORT-ONLY like everything here.
 # Sources are OS-recorded facts, not heuristics:
 #   - Windows ConsentStore registry: per-app microphone / webcam / location /
@@ -504,7 +571,7 @@ def system_egress() -> dict:
 
 
 def sentry_report() -> dict:
-    # Overwatch confirm: SENTRY is LOCAL-ONLY. It reads OS registries/proc and
+    # Review confirm: SENTRY is LOCAL-ONLY. It reads OS registries/proc and
     # local sockets; it makes ZERO outbound calls and uses NO remote domain
     # list. A security tool's findings must never themselves egress.
     consent = consent_usage()

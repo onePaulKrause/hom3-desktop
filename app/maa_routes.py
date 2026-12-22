@@ -1,5 +1,5 @@
 """
-maa_routes (v4j): HOM3 Master-at-Arms console. JSON API plus a
+maa_routes: HOM3 Master-at-Arms console. JSON API plus a
 self-contained fragment mounted at the top of the Security page (site
 watch and existing tools remain below). Registered by the apply hook.
 

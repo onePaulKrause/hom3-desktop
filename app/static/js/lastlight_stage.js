@@ -1,4 +1,4 @@
-/* HOM3 v4j -- LastLight stage. Locates the EXISTING game's play
+/* LastLight stage. Locates the EXISTING game's play
    surface (largest canvas; fixed-size game container as fallback),
    wraps it IN PLACE (same node -- engine references intact), enlarges
    to ~3x centered with fullscreen + scale nudger (persisted), and

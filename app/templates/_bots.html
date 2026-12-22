@@ -10,7 +10,7 @@
             </button>
         </div>
         <div class="bot-role">{{ b.role }}</div>
-        <div class="bot-model">⊙ {{ b.model }}</div>
+        <div class="bot-model">⊙ {{ b.model or "no model yet" }}</div>
     </div>
     {% endfor %}
 </div>

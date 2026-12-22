@@ -1,5 +1,5 @@
 """
-v20 -- End-of-Day report + Daily Digest.
+End-of-Day report + Daily Digest.
 
 Fires at 4pm PT (market close) every weekday + weekend.
 
@@ -12,11 +12,8 @@ Two products:
 Both surface as cards on the Messages tab.
 
 PT close handling:
-  - 4pm PT = 23:00 UTC during PST (winter)
-  - 4pm PT = 23:00 UTC during PDT (summer)  -- wait, that's 23:00 UTC daylight = 4pm PDT
-  Wait: PT = UTC-8 standard, UTC-7 daylight.
-  4pm PT standard = 00:00 UTC next day
-  4pm PT daylight = 23:00 UTC same day
+  4pm PT standard (UTC-8) = 00:00 UTC next day
+  4pm PT daylight (UTC-7) = 23:00 UTC same day
   We use zoneinfo to get this right automatically.
 """
 from __future__ import annotations
@@ -55,7 +52,7 @@ def _ensure_tables() -> None:
             id              TEXT PRIMARY KEY,
             report_date     TEXT NOT NULL,           -- YYYY-MM-DD in PT
             generated_ts    TEXT NOT NULL,
-            -- Paul stats
+            -- Trader stats
             paul_value          REAL,
             paul_daily_pnl      REAL,
             paul_monthly_pnl    REAL,

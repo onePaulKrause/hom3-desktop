@@ -1,5 +1,5 @@
 """
-routes_appearance_v3u: tab-visibility endpoints for HOM3 (v3u).
+routes_appearance_v3u: tab-visibility endpoints for HOM3.
 
 Mirrors the existing /api/ui/* prefs rail (theme, tab order). Register
 these on the app alongside the current UI-prefs routes. All state goes

@@ -1,12 +1,11 @@
 """
-Mesh encryption layer — content E2E above the radio (home2w).
+Mesh encryption layer — content E2E above the radio.
 
-Built to Overwatch's crypto review (2026-06-07). Turns mesh from
-presence-only-clear into encrypted message-carrying: message CONTENT is
+Message CONTENT is
 end-to-end encrypted to the intended recipient ABOVE the radio, so LoRa's
 broadcast-readable property doesn't expose content.
 
-Overwatch's five rulings, implemented:
+The rules, implemented:
   1. Identity: a DERIVED, domain-separated X25519 comms key (NOT the Ed25519
      signing key reused for ECDH). Derived from the same seed with distinct
      HKDF info.
@@ -20,7 +19,7 @@ Overwatch's five rulings, implemented:
      reuse bug class — right for a lossy channel with retransmits).
   4. Comms key custody: vault-encrypted at rest, loaded on unlock. Decrypts
      MESSAGES not money — service-key class, consistent with never-custody.
-  5. mesh/v1 + gateway/v1 stay reserved until this ships.
+  5. HOM3 does not send messages over the radio (app/mesh_radio.py says why).
 
 Honest residual: content E2E is the win; RF still reveals sender/timing/
 size (traffic analysis). Metadata privacy over LoRa is NOT claimed.
@@ -41,7 +40,7 @@ _COMMS_KEY_INFO = b"home-mesh-comms-x25519-v1"
 def derive_comms_key_seed(master_seed: bytes) -> bytes:
     """HKDF-Expand-style domain separation: derive the X25519 comms key
     material from the master seed with distinct info, so the Ed25519 signing
-    identity is NOT reused for ECDH (Overwatch #1)."""
+    identity is NOT reused for ECDH."""
     return hmac.new(master_seed, _COMMS_KEY_INFO, hashlib.sha256).digest()
 
 
@@ -155,7 +154,7 @@ def store_comms_key(master_seed_hex: str) -> dict:
         from app import secrets_vault
         res = secrets_vault.add_secret(name="mesh_comms_seed", kind="mesh_comms",
                                        value=master_seed_hex,
-                                       note="mesh comms X25519 seed (home2w)")
+                                       note="mesh comms X25519 seed")
         return {"ok": res.get("ok", False)}
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -181,5 +180,5 @@ def crypto_status() -> dict:
         "key_custody": "vault-encrypted at rest (message key, not money)",
         "metadata_residual": "RF reveals sender/timing/size — traffic analysis "
                              "NOT defended; content E2E is the achievable win",
-        "message_carrying_kinds": "mesh/v1 + gateway/v1 reserved until this ships",
+        "message_carrying_kinds": "off: messages do not go by radio",
     }

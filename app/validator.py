@@ -1,5 +1,5 @@
 """
-v20b -- UniV3 swap math validator. v22b -- adds fee + low-liquidity guard.
+UniV3 swap math validator, with fee + low-liquidity guard.
 
 Math is the canonical Uniswap V3 SqrtPriceMath, validated against on-chain
 QuoterV2 results.
@@ -14,10 +14,8 @@ Math is correct as long as the swap stays within the current tick range.
 For larger swap sizes that cross ticks, predicted will diverge from actual --
 this is expected and bounded by the validator's small test sizes.
 
-NOTE: The legacy scripts/validate_slippage.py was removed in v22b. It had
-its own stale pool catalog that produced misleading MAPE results when pools
-drained their liquidity. Use /api/validate/run -- which calls
-validate_full_catalog() against the LIVE catalog -- instead.
+Run it with /api/validate/run, which calls validate_full_catalog() against
+the LIVE catalog.
 """
 from __future__ import annotations
 
@@ -43,7 +41,7 @@ def predict_amount_out(sqrt_p: int, liquidity: int,
     if liquidity <= 0 or sqrt_p <= 0:
         return 0
 
-    # v22b: apply fee to input before the math. Pool fee is reported in pips
+    # Apply the fee to the input before the math. Pool fee is reported in pips
     # (1/1_000_000). For 0.05% pool: fee_tier_bps=500 -> 1 - 500/1_000_000.
     if fee_tier_bps and fee_tier_bps > 0:
         amount_in = (amount_in * (1_000_000 - fee_tier_bps)) // 1_000_000
@@ -159,7 +157,7 @@ async def validate_pool(chain: str, pool_address: str,
     Default test sizes are tiny (under 0.001 of base unit) so we stay within
     one tick range and the prediction should match QuoterV2 exactly.
 
-    v22b: fee_tier_bps is applied to amount_in before prediction so we match
+    fee_tier_bps is applied to amount_in before prediction so we match
     QuoterV2's post-fee math. Also returns {ok: False, error: 'low_liquidity'}
     for pools with liquidity < $1k equivalent so dead pools don't pollute
     summary stats."""
@@ -168,7 +166,7 @@ async def validate_pool(chain: str, pool_address: str,
     if state.error:
         return {"ok": False, "error": state.error}
 
-    # v22b: liquidity-deficient guard. A pool with near-zero liquidity will
+    # Liquidity-deficient guard. A pool with near-zero liquidity will
     # produce wildly wrong predictions (single-range math diverges fast on
     # small L) and will hit the legacy 6e10% MAPE. Skip cleanly.
     if state.liquidity <= 0:
@@ -229,7 +227,7 @@ async def validate_full_catalog() -> dict:
     """Run validate_pool on every entry in POOL_CATALOG.
     Returns {summary, results} with worst-error pool flagged.
 
-    v22b: skips low-liquidity pools (dead/drained) instead of including their
+    Skips low-liquidity pools (dead/drained) instead of including their
     garbage math in summary stats. Passes pool's fee_tier to validate_pool
     so the prediction matches QuoterV2's post-fee output exactly."""
     out = []

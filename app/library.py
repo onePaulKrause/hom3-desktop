@@ -1,7 +1,7 @@
 """
 Library — the operator's compounded knowledge archive.
 
-home1a (Sprint 2 first build): zip-first storage architecture.
+zip-first storage architecture.
 
 Design principle: every artifact lives as a zip file from the moment it
 enters the Library.  The zip IS the artifact.  No DB-vs-filesystem drift,
@@ -20,7 +20,7 @@ Storage layout:
 Each artifact zip contains:
 
     manifest.json                      title, kind, tags, signer, timestamps,
-                                       celestial_witness (LIVE as of home2d)
+                                       celestial_witness
     content/
         <original file or files>       The actual artifact payload
     summary.txt                        Auto-generated for cold search
@@ -35,7 +35,7 @@ includes "after HOME itself goes away."
 Viewing: most artifact types are read directly from the zip without
 extraction.  Python's zipfile module supports streaming reads, and modern
 browsers/PDF viewers can render content served from a zip-backed endpoint.
-Working-document expansion (home1b) is the explicit opt-in path for editing.
+Working-document expansion is the explicit opt-in path for editing.
 """
 from __future__ import annotations
 
@@ -60,14 +60,14 @@ from typing import Any, BinaryIO, Iterator
 LIBRARY_DIRNAME = "library"
 ARTIFACTS_DIRNAME = "artifacts"
 THUMBNAILS_DIRNAME = "thumbnails"
-BLOBS_DIRNAME = "blobs"          # home1v: content-addressed media store
+BLOBS_DIRNAME = "blobs"          # content-addressed media store
 INDEX_DB_FILENAME = "index.db"
 
-# home1v: media (photo/video/audio) goes to a content-addressed blob
+# Media (photo/video/audio) goes to a content-addressed blob
 # store at data/library/blobs/<sha256> regardless of size. Documents
-# stay in-zip. See SPEC-library-media-CAS-v2.md + Overwatch review.
+# stay in-zip.
 MEDIA_KINDS = ("image", "video", "audio")
-# Streamed-byte-count sanity cap (Overwatch open-item 3): NOT a tier
+# Streamed-byte-count sanity cap: NOT a tier
 # boundary, just a reject-with-guidance bound. Checked against actual
 # streamed bytes, never a declared Content-Length.
 MAX_MEDIA_BLOB_BYTES = 5 * 1024 * 1024 * 1024  # 5 GB
@@ -96,7 +96,7 @@ def thumbnails_dir() -> Path:
 
 
 def blobs_dir() -> Path:
-    """home1v: content-addressed media blob store. Files named by sha256."""
+    """content-addressed media blob store. Files named by sha256."""
     return library_root() / BLOBS_DIRNAME
 
 
@@ -117,7 +117,7 @@ def ensure_dirs() -> None:
 KIND_DOCUMENT = "document"        # md, txt, pdf, docx
 KIND_RESEARCH = "research"        # papers, web archives, notes
 KIND_TRANSCRIPT = "transcript"    # conversation logs
-KIND_PROJECT = "project"          # project snapshots from v22b migration
+KIND_PROJECT = "project"          # project snapshots
 KIND_VC = "vc"                    # VC company entries
 KIND_IMAGE = "image"              # png, jpg, svg
 KIND_VIDEO = "video"              # mp4, mov, webm
@@ -175,18 +175,18 @@ CREATE TABLE IF NOT EXISTS library_artifacts (
     origin          TEXT NOT NULL DEFAULT 'ingest',  -- ingest | v22b_migration | office_send
     signer_pubkey   TEXT,
     chain_event_id  TEXT,
-    source_ref      TEXT     -- home1e: fast migration idempotency key
+    source_ref      TEXT     -- idempotency key for imports
 );
 
 CREATE INDEX IF NOT EXISTS idx_lib_kind ON library_artifacts(kind);
 CREATE INDEX IF NOT EXISTS idx_lib_ingested_at ON library_artifacts(ingested_at);
 CREATE INDEX IF NOT EXISTS idx_lib_tags ON library_artifacts(tags);
--- home1e: idx_lib_source_ref index is created by _ensure_source_ref_column()
+-- The idx_lib_source_ref index is created by _ensure_source_ref_column()
 -- after the column has been ALTER-added on existing installs. Including the
 -- index here would fail on old DBs whose library_artifacts table predates
 -- the source_ref column.
 
--- home1e: FTS5 virtual table for ranked search across title + summary + tags.
+-- FTS5 virtual table for ranked search across title + summary + tags.
 -- bm25 ranking surfaces relevance order naturally. Triggers keep the FTS
 -- table in sync with the main table on insert/update/delete.
 -- Backfill is done by _ensure_fts() on connect() for existing data.
@@ -199,10 +199,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS library_artifacts_fts USING fts5(
 
 
 def _ensure_source_ref_column(conn: sqlite3.Connection) -> None:
-    """home1e: add source_ref column to existing installs where the
+    """Add source_ref column to existing installs where the
     table predates the column. Safe to run on every connect.
 
-    home1f: kept for backwards compat with `connect()`. The proper migration
+    Kept for backwards compat with `connect()`. The proper migration
     path now goes through app.migration with explicit PRAGMA user_version.
     This function is the implementation of the v1 -> v2 migration.
     """
@@ -213,12 +213,12 @@ def _ensure_source_ref_column(conn: sqlite3.Connection) -> None:
         conn.commit()
 
 
-# home1f: library DB schema version, per the explicit migration framework.
+# Library DB schema version, per the explicit migration framework.
 # Used by scripts\migrate.ps1 via app.migration.run_migrations().
 # Version history:
 #   v0: pre-tracking (no user_version set)
-#   v1: original library schema (home1a-1d)
-#   v2: source_ref column + index + FTS5 virtual table + sync triggers (home1e+)
+#   v1: original library schema
+#   v2: source_ref column + index + FTS5 virtual table + sync triggers
 LIBRARY_SCHEMA_VERSION = 2
 
 
@@ -282,13 +282,8 @@ def get_migrations() -> list:
 
 
 def _ensure_fts(conn: sqlite3.Connection) -> None:
-    """home1e+1f: ensure FTS5 sync triggers exist (fast, idempotent) and
-    backfill the FTS table on first connect only (tracked via meta flag).
-
-    home1f bug fix: previous version ran a backfill-detection MATCH on
-    every connect, which on installs with 600+ artifacts could block an
-    HTTP request thread serving the dashboard for seconds. Now we set
-    a meta flag after first successful backfill so subsequent connects
+    """Ensure FTS5 sync triggers exist (fast, idempotent) and backfill the
+    FTS table on first connect only (tracked via meta flag). Later connects
     only run the cheap trigger-CREATE-IF-NOT-EXISTS step.
     """
     # Sync triggers — keep library_artifacts_fts mirrored on the main table.
@@ -357,10 +352,9 @@ def _ensure_fts(conn: sqlite3.Connection) -> None:
 def connect() -> sqlite3.Connection:
     """Open the Library index DB, creating + initializing if absent.
 
-    home1f migration policy: this connect() still auto-migrates the library
-    DB from v0/v1 → v2 for backwards compat with installs upgrading from
-    home1e and earlier. Future schema bumps (v2 → v3 and beyond) will
-    require explicit `scripts\\migrate.ps1` per Overwatch policy. The
+    Migration policy: this connect() auto-migrates the library DB from
+    v0/v1 → v2 for backwards compat with older installs. Future schema bumps (v2 → v3 and beyond) will
+    require explicit `scripts\\migrate.ps1` by policy. The
     user_version PRAGMA is the discriminator: code refuses to open DBs
     newer than `LIBRARY_SCHEMA_VERSION`, and `migrate.ps1` is the only
     way to bump it.
@@ -500,7 +494,7 @@ def ingest_file(
     Returns the Artifact metadata.  The zip file is written to
     data/library/artifacts/<id>.zip.
 
-    home1e: source_ref is an optional idempotency key, stored in the DB
+    source_ref is an optional idempotency key, stored in the DB
     index for fast dedupe checks during migration. The library_migrate_v22b
     script uses this to skip already-migrated items.
 
@@ -519,14 +513,14 @@ def ingest_file(
         tags = []
     now = _now_iso()
 
-    # home1v: split by TYPE. Media (image/video/audio) -> content-addressed
-    # blob store; documents -> in-zip (unchanged). Per Overwatch CAS review.
+    # Split by TYPE. Media (image/video/audio) -> content-addressed
+    # blob store; documents -> in-zip.
     is_media = kind in MEDIA_KINDS
     content_hash = None
     media_encrypted = False
     if is_media:
         from app import blobstore
-        # home1w: encrypt-at-rest when the Vault master key is available.
+        # encrypt-at-rest when the Vault master key is available.
         # The content address is the PLAINTEXT sha256 (dedup + chain witness
         # are of the original), regardless of at-rest encryption.
         if blobstore.encryption_available():
@@ -551,16 +545,16 @@ def ingest_file(
         "source_ref": source_ref,
         "content_filename": filename,
         "summary": summary,
-        # home1v media fields:
+        # Media fields:
         "media_blob": is_media,                 # True => content is in blobs/<hash>
         "content_sha256": content_hash,         # the blob address (media only)
         "media_kind": kind if is_media else None,
-        "media_encrypted": media_encrypted,     # home1w: at-rest encryption
+        "media_encrypted": media_encrypted,     # at-rest encryption
         # S4: explicit NON-ownership provenance. The chain asserts
         # "operator added this content at T" -- NOT authorship/ownership.
         "source": "operator-ingest" if is_media else origin,
         # Reserved fields for forward composability:
-        "celestial_witness": None,  # Nav Station Phase 3 will populate
+        "celestial_witness": None,  # Not filled by this version
         "chain_event_id": None,     # main.py route fills after chain.emit
         "schema_version": 2 if is_media else 1,
     }
@@ -568,7 +562,7 @@ def ingest_file(
     if is_media:
         readme = (
             f"# {title}\n\n"
-            f"This is a HOME Library MEDIA artifact (id: `{artifact_id}`).\n\n"
+            f"This is a HOM3 Library MEDIA artifact (id: `{artifact_id}`).\n\n"
             f"Ingested: {now}\nKind: {kind}\n"
             f"Tags: {', '.join(tags) if tags else '(none)'}\n\n"
             f"The original media is content-addressed at "
@@ -582,7 +576,7 @@ def ingest_file(
     else:
         readme = (
             f"# {title}\n\n"
-            f"This is a HOME Library artifact (id: `{artifact_id}`).\n\n"
+            f"This is a HOM3 Library artifact (id: `{artifact_id}`).\n\n"
             f"Ingested: {now}\n"
             f"Kind: {kind}\n"
             f"Tags: {', '.join(tags) if tags else '(none)'}\n\n"
@@ -637,7 +631,7 @@ def ingest_file(
 
 
 def find_by_source_ref(source_ref: str) -> Artifact | None:
-    """home1e: fast lookup for migration idempotency. Returns the artifact
+    """Fast lookup for migration idempotency. Returns the artifact
     that was previously ingested with this source_ref, or None."""
     with connect() as conn:
         row = conn.execute(
@@ -650,7 +644,7 @@ def find_by_source_ref(source_ref: str) -> Artifact | None:
 
 
 def all_source_refs(origin_filter: str | None = None) -> set[str]:
-    """home1e: fast set of all source_refs for bulk dedupe.
+    """Fast set of all source_refs for bulk dedupe.
     Single query, no per-artifact manifest reads.
     """
     with connect() as conn:
@@ -719,7 +713,7 @@ def get_artifact(artifact_id: str) -> Artifact | None:
 
 def read_content_bytes(artifact_id: str) -> tuple[bytes, str] | None:
     """Read the original content file. For documents, from the zip. For
-    media (home1v), from the content-addressed blob store.
+    media, from the content-addressed blob store.
 
     Returns (file_bytes, filename) or None. NOTE: for large media this
     reads the whole blob into memory -- callers serving media to a
@@ -740,7 +734,7 @@ def read_content_bytes(artifact_id: str) -> tuple[bytes, str] | None:
             content_filename = manifest.get("content_filename", "")
             if not content_filename:
                 return None
-            # home1v/w: media lives in the blob store, not the zip
+            # Media lives in the blob store, not the zip
             if manifest.get("media_blob"):
                 content_hash = manifest.get("content_sha256")
                 if not content_hash:
@@ -766,7 +760,7 @@ def read_content_bytes(artifact_id: str) -> tuple[bytes, str] | None:
 
 
 def get_media_blob_info(artifact_id: str) -> dict | None:
-    """home1v: for the range-streaming content endpoint. Returns
+    """For the range-streaming content endpoint. Returns
     {content_hash, content_filename, media_kind, blob_path, size,
      integrity} for a MEDIA artifact, or None if not media / not found.
 
@@ -852,13 +846,13 @@ def stats() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Search (home1b)
+# Search
 # ---------------------------------------------------------------------------
 
 def search_artifacts(query: str, limit: int = 50) -> list[Artifact]:
     """Full-text-ish search across title, summary, tags.
 
-    home1e: prefers FTS5 with bm25 ranking when available; falls back to
+    Prefers FTS5 with bm25 ranking when available; falls back to
     SQLite LIKE for installs without FTS5 or when the query has special
     chars that confuse the FTS query parser.
 
@@ -899,7 +893,7 @@ def search_artifacts(query: str, limit: int = 50) -> list[Artifact]:
 
 
 def search_artifacts_ranked(query: str, limit: int = 50) -> list[Artifact]:
-    """home1e: FTS5 bm25-ranked search across title/summary/tags.
+    """FTS5 bm25-ranked search across title/summary/tags.
 
     Returns artifacts sorted by relevance (best matches first), not by
     ingest time. Handles multi-word queries naturally — FTS5's tokenizer
@@ -1006,9 +1000,9 @@ def all_tags() -> list[tuple[str, int]]:
 
 def edit_artifact(artifact_id: str, new_content_bytes: bytes,
                   new_filename: str | None = None, note: str = "") -> dict | None:
-    """home2o: VERSIONED edit -- never a silent overwrite.
+    """VERSIONED edit -- never a silent overwrite.
 
-    Per Overwatch: edits are versioned, witnessed chain events; the original
+    Edits are versioned, witnessed chain events; the original
     is preserved. This:
       1. snapshots the CURRENT content into versions/<n>/ inside the zip
          (so the prior version is recoverable, never destroyed)
@@ -1107,7 +1101,7 @@ def edit_artifact(artifact_id: str, new_content_bytes: bytes,
 
 
 def list_versions(artifact_id: str) -> list[dict]:
-    """home2o: return an artifact's version history (edits are witnessed)."""
+    """Return an artifact's version history (edits are witnessed)."""
     m = read_manifest(artifact_id)
     if not m:
         return []
@@ -1115,7 +1109,7 @@ def list_versions(artifact_id: str) -> list[dict]:
 
 
 def read_version(artifact_id: str, version: int) -> tuple[bytes, str] | None:
-    """home2o: read a PRIOR version's content (originals are never lost)."""
+    """Read a PRIOR version's content (originals are never lost)."""
     art = get_artifact(artifact_id)
     if not art or not art.zip_path().exists():
         return None
@@ -1129,9 +1123,9 @@ def read_version(artifact_id: str, version: int) -> tuple[bytes, str] | None:
 
 
 def update_content(artifact_id: str, new_content_bytes: bytes) -> bool:
-    """home1d: update the content file inside an artifact's zip.
+    """Update the content file inside an artifact's zip.
 
-    DEPRECATED for direct use (home2o): this is the SILENT-OVERWRITE path
+    DEPRECATED for direct use: this is the SILENT-OVERWRITE path
     that destroys the prior version. New edits should go through
     edit_artifact (versioned + witnessed). Retained only for internal
     callers that genuinely need an in-place rewrite; the operator-facing
@@ -1191,7 +1185,7 @@ def update_content_binary(
     new_content_bytes: bytes,
     new_filename: str | None = None,
 ) -> dict | None:
-    """home1g: replace artifact content with new bytes (binary-safe).
+    """Replace artifact content with new bytes (binary-safe).
 
     Working-document FULL expansion: operator downloaded the file, edited
     externally (Word/Excel/Photoshop/etc.), uploads the new version. We
@@ -1267,7 +1261,7 @@ def update_content_binary(
 
 
 def export_bundle(artifact_ids: list[str]) -> tuple[bytes, str] | None:
-    """home1d: pack a set of artifact zips into a single bundle zip.
+    """Pack a set of artifact zips into a single bundle zip.
 
     Each artifact zip becomes one entry in the bundle. A bundle-manifest.json
     at the bundle root catalogs included artifacts.
@@ -1315,7 +1309,7 @@ def export_bundle(artifact_ids: list[str]) -> tuple[bytes, str] | None:
         # Top-level README so unzipping the bundle in any tool produces
         # a self-explanatory layout
         readme = (
-            f"# HOME Library Bundle\n\n"
+            f"# HOM3 Library Bundle\n\n"
             f"Exported: {bundle_manifest['exported_at']}\n"
             f"Artifact count: {len(arts)}\n\n"
             f"## Layout\n"
@@ -1334,7 +1328,7 @@ def export_bundle(artifact_ids: list[str]) -> tuple[bytes, str] | None:
 
 
 def import_bundle(bundle_bytes: bytes) -> dict:
-    """home1e: round-trip pair to export_bundle.
+    """round-trip pair to export_bundle.
 
     Accepts a bundle zip created by export_bundle. Extracts each inner
     artifact zip, re-ingests it as if newly received. Honors source_ref
@@ -1368,7 +1362,7 @@ def import_bundle(bundle_bytes: bytes) -> dict:
             if "bundle-manifest.json" not in names:
                 result["failed"].append({
                     "entry": "(bundle root)",
-                    "reason": "missing bundle-manifest.json — not a valid HOME library bundle",
+                    "reason": "missing bundle-manifest.json — not a valid HOM3 library bundle",
                 })
                 return result
             try:
@@ -1476,81 +1470,8 @@ def import_bundle(bundle_bytes: bytes) -> dict:
     return result
 
 
-
-    """home1d: update the content file inside an artifact's zip.
-
-    The working-document expansion path: extract → edit → re-zip becomes
-    a single atomic operation. The zip is rewritten with the new content
-    and an updated manifest.modified_at timestamp.
-
-    Returns True on success, False if artifact not found.
-    """
-    art = get_artifact(artifact_id)
-    if not art:
-        return False
-
-    zip_path = art.zip_path()
-    if not zip_path.exists():
-        return False
-
-    # Read everything, update content + manifest, rewrite
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        files = {name: zf.read(name) for name in zf.namelist()}
-
-    try:
-        manifest = json.loads(files["manifest.json"].decode("utf-8"))
-    except (KeyError, json.JSONDecodeError):
-        return False
-
-    content_filename = manifest.get("content_filename")
-    if not content_filename:
-        return False
-
-    content_key = f"content/{content_filename}"
-    files[content_key] = new_content_bytes
-
-    manifest["modified_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    manifest["size_bytes"] = len(new_content_bytes)
-    files["manifest.json"] = json.dumps(
-        manifest, indent=2, sort_keys=True
-    ).encode("utf-8")
-
-    # Atomic: write to temp, rename
-    tmp_path = zip_path.with_suffix(".zip.tmp")
-    with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for name, data in files.items():
-            zf.writestr(name, data)
-    tmp_path.replace(zip_path)
-
-    # Update size in index
-    new_size = zip_path.stat().st_size
-    with connect() as conn:
-        conn.execute(
-            "UPDATE library_artifacts SET size_bytes = ? WHERE id = ?",
-            (new_size, artifact_id),
-        )
-        conn.commit()
-
-    return True
-
-
-
-    """Return all distinct tags with usage counts, sorted by count desc."""
-    counts: dict[str, int] = {}
-    with connect() as conn:
-        rows = conn.execute(
-            "SELECT tags FROM library_artifacts WHERE tags != ''"
-        ).fetchall()
-    for row in rows:
-        for t in row["tags"].split(","):
-            t = t.strip()
-            if t:
-                counts[t] = counts.get(t, 0) + 1
-    return sorted(counts.items(), key=lambda x: (-x[1], x[0]))
-
-
-
-
+# Two unreachable copies (of update_content's body and all_tags'
+# body) that followed the return above are gone; both functions are above.
 def delete_artifact(artifact_id: str) -> bool:
     """Delete an artifact's zip + index row.
 

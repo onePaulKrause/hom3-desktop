@@ -7,16 +7,15 @@ Doctrine of the board:
     another quarter), trail the rest, cut losers at -7%, and dump dead
     money (>3h old, <+2%) before the clock does it for you.
   * Learn FAST: positions resolve in hours, so the fingerprint learning
-    layer (capital_allocator v17: class_stats + learning_choice +
+    layer (capital_allocator: class_stats + learning_choice +
     exposure-aware sizing) gets same-day feedback. SolSurfer writes its
     closed positions into arena_picks + arena_pick_fingerprints, so the
     SAME lab that runs Paulie runs this -- test, learn, improve.
 
 Data: Dexscreener public API through the ONE guarded door (app.net).
 Honesty: the whale_wake strategy reads whale ACTIVITY (1h buy/sell txn
-imbalance + volume surge) from DEX aggregates. Wallet-level follows of a
-named whale list need a Solana RPC lane; params.whale_wallets is reserved
-for that next drop and the UI says so plainly.
+imbalance + volume surge) from DEX aggregates. It does not follow
+named wallets, and the page says so plainly.
 
 ASCII-only. Soli Deo Gloria.
 """
@@ -523,9 +522,7 @@ def state() -> dict[str, Any]:
             "closed": [dict(r) for r in closed],
             "learning": learn,
             "max_hold_s": MAX_HOLD_S,
-            "honesty": {"mode": "paper", "data": "Dexscreener via the one guarded door",
-                        "whale_follow": "activity proxy (txn imbalance) today; "
-                                        "wallet-level follow lands with the RPC lane",
-                        "phantom": "paper board -- when the RPC lane opens, your "
-                                   "Phantom address becomes a read-only whale/"
-                                   "portfolio source; keys never leave Phantom"}}
+            "honesty": {"mode": "paper", "data": "prices from Dexscreener",
+                        "whale_follow": "read from the balance of buys and sells, "
+                                        "not from named wallets",
+                        "phantom": "no wallet is connected and no real trade is made"}}

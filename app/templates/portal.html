@@ -67,9 +67,7 @@
 (function () {
   "use strict";
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   async function post(url, body) {
     try {
       var r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -92,8 +90,8 @@
       var H = st.harness || {gates: [], summary: ""};
       var col = {enforced: "#34d399", "best-effort": "#f59e0b", "os-layer": "#7dd3fc", failed: "#ef4444"};
       $("pt-harness").innerHTML = H.gates.map(function (g) {
-        return "<div><span style='color:" + (col[g.status] || "#7c9a93") + ";font-weight:700;'>" + g.gate + " " + g.status.toUpperCase() + "</span> <span style='color:#9fb4ad;'>" + g.name + "</span><div style='color:#5f7d86;margin:1px 0 3px 0;'>" + g.detail + "</div></div>";
-      }).join("") + "<div style='color:#7c9a93;font-style:italic;margin-top:4px;'>" + (H.summary || "") + "</div>";
+        return "<div><span style='color:" + (col[g.status] || "#7c9a93") + ";font-weight:700;'>" + H3E(g.gate) + " " + H3E(g.status.toUpperCase()) + "</span> <span style='color:#9fb4ad;'>" + H3E(g.name) + "</span><div style='color:#5f7d86;margin:1px 0 3px 0;'>" + H3E(g.detail) + "</div></div>";
+      }).join("") + "<div style='color:#7c9a93;font-style:italic;margin-top:4px;'>" + (H3E(H.summary || "") || "") + "</div>";
       var hosts = st.allowlist || [];
       $("pt-hosts").innerHTML = hosts.length
         ? hosts.map(function (h) { return "<div style='border-bottom:1px solid #14222b;padding:3px 0'>" + esc(h.host) + "</div>"; }).join("")
@@ -102,7 +100,7 @@
       $("pt-sessions").innerHTML = ss.length
         ? ss.map(function (s) {
             return "<div style='display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #14222b;padding:4px 0'>" +
-              "<span><span style='color:#fbbf24'>" + esc(s.origin) + "</span> <span style='color:#5f7d86'>pid " + s.pid + "</span></span>" +
+              "<span><span style='color:#fbbf24'>" + esc(s.origin) + "</span> <span style='color:#5f7d86'>pid " + H3E(s.pid) + "</span></span>" +
               "<button class='pt-close' data-t='" + esc(s.token) + "' style='padding:2px 8px;background:#3a1a1a;color:#f87171;border:1px solid #7f1d1d;font-family:inherit;font-size:9px;cursor:pointer'>CLOSE &middot; BURN</button></div>";
           }).join("")
         : "<div style='color:#5f7d86'>no open windows</div>";

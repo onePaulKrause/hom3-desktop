@@ -15,19 +15,22 @@ A proof package is a zip containing:
   - A README explaining what's inside and how to verify
 
 What this proves to a third party (e.g., a lawyer, a court, a buyer):
-  "These events existed in this signed chain on or before the Bitcoin
-  block height referenced in the OTS receipt. The signatures verify
-  against the operator's signing key. The chain links are intact.
-  The events cannot have been modified after the Bitcoin anchor."
+  "The signatures verify against the operator's signing key and the
+  chain links are intact. Events in a batch whose proof ends at a
+  Bitcoin block existed in this form when that block was mined."
+  Not more: the key holder can sign a different chain, so events
+  after the last anchor are fixed by nothing in the package, and an
+  event's time is what the signer's clock said.
 
 What it does NOT do:
-  - Verify the OTS receipt against Bitcoin (requires network +
-    bitcoin node). The verifier prints instructions for using the
-    `ots` CLI to do that step.
+  - Connect to Bitcoin. The verifier follows each finished proof to the
+    block's Merkle root, and checks the block's header when it is in
+    the package; that the block is in the chain is the reader's to
+    look up (any explorer, or their own node).
   - Reveal the operator's private key. Only the public key (signer
     pubkey) is in the package.
 
-home1o: introduced.
+
 """
 from __future__ import annotations
 
@@ -78,7 +81,7 @@ class ProofExportResult:
     artifact_count: int = 0
     package_size_bytes: int = 0
     error: str = ""
-    # home1z: EXIF disclosure flag (Overwatch required). Lists artifacts in
+    # EXIF disclosure flag. Lists artifacts in
     # this package whose embedded metadata (GPS/timestamp) will be
     # disclosed by a self-contained export.
     exif_disclosures: list = field(default_factory=list)
@@ -121,10 +124,21 @@ def export_proof_package(
             # Anchor batches covering selected events
             anchor_data = _gather_anchor_data(conn, selected_events)
 
+            # The ML-DSA-87 signatures of these entries, for a signer
+            # that makes them (app/pq_sign.py). Such a key
+            # signs its pq-key/v1 entry (which carries the key) first, so
+            # that entry is in the chain context.
+            from app import pq_sign as _pq_sign
+            pq_lines = _pq_sign.signature_lines(conn, chain_context + selected_events)
+
             # Artifact content if applicable
             artifacts_data = []
             if query.include_artifact_content:
                 artifacts_data = _gather_artifacts(selected_events)
+
+            # The certificate from its home's root, for each signer
+            # whose key entry names one (app/root_sign.py)
+            root_lines = _pq_sign.root_lines(conn, chain_context + selected_events)
 
         # Build the zip in memory then write to disk atomically
         buf = io.BytesIO()
@@ -156,8 +170,28 @@ def export_proof_package(
                     "chain_context.jsonl", "\n".join(context_lines) + "\n"
                 )
 
+            # pq_signatures.jsonl -- one line per entry that carries an
+            # ML-DSA-87 signature; mldsa87_verify.py checks them where the
+            # verifier's cryptography package cannot
+            if pq_lines:
+                zf.writestr("pq_signatures.jsonl", "\n".join(pq_lines) + "\n")
+                zf.writestr("mldsa87_verify.py", _pq_sign.plain_verifier_source())
+
+            # root_certificates.jsonl -- one line per signer whose key
+            # entry names its home's root: the root's certificate for that
+            # key. slhdsa_verify.py checks the root's SLH-DSA signature.
+            if root_lines:
+                zf.writestr("root_certificates.jsonl", "\n".join(root_lines) + "\n")
+                zf.writestr("slhdsa_verify.py", _pq_sign.slh_verifier_source())
+
             # Anchor batches
             for batch in anchor_data["batches"]:
+                # The calendars' proofs as a standard OpenTimestamps file
+                # next to the batch (when there is one)
+                ots_hex = batch.pop("ots_hex", "")
+                if ots_hex:
+                    batch["ots_file"] = f"batch_{batch['batch_id']}.ots"
+                    zf.writestr(f"anchors/batch_{batch['batch_id']}.ots", bytes.fromhex(ots_hex))
                 zf.writestr(
                     f"anchors/batch_{batch['batch_id']}.json",
                     json.dumps(batch, indent=2),
@@ -180,7 +214,7 @@ def export_proof_package(
                         art["content_bytes"],
                     )
 
-            # home1z: collect EXIF disclosures (Overwatch required flag)
+            # Collect EXIF disclosures
             exif_disclosures = []
             for art in artifacts_data:
                 ex = art.get("exif_disclosure") or {}
@@ -196,7 +230,7 @@ def export_proof_package(
             # Standalone verifier
             zf.writestr("verifier.py", _STANDALONE_VERIFIER)
 
-            # home2d: standalone celestial-witness verifier (no app deps).
+            # Standalone celestial-witness verifier (no app deps).
             # Lets a recipient recompute + check the celestial witness on
             # any event in the package independently.
             try:
@@ -237,7 +271,10 @@ def export_proof_package(
                 ),
                 "signers": sorted({e["signer"] for e in selected_events}),
                 "verification_command": "python verifier.py",
-                # home1z: surface embedded-metadata disclosure in the manifest
+                # How many of the events (selected and context) carry an
+                # ML-DSA-87 signature in pq_signatures.jsonl
+                "post_quantum_signatures": len(pq_lines),
+                # Surface embedded-metadata disclosure in the manifest
                 "exif_disclosures": exif_disclosures,
                 "metadata_disclosure_note": (
                     "This self-contained package embeds original media bytes "
@@ -364,35 +401,54 @@ def _gather_chain_context(
     """For each signer in the selected set, fetch events NOT in the
     selection but needed to walk prev_hash from genesis.
 
-    Strategy: for each signer, fetch all events from genesis up to the
-    earliest selected event for that signer (exclusive). The verifier
-    then has a continuous chain from genesis to the latest selected.
+    Strategy: for each signer, every event from genesis up to its
+    LATEST selected event that is not itself selected, so a selection that
+    skips entries of a signer (by kind, by id, by artifact) leaves no gaps.
+    The verifier puts each signer's events in chain order by following
+    prev_hash, so the two files need no order between them.
     """
     if not selected_events:
         return []
     selected_ids = {e["id"] for e in selected_events}
-    # Per-signer earliest selected id
+    # Per-signer latest selected id
     by_signer: dict[str, int] = {}
     for ev in selected_events:
         s = ev["signer"]
-        if s not in by_signer or ev["id"] < by_signer[s]:
+        if s not in by_signer or ev["id"] > by_signer[s]:
             by_signer[s] = ev["id"]
 
     context: list[dict] = []
-    for signer, earliest_id in by_signer.items():
+    for signer, latest_id in by_signer.items():
         rows = conn.execute(
             "SELECT id, ts, kind, payload_json, signer, prev_hash, signature, "
             "anchor_batch_id, severity, client_event_id, timestamp_unix_seconds, "
             "classification FROM logbook.logbook_events "
             "WHERE signer = ? AND id < ? "
             "ORDER BY id ASC",
-            (signer, earliest_id),
+            (signer, latest_id),
         ).fetchall()
         for r in rows:
             d = dict(r)
             if d["id"] not in selected_ids:
                 context.append(d)
     return context
+
+
+def _bitcoin_part(conn: sqlite3.Connection, batch_id: int) -> dict[str, Any]:
+    """What the calendars' proofs say about one batch, for the package:
+    the finished proofs (the steps from the batch's merkle root to a Bitcoin
+    block's merkle root), the block headers the operator has checked, and
+    all of it as one standard OpenTimestamps file."""
+    try:
+        from app import anchor_proofs
+        parts = anchor_proofs.proof_parts(conn, batch_id)
+    except Exception:
+        parts = None
+    if not parts:
+        return {"bitcoin_state": "unknown", "bitcoin_proofs": [], "bitcoin_blocks": {}, "ots_hex": ""}
+    return {"bitcoin_state": parts["state"], "bitcoin_text": parts["text"],
+            "bitcoin_proofs": parts["proofs"], "bitcoin_waiting": parts["waiting"],
+            "bitcoin_blocks": parts["blocks"], "ots_hex": parts["ots_hex"]}
 
 
 def _gather_anchor_data(
@@ -431,10 +487,13 @@ def _gather_anchor_data(
         ]
 
         # For each event in the SELECTED set that's in this batch,
-        # compute its merkle proof.
+        # compute its merkle proof in the batch's own tree (RFC
+        # 6962, or the older one: app/merkle6962.py); the proof says which
+        from app import merkle6962 as _m6962
+        _mv = _m6962.version(conn, bid)
         for idx, batch_ev in enumerate(batch_events):
             if any(s["id"] == batch_ev["id"] for s in anchored):
-                proof = _anchors.merkle_proof(sig_leaves, idx)
+                proof = _m6962.proof_hex(sig_leaves, idx, _mv)["steps"]
                 proofs[str(batch_ev["id"])] = {
                     "event_id": batch_ev["id"],
                     "client_event_id": batch_ev["client_event_id"],
@@ -442,6 +501,8 @@ def _gather_anchor_data(
                     "leaf_index": idx,
                     "batch_id": bid,
                     "proof": proof,
+                    "merkle_tree": _mv,
+                    "tree_size": len(sig_leaves),
                 }
 
         receipt_blob = batch_row["receipt_blob"]
@@ -464,17 +525,19 @@ def _gather_anchor_data(
             "event_count": batch_row["event_count"],
             "confirmed_ts": batch_row["confirmed_ts"],
             "bitcoin_height": batch_row["bitcoin_height"],
+            "merkle_tree": _mv,
             "receipt": receipt_str,
             "leaves": sig_leaves,
+            **_bitcoin_part(conn, batch_row["id"]),
         })
 
     return {"batches": batches, "proofs": proofs}
 
 
 def _scan_exif_disclosure(content_bytes: bytes | None, filename: str) -> dict:
-    """home1z: detect embedded location/timestamp metadata that a
-    self-contained proof package would disclose. Per Overwatch's required
-    EXIF disclosure flag: a self-contained proof of a family photo embeds
+    """Detect embedded location/timestamp metadata that a
+    self-contained proof package would disclose. Why it matters:
+    a self-contained proof of a family photo embeds
     the photo's GPS coordinates + capture time, so the operator must SEE
     what they're about to disclose before export.
 
@@ -669,14 +732,20 @@ For each event in this package, you can verify:
 3. **Position in chain** — the event's `prev_hash` matches the
    canonical hash of the previous event in the same signer's chain.
    Walking forward from genesis, each event chains to its predecessor.
-   You cannot insert, remove, or reorder events without breaking the
-   chain.
+   Inserting, removing or reordering events breaks the links -- unless
+   the key holder signs every event after the change again. Only
+   something fixed earlier catches that: the Bitcoin anchor of an
+   earlier batch, or a copy someone else holds.
 
-4. **Existence by date** — for events with `anchor_batch_id`, the
-   batch's merkle root was submitted to OpenTimestamps calendars and
-   anchored into a Bitcoin block. The included OTS receipt can be
-   used to derive the Bitcoin block height. The event existed in this
-   form on or before that block was mined.
+4. **Existence by date** -- for events with `anchor_batch_id`, the
+   batch's merkle root was sent to OpenTimestamps calendars, which put
+   batches into Bitcoin. Where a calendar's proof has been completed,
+   `anchors/batch_<N>.json` holds it (`bitcoin_proofs`: the steps from
+   the merkle root to a Bitcoin block's merkle root, and the block
+   height) and the verifier takes those steps. The event existed in
+   this form on or before that block was mined. `bitcoin_state` says
+   how far each batch is; a batch still waiting at the calendars has
+   no block yet.
 
 ## How to verify
 
@@ -696,32 +765,49 @@ pip install cryptography
 It will:
 - Walk every event and verify its signature
 - Verify the chain links (prev_hash continuity)
+- Warn where an event's time is earlier than the one before it in the
+  same signer's chain (4b): a clock set back, or an entry backdated
 - Verify merkle proofs for anchored events
 - Verify artifact content hashes match what was signed
+- Check each event's second signature (ML-DSA-87) for a signer that makes them
+- Where a signer's key event names its home's root: check the root's
+  certificate for that signer (`root_certificates.jsonl`; three signatures:
+  Ed25519, ML-DSA-87 and SLH-DSA-SHA2-256s) and print the root identity,
+  to compare with the one the operator published
 
 Output is a verification report. Exit code 0 = all checks pass.
 Exit code 1 = at least one check failed.
 
 ## How to verify the Bitcoin anchor
 
-The OTS receipts in `anchors/batch_*.json` (field `receipt`) can be
-submitted to the OpenTimestamps CLI to derive the Bitcoin block
-height that anchored the merkle root:
+`python verifier.py` takes each finished proof's steps from the batch's
+merkle root and prints the Bitcoin block it ends at. Then:
 
-```
-ots verify <receipt-file>
-```
+- If the operator had checked that block, its 80-byte header is in the
+  package (`bitcoin_blocks`). The verifier checks the header's
+  proof-of-work at Bitcoin's difficulty and that it holds the merkle
+  root, and prints the block's hash and time. To be certain it is the
+  real block, compare that hash at that height in any block explorer
+  or your own node.
+- If not, look the block up yourself: its merkle root must be the one
+  the verifier prints.
 
-See https://opentimestamps.org for the OTS toolkit. With Bitcoin
-block height in hand, you have a public, immutable timestamp.
+`anchors/batch_<N>.ots` is the same proof as a standard OpenTimestamps
+file for the batch's merkle root; OpenTimestamps tools read it
+(https://opentimestamps.org).
 
 ## File index
 
 - `manifest.json` — package metadata, query, counts, signer pubkeys
 - `events.jsonl` — selected events (full v1 envelopes), one per line
-- `chain_context.jsonl` — predecessor events back to genesis (if any)
-- `anchors/batch_<N>.json` — anchor batch metadata + OTS receipt
-- `anchors/proofs.json` — merkle proof for each anchored event
+- `chain_context.jsonl` -- each signer's other events, from its first to its last selected one, so its chain can be walked (if any)
+- `anchors/batch_<N>.json` -- anchor batch metadata and the calendars' proofs
+- `anchors/batch_<N>.ots` -- those proofs as an OpenTimestamps file (when there is one)
+- `pq_signatures.jsonl` -- each event's second signature, ML-DSA-87 (post-quantum), when its signer makes them
+- `mldsa87_verify.py` -- checks them in plain Python where the cryptography package cannot (there when pq_signatures.jsonl is)
+- `root_certificates.jsonl` -- for a signer whose key event names its home's root: the root's certificate for that signer's keys
+- `slhdsa_verify.py` -- checks the root's SLH-DSA signature in plain Python (there when root_certificates.jsonl is)
+- `anchors/proofs.json` -- merkle proof for each anchored event
 - `artifacts/<id>/` — artifact content + manifest (Library items)
 - `verifier.py` — standalone verifier
 - `README.md` — this file
@@ -731,11 +817,22 @@ block height in hand, you have a public, immutable timestamp.
 - It does not reveal the operator's private signing key. Only the
   public key (32 bytes hex) is present, in the `signer_pubkey` field
   of each event.
-- It does not by itself prove the events to Bitcoin — that requires
-  running `ots verify` against the receipts (one-line CLI step).
+- It does not connect to Bitcoin. The verifier checks everything up to
+  the block (and the block header's proof-of-work when the header is
+  in the package); that the block is in the chain is yours to look up.
 - It does not prove the operator owns or has rights to any artifact's
-  contents. It only proves that THE OPERATOR (holder of the signing
-  key) added those artifacts to their chain at the recorded times.
+  contents. It only shows that the holder of the signing key added
+  those artifacts to their chain, with the times their clock gave.
+- It does not prove when an event was made. An event's time is what the
+  signer's clock said; an anchored event existed by its block's time,
+  nothing earlier is proven.
+- It does not stop the key holder from writing a different chain: events
+  after the last anchor can be signed again in another form. Anchored
+  events are fixed by their anchor.
+- A celestial witness in an event (`_celestial_witness`) records the sky
+  for the event's claimed time. Anyone can compute it for any time, the
+  signer included, so it is not evidence of when the event was made, and
+  nothing here relies on it.
 
 ## Sovereignty notes
 
@@ -744,9 +841,9 @@ their personal, sovereign record. This package is a self-contained
 slice of that chain. It can be verified by any third party with
 Python, without needing access to the operator's machine.
 
-The verifier code is open and inspectable. The format is documented
-in CONSTELLATION.md (the chain substrate spec). Nothing here depends
-on any service we could turn off.
+verifier.py is plain Python you can read, and it is the full
+description of the format. Nothing here depends on any service we
+could turn off.
 """
 
 
@@ -769,7 +866,28 @@ Verifies:
   1. Every event's Ed25519 signature against signer_pubkey
   2. Every event's prev_hash chains correctly within its signer's chain
   3. Merkle proofs for anchored events resolve to the stored merkle root
+     (RFC 6962 trees; for an older batch, the Bitcoin-style tree it
+     was made with)
   4. Artifact content sha256 matches the value signed in library_artifact/v1
+  5. Post-quantum signatures: a signer's pq-key/v1 event carries its
+     ML-DSA-87 public key; from that event on, every event of that signer
+     must have an ML-DSA-87 signature in pq_signatures.jsonl that checks
+     (over b"HOM3 logbook entry pq v1" + newline + the event's canonical
+     bytes with its Ed25519 signature). Checked with the cryptography
+     package when it knows ML-DSA (48 or newer), else with
+     mldsa87_verify.py from this package (plain Python). A signer with no
+     pq-key/v1 event signs with Ed25519 only, and the verifier says so.
+  6. Root certificates: a pq-key/v1 event may name its home's root
+     ("root") and the SHA-256 of a certificate ("root_cert_sha256"). Then
+     root_certificates.jsonl must hold that certificate, made for this
+     signer's two keys by that root, and all three of the root's
+     signatures must check: Ed25519, ML-DSA-87 and SLH-DSA-SHA2-256s (the
+     last with slhdsa_verify.py from this package, plain Python). The
+     verifier prints the root identity. A key event that names no root has
+     no certificate, and the verifier says so.
+  Each signer's events are put in chain order by following prev_hash from
+  the genesis value, so the selected and the context events need no
+  order between the two files.
 
 Exit codes:
   0 = all checks passed
@@ -778,6 +896,7 @@ Exit codes:
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -872,6 +991,22 @@ def info(msg):
     print(f"        {msg}")
 
 
+def _rfc6962_sides(index, size):
+    """The sides an RFC 6962 path for leaf `index` of `size` leaves
+    takes, from the leaf up (the tree splits at the largest power of two
+    below its size)."""
+    if not 0 <= index < size:
+        raise ValueError("the leaf's place is outside the tree")
+    if size == 1:
+        return []
+    k = 1
+    while k * 2 < size:
+        k *= 2
+    if index < k:
+        return _rfc6962_sides(index, k) + ["right"]
+    return _rfc6962_sides(index - k, size - k) + ["left"]
+
+
 def main() -> int:
     pkg = Path(__file__).resolve().parent
     failures = 0
@@ -951,12 +1086,56 @@ def main() -> int:
         warn(f"{sig_skipped_v0} pre-v1 events skipped (no v1 envelope fields)")
 
     # 4. Verify chain links per signer
-    # Group events by signer, sort by no canonical ordering field other
-    # than position in the source files; assume input is already in chain
-    # order (the exporter writes them in id ASC order).
+    # Group events by signer, then put each signer's events in chain
+    # order by following prev_hash from the genesis value. The package
+    # holds the selected events and the context events in two files, so
+    # file order is not chain order when the selection skips entries of a
+    # signer. An event that cannot be reached that way (its predecessor is
+    # not in the package, or another event names the same predecessor)
+    # comes after the chain, and the check below reports the break.
     by_signer = {}
     for ev in all_events:
         by_signer.setdefault(ev["signer_pubkey"], []).append(ev)
+
+    def _in_chain_order(sig_events):
+        linked = [ev for ev in sig_events if ev.get("client_event_id") is not None]
+        own = {}
+        for ev in linked:
+            try:
+                own[id(ev)] = hashlib.sha256(canonicalize(ev)).hexdigest()
+            except Exception:
+                own[id(ev)] = None          # step 3 has reported it
+        after = {}
+        for ev in linked:
+            prev = ev.get("prev_hash")
+            after.setdefault(prev if isinstance(prev, str) else None, []).append(ev)
+        placed, order = set(), []
+
+        def follow(at):
+            while at is not None:
+                nxt = [e for e in after.get(at, []) if id(e) not in placed]
+                if not nxt:
+                    return
+                placed.add(id(nxt[0]))
+                order.append(nxt[0])
+                at = own[id(nxt[0])]
+
+        follow("0" * 64)
+        here = set(h for h in own.values() if h)
+        # what the chain from genesis did not reach: first each stretch
+        # whose predecessor is not in the package, then anything left
+        for only_heads in (True, False):
+            for ev in linked:
+                prev = ev.get("prev_hash")
+                if id(ev) in placed or (only_heads and isinstance(prev, str) and prev in here):
+                    continue
+                placed.add(id(ev))
+                order.append(ev)
+                follow(own[id(ev)])
+        return [ev for ev in sig_events if ev.get("client_event_id") is None] + order
+
+    for signer in list(by_signer):
+        by_signer[signer] = _in_chain_order(by_signer[signer])
 
     chain_ok = 0
     chain_failed = 0
@@ -989,6 +1168,240 @@ def main() -> int:
     else:
         ok(f"chain links verified across {len(by_signer)} signer chain(s)")
 
+    # 4b. Time order: an event whose time is earlier than the one
+    # before it in the same signer's chain. Not a broken chain (a clock
+    # can be set back), but it is also what a backdated entry looks like.
+    steps_back = 0
+    for signer, sig_events in by_signer.items():
+        prev_t = None
+        for ev in sig_events:
+            t = ev.get("timestamp_unix_seconds")
+            if not isinstance(t, int) or isinstance(t, bool):
+                continue
+            if prev_t is not None and t < prev_t:
+                steps_back += 1
+                if steps_back <= 20:
+                    warn(f"time goes backward for signer {signer[:12]} at event "
+                         f"{str(ev.get('client_event_id'))[:12]}: {t} after {prev_t} "
+                         f"({prev_t - t} s earlier)")
+            prev_t = t
+    if steps_back:
+        warn(f"{steps_back} time step(s) backward in all: a clock set back, or an entry "
+             f"backdated; the Bitcoin anchors bound when the entries existed")
+    else:
+        ok("time never goes backward within a signer's chain")
+
+    # 4c. Post-quantum signatures. A signer's pq-key/v1 event carries
+    # its ML-DSA-87 public key; from that event on, every event of that
+    # signer needs a signature in pq_signatures.jsonl that checks. A
+    # signature here that cannot be checked, or that belongs to no event
+    # of the package, fails too.
+    pq_sigs = {}
+    pq_path = pkg / "pq_signatures.jsonl"
+    if pq_path.exists():
+        for line in pq_path.read_text().splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                pq_sigs[rec.get("entry_sha256")] = rec
+
+    def _mldsa87(pub, msg, sig):
+        # (ok, how) for one ML-DSA-87 signature: with the cryptography
+        # package when it knows ML-DSA, else with this package's
+        # mldsa87_verify.py (plain Python, FIPS 204 step by step)
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mldsa
+            key = mldsa.MLDSA87PublicKey.from_public_bytes(pub)
+        except Exception:
+            key = None
+        if key is not None:
+            try:
+                key.verify(sig, msg)
+                return True, "cryptography"
+            except Exception:
+                return False, "cryptography"
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mldsa87_verify", str(pkg / "mldsa87_verify.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return bool(mod.verify(pub, msg, sig)), "mldsa87_verify.py (plain Python)"
+
+    pq_ok = pq_bad = pq_before = pq_plain = 0
+    pq_how = None
+    pq_seen = set()
+    for signer, sig_events in by_signer.items():
+        pub = None
+        earlier = 0
+        unread = False
+        for ev in sig_events:
+            if ev.get("client_event_id") is None:
+                continue
+            cei = str(ev.get("client_event_id"))[:12]
+            try:
+                stored = canonicalize(ev)
+            except Exception:
+                continue                    # step 3 has reported it
+            digest = hashlib.sha256(stored).hexdigest()
+            rec = pq_sigs.get(digest)
+            if rec is not None:
+                pq_seen.add(digest)
+            if pub is None and ev.get("kind") == "pq-key/v1":
+                try:
+                    p = ev["payload"]
+                    if p.get("alg") != "ML-DSA-87":
+                        raise ValueError("it names %r, not ML-DSA-87" % (p.get("alg"),))
+                    pub = base64.b64decode(str(p.get("pub")).encode("ascii"), validate=True)
+                    if len(pub) != 2592:
+                        raise ValueError("its key is not 2592 bytes")
+                except Exception as e:
+                    fail(f"post-quantum key event {cei} of signer {signer[:12]} cannot be read: {e}")
+                    pq_bad += 1
+                    pub = None
+                    unread = True
+                    break
+                fp = hashlib.sha256(b"HOM3 signer identity v1\\n" + bytes.fromhex(signer)
+                                    + b"ML-DSA-87\\n" + pub).hexdigest()
+                info(f"signer {signer[:12]} signs with Ed25519 + ML-DSA-87; identity (both keys) {fp}")
+            if pub is None:
+                if rec is None:
+                    earlier += 1
+                else:
+                    fail(f"event {cei} carries a post-quantum signature and its signer's key event "
+                         f"is not in this package before it: it cannot be checked")
+                    pq_bad += 1
+                continue
+            if rec is None or rec.get("alg") != "ML-DSA-87":
+                fail(f"POST-QUANTUM SIGNATURE MISSING for event {cei}")
+                pq_bad += 1
+                continue
+            try:
+                good, pq_how = _mldsa87(pub, b"HOM3 logbook entry pq v1\\n" + stored,
+                                        base64.b64decode(str(rec.get("sig")).encode("ascii"), validate=True))
+            except Exception as e:
+                fail(f"post-quantum signature could not be checked for event {cei}: {e}")
+                pq_bad += 1
+                continue
+            if good:
+                pq_ok += 1
+            else:
+                fail(f"BAD POST-QUANTUM SIGNATURE on event {cei}")
+                pq_bad += 1
+        if unread or pub is not None:
+            pq_before += earlier
+        else:
+            pq_plain += earlier
+    pq_stray = len(set(pq_sigs) - pq_seen)
+    if pq_stray:
+        fail(f"{pq_stray} post-quantum signature(s) in pq_signatures.jsonl belong to no event of this package")
+        pq_bad += pq_stray
+    failures += pq_bad
+    if pq_ok and not pq_bad:
+        ok(f"post-quantum signatures verified: {pq_ok} events (ML-DSA-87, checked with {pq_how})")
+    elif pq_ok:
+        info(f"post-quantum signatures that check: {pq_ok} events (ML-DSA-87)")
+    if pq_before:
+        info(f"{pq_before} events are from before their signer's post-quantum key event: Ed25519 only")
+    if pq_plain:
+        info(f"{pq_plain} events are from a signer with no post-quantum key event: Ed25519 only")
+
+    # 4d. Root certificates. A signer's key event may name its home's
+    # root ("root") and the SHA-256 of a certificate ("root_cert_sha256").
+    # Then root_certificates.jsonl must hold that certificate: made for
+    # this signer's two keys, by that root, with all three of the root's
+    # signatures checking (Ed25519, ML-DSA-87, SLH-DSA-SHA2-256s; each over
+    # b"HOM3 device certificate v1" + newline + the certificate's statement
+    # in canonical bytes). A line there that no key event names fails too.
+    root_certs = {}
+    root_unread = 0
+    root_path = pkg / "root_certificates.jsonl"
+    if root_path.exists():
+        for line in root_path.read_text().splitlines():
+            if line.strip():
+                try:
+                    cert = json.loads(line)
+                    root_certs[hashlib.sha256(canonicalize(cert)).hexdigest()] = cert
+                except Exception:
+                    root_unread += 1
+
+    def _slhdsa(pub, msg, sig):
+        # the root's SLH-DSA-SHA2-256s signature, with this package's
+        # slhdsa_verify.py (plain Python, FIPS 205 step by step)
+        if not (pkg / "slhdsa_verify.py").exists():
+            raise ValueError("slhdsa_verify.py is not in the package, so the root's "
+                             "SLH-DSA signature cannot be checked")
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("slhdsa_verify", str(pkg / "slhdsa_verify.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return bool(mod.verify(pub, msg, sig))
+
+    def _root_identity(cert, signer, key_payload):
+        # the root's identity when its certificate for this signer stands;
+        # ValueError with the reason when it does not
+        st, sg = cert["statement"], cert["signatures"]
+        if st.get("v") != 1 or st.get("what") != "HOM3 device certificate":
+            raise ValueError("it is not a HOM3 device certificate, version 1")
+        ed = bytes.fromhex(st["root"]["ed25519"])
+        ml = base64.b64decode(str(st["root"]["ml_dsa_87"]).encode("ascii"), validate=True)
+        slh = bytes.fromhex(st["root"]["slh_dsa_sha2_256s"])
+        if (len(ed), len(ml), len(slh)) != (32, 2592, 64):
+            raise ValueError("a root key has the wrong length")
+        rid = hashlib.sha256(b"HOM3 root identity v1\\n" + ed + b"ML-DSA-87\\n" + ml
+                             + b"SLH-DSA-SHA2-256s\\n" + slh).hexdigest()
+        if st.get("root_identity") != rid or key_payload.get("root") != rid:
+            raise ValueError("it is not from the root the key event names")
+        dev_pub = base64.b64decode(str(key_payload.get("pub")).encode("ascii"), validate=True)
+        fp = hashlib.sha256(b"HOM3 signer identity v1\\n" + bytes.fromhex(signer)
+                            + b"ML-DSA-87\\n" + dev_pub).hexdigest()
+        if st["device"].get("ed25519") != signer or st["device"].get("identity") != fp:
+            raise ValueError("it is for another signer")
+        msg = b"HOM3 device certificate v1\\n" + canonicalize(st)
+        try:
+            Ed25519PublicKey.from_public_bytes(ed).verify(bytes.fromhex(sg["ed25519"]), msg)
+        except InvalidSignature:
+            raise ValueError("the root's Ed25519 signature does not check")
+        if not _mldsa87(ml, msg, base64.b64decode(str(sg["ml_dsa_87"]).encode("ascii"), validate=True))[0]:
+            raise ValueError("the root's ML-DSA-87 signature does not check")
+        if not _slhdsa(slh, msg, base64.b64decode(str(sg["slh_dsa_sha2_256s"]).encode("ascii"), validate=True)):
+            raise ValueError("the root's SLH-DSA-SHA2-256s signature does not check")
+        return rid
+
+    root_ok = root_bad = root_none = 0
+    root_named = set()
+    for signer, sig_events in by_signer.items():
+        for ev in sig_events:
+            if ev.get("client_event_id") is None or ev.get("kind") != "pq-key/v1":
+                continue
+            p = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
+            if "root" not in p and "root_cert_sha256" not in p:
+                root_none += 1
+                break
+            try:
+                named = p.get("root_cert_sha256")
+                cert = root_certs.get(named) if isinstance(named, str) else None
+                if cert is None:
+                    raise ValueError("the certificate its key event names is not in root_certificates.jsonl")
+                root_named.add(named)
+                rid = _root_identity(cert, signer, p)
+                root_ok += 1
+                ok(f"signer {signer[:12]} is certified by its home's root (Ed25519 + ML-DSA-87 + "
+                   f"SLH-DSA-SHA2-256s; all three signatures check)")
+                info(f"root identity {rid}")
+            except Exception as e:
+                root_bad += 1
+                fail(f"ROOT CERTIFICATE of signer {signer[:12]} does not stand: {e}")
+            break                           # a signer's first key event is the one that counts
+    root_stray = len(set(root_certs) - root_named) + root_unread
+    if root_stray:
+        fail(f"{root_stray} line(s) in root_certificates.jsonl are not a certificate that a key event "
+             f"of this package names")
+        root_bad += root_stray
+    failures += root_bad
+    if root_ok:
+        info("match the root identity against the one the operator published: one root stands "
+             "for every device key made from the same 24 words")
+    if root_none:
+        info(f"{root_none} signer(s) have a key event that names no root (a key made before root certificates)")
+
     # 5. Verify merkle proofs
     proofs_path = pkg / "anchors" / "proofs.json"
     batches_dir = pkg / "anchors"
@@ -996,9 +1409,11 @@ def main() -> int:
         proofs = json.loads(proofs_path.read_text())
         # Load merkle roots from batches
         batch_roots = {}
+        batch_trees = {}
         for batch_file in batches_dir.glob("batch_*.json"):
             batch = json.loads(batch_file.read_text())
             batch_roots[batch["batch_id"]] = batch["merkle_root"]
+            batch_trees[batch["batch_id"]] = batch.get("merkle_tree", 1)
 
         merkle_ok = 0
         merkle_failed = 0
@@ -1010,14 +1425,34 @@ def main() -> int:
                 continue
             leaf = proof_info["leaf_hex"]
             proof = proof_info["proof"]
-            # Recompute root
-            h = bytes.fromhex(leaf)
-            for step in proof:
-                sib = bytes.fromhex(step["sibling"])
-                if step["side"] == "right":
-                    h = hashlib.sha256(h + sib).digest()
-                else:
-                    h = hashlib.sha256(sib + h).digest()
+            tree = batch_trees.get(batch_id, 1)
+            # Recompute root. A batch uses RFC 6962 (an older one may not):
+            # leaf = SHA-256(0x00 || leaf), node = SHA-256(0x01 || left ||
+            # right), and the sides must fit the leaf's place. The older tree:
+            # node = SHA-256(left || right).
+            h = b""
+            try:
+                if proof_info.get("merkle_tree", 1) != tree:
+                    raise ValueError("the proof and its batch name different trees")
+                if tree == 2:
+                    want = _rfc6962_sides(proof_info["leaf_index"], proof_info["tree_size"])
+                    if [s["side"] for s in proof] != want:
+                        raise ValueError("the sides do not fit the leaf's place")
+                    h = hashlib.sha256(b"\\x00" + bytes.fromhex(leaf)).digest()
+                    for step in proof:
+                        sib = bytes.fromhex(step["sibling"])
+                        pair = h + sib if step["side"] == "right" else sib + h
+                        h = hashlib.sha256(b"\\x01" + pair).digest()
+                elif tree == 1:
+                    h = bytes.fromhex(leaf)
+                    for step in proof:
+                        sib = bytes.fromhex(step["sibling"])
+                        if step["side"] == "right":
+                            h = hashlib.sha256(h + sib).digest()
+                        else:
+                            h = hashlib.sha256(sib + h).digest()
+            except (KeyError, TypeError, ValueError):
+                h = b""
             if h.hex() == expected_root:
                 merkle_ok += 1
             else:
@@ -1030,6 +1465,80 @@ def main() -> int:
             ok(f"merkle proofs verified: {merkle_ok} anchored events")
         if not proofs:
             warn("no anchored events in this package (no merkle proofs)")
+
+    # 5b. Bitcoin: take each finished calendar proof from the batch's
+    # merkle root to the block's merkle root; check the header when it is here
+    def _steps(steps, msg):
+        for s in steps:
+            if s[0] == "append":
+                msg = msg + bytes.fromhex(s[1])
+            elif s[0] == "prepend":
+                msg = bytes.fromhex(s[1]) + msg
+            elif s[0] == "sha256":
+                msg = hashlib.sha256(msg).digest()
+            elif s[0] == "sha1":
+                msg = hashlib.sha1(msg).digest()
+            elif s[0] == "ripemd160":
+                msg = hashlib.new("ripemd160", msg).digest()
+            elif s[0] == "reverse":
+                msg = msg[::-1]
+            elif s[0] == "hexlify":
+                msg = msg.hex().encode("ascii")
+            else:
+                raise ValueError("unknown step " + str(s[0]))
+            if len(msg) > 4096:
+                raise ValueError("a step makes the message too long")
+        return msg
+
+    def _header(header_hex, want_root_hex):
+        header = bytes.fromhex(header_hex)
+        if len(header) != 80:
+            raise ValueError("a block header is 80 bytes")
+        bits = int.from_bytes(header[72:76], "little")
+        exp, mant = bits >> 24, bits & 0x007FFFFF
+        if bits & 0x00800000 or mant == 0 or exp > 32:
+            raise ValueError("the header's difficulty field is not valid")
+        target = mant >> (8 * (3 - exp)) if exp <= 3 else mant << (8 * (exp - 3))
+        top = 0xFFFF << 208
+        if target <= 0 or target > top:
+            raise ValueError("the header's difficulty field is out of range")
+        h = hashlib.sha256(hashlib.sha256(header).digest()).digest()
+        if int.from_bytes(h, "little") > target:
+            raise ValueError("the header's proof-of-work does not hold")
+        if top // target < 10 ** 13:
+            raise ValueError("the header's difficulty is far below Bitcoin's")
+        if header[36:68][::-1].hex() != want_root_hex:
+            raise ValueError("the header does not hold the merkle root the proof ends at")
+        return h[::-1].hex(), int.from_bytes(header[68:72], "little")
+
+    btc_failed = btc_waiting = 0
+    for batch_file in sorted(batches_dir.glob("batch_*.json")):
+        batch = json.loads(batch_file.read_text())
+        found = batch.get("bitcoin_proofs") or []
+        if not found:
+            btc_waiting += 1
+            continue
+        for p in found:
+            try:
+                end = _steps(p["steps"], bytes.fromhex(batch["merkle_root"]))
+                if len(end) != 32 or end[::-1].hex() != p["block_merkle_root"]:
+                    raise ValueError("the steps do not end at the merkle root the proof names")
+                where = "batch %s: Bitcoin block %s" % (batch["batch_id"], p["block_height"])
+                blk = (batch.get("bitcoin_blocks") or {}).get(str(p["block_height"]))
+                if blk:
+                    bhash, btime = _header(blk["header"], p["block_merkle_root"])
+                    ok(where + ", header checked (proof-of-work, merkle root)")
+                    info("block hash " + bhash)
+                    info("block time %d (unix seconds); compare the hash in any explorer or your node" % btime)
+                else:
+                    ok(where + " (its header is not in this package)")
+                    info("look the block up: its merkle root must be " + p["block_merkle_root"])
+            except Exception as e:
+                btc_failed += 1
+                fail("batch %s: Bitcoin proof does not hold: %s" % (batch.get("batch_id"), e))
+    failures += btc_failed
+    if btc_waiting:
+        warn("%d batch(es) have no finished Bitcoin proof here (still at the calendars when this was made)" % btc_waiting)
 
     # 6. Verify artifact content hashes
     artifacts_dir = pkg / "artifacts"
@@ -1071,9 +1580,9 @@ def main() -> int:
     if failures == 0:
         print(f"{GREEN}VERIFICATION SUCCEEDED{RESET}")
         print()
-        print("To verify the Bitcoin anchor (extra step):")
-        print("  See OpenTimestamps receipts in anchors/batch_*.json")
-        print("  Run: ots verify <receipt-data>  (https://opentimestamps.org)")
+        print("Bitcoin: each finished proof above ends at the block it names. That the")
+        print("  block is in the chain is yours to look up (any explorer, or your node).")
+        print("  anchors/batch_<N>.ots holds the same proofs for OpenTimestamps tools.")
         return 0
     else:
         print(f"{RED}VERIFICATION FAILED: {failures} check(s) did not pass{RESET}")

@@ -1,12 +1,12 @@
-"""creative_router (homev2j) — generation siblings of model_router.
+"""creative_router — generation siblings of model_router.
 
 Same house rules, no exceptions: providers are CONFIG (swappable, zero
 code change); keys by ENV-VAR NAME only; every outbound passes the
-egress_guard chokepoint (airgap-complete); every output lands in the
+egress_guard chokepoint, through app/net.py's clients; every output lands in the
 media library and is witnessed into the chain. Cloud generation is a
 disclosed choice — these adapters never run unless configured.
 
-Providers (v1 set, per operator/Harry):
+Providers:
   runway        — video (official dev API; RUNWAY_API_KEY)
   openai_images — image (official Images API; OPENAI_API_KEY)
   gemini_images — image ("nano banana" family; GEMINI_API_KEY)
@@ -64,26 +64,26 @@ def _key(p: dict) -> str:
     k = os.environ.get(p.get("key_env", ""), "").strip()
     if not k:
         raise RuntimeError(
-            f"no key in env {p.get('key_env')} — set it and relaunch "
-            f"(keys live in your environment, never in files)")
+            f"no key for this provider: add {p.get('key_env')} to the .env file in "
+            f"HOM3's folder and start HOM3 again")
     return k
 
 
 def _post(url: str, headers: dict, body: dict, timeout: int = 120) -> dict:
-    from app import egress_guard
+    from app import egress_guard, net
     egress_guard.check(url, why="creative generation")
-    import httpx
-    r = httpx.post(url, headers=headers, json=body, timeout=timeout)
+    with net.guarded_client(timeout=timeout) as client:
+        r = client.post(url, headers=headers, json=body)
     if r.status_code >= 400:
         raise RuntimeError(f"{r.status_code}: {r.text[:300]}")
     return r.json()
 
 
 def _get(url: str, headers: dict, timeout: int = 60) -> dict:
-    from app import egress_guard
+    from app import egress_guard, net
     egress_guard.check(url, why="creative generation poll")
-    import httpx
-    r = httpx.get(url, headers=headers, timeout=timeout)
+    with net.guarded_client(timeout=timeout) as client:
+        r = client.get(url, headers=headers)
     if r.status_code >= 400:
         raise RuntimeError(f"{r.status_code}: {r.text[:300]}")
     return r.json()
@@ -155,10 +155,10 @@ def video_status(task_id: str) -> dict:
     if d.get("status") == "SUCCEEDED":
         urls = d.get("output") or []
         if urls:
-            from app import egress_guard
-            import httpx
+            from app import egress_guard, net
             egress_guard.check(urls[0], why="fetch generated video")
-            r = httpx.get(urls[0], timeout=300)
+            with net.guarded_client(timeout=300) as client:
+                r = client.get(urls[0])
             saved = _save_media(r.content, "mp4", {"provider": "runway",
                                                    "task_id": task_id})
             out.update(saved)

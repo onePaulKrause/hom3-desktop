@@ -1,4 +1,4 @@
-/* HOM3 v4g -- agents/teams manager (Settings) + team pill (run pages).
+/* agents/teams manager (Settings) + team pill (run pages).
    Theme-var accents with safe fallbacks. ASCII-only. */
 .agents{ --ag-acc:var(--lrw-metal,#d9a441); --ag-lo:var(--lrw-metal-lo,#7a5518);
   margin:14px 0; border:1px solid var(--ag-lo); border-radius:10px;
@@ -58,7 +58,7 @@
   text-transform:uppercase; letter-spacing:.14em; font-size:.64rem; }
 .hom3-teampill a{ margin-left:auto; color:inherit; opacity:.7;
   text-decoration:none; }
-/* v4j -- token budget rail */
+/* Token budget rail */
 .ag-budget label{ font-size:.64rem; opacity:.85; display:inline-flex;
   align-items:center; gap:4px; }
 .ag-budget input[type="number"]{ width:88px; font:inherit;

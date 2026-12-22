@@ -1,4 +1,4 @@
-/* HOM3 v3x -- library room: expand/contract with persistence + gentle
+/* Library room: expand/contract with persistence + gentle
    pointer parallax. Vanilla JS, no deps. Reduced-motion and coarse
    pointers get a still room. ASCII-only. */
 (function () {

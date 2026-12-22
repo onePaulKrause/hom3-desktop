@@ -7,9 +7,8 @@ their pubkey to your registry. From that moment, any message that
 verifies against their pubkey is trusted; everything else is treated
 as a stranger.
 
-This module ships the registry only. Transport (LoRa Meshtastic for
-Sprint 4, Broadband Gateway tunneling, etc.) lands in later sprints.
-The data model and the `peer/v1` event emission work today.
+This module holds the registry only: the data model and the `peer/v1`
+events. Transport lives in the Comms modules.
 
 Schema (in logbook.db for forensic isolation alongside other identity
 primitives):
@@ -103,7 +102,7 @@ def add_peer(
             "WHERE pubkey_hex=?",
             (name, trust_level, notes, pk),
         )
-        _emit_peer_event(pk, name, trust_level, "updated")
+        _emit_peer_event(conn, pk, name, trust_level, "updated")
         return {"ok": True, "action": "updated", "pubkey": pk}
 
     conn.execute(
@@ -112,7 +111,7 @@ def add_peer(
            VALUES (?, ?, ?, ?, ?)""",
         (pk, name, notes, trust_level, _now_iso()),
     )
-    _emit_peer_event(pk, name, trust_level, "added")
+    _emit_peer_event(conn, pk, name, trust_level, "added")
     return {"ok": True, "action": "added", "pubkey": pk}
 
 
@@ -126,7 +125,7 @@ def revoke_peer(conn: sqlite3.Connection, pubkey_hex: str) -> dict[str, Any]:
     )
     if cur.rowcount == 0:
         return {"ok": False, "error": "peer not found"}
-    _emit_peer_event(pk, "", "revoked", "revoked")
+    _emit_peer_event(conn, pk, "", "revoked", "revoked")
     return {"ok": True, "action": "revoked", "pubkey": pk}
 
 
@@ -186,11 +185,13 @@ def update_last_seen(
     )
 
 
-def _emit_peer_event(pk: str, name: str, trust_level: str, action: str) -> None:
-    """Emit peer/v1 to the chain. Best-effort."""
+def _emit_peer_event(conn: sqlite3.Connection, pk: str, name: str, trust_level: str, action: str) -> None:
+    """Emit peer/v1 to the chain, on the caller's connection (with
+    the row it is about, not on a second connection that waits for the
+    first). Best-effort."""
     try:
         from app import ops_chain
-        ops_chain.emit("peer/v1", {
+        ops_chain.emit_on(conn, "peer/v1", {
             "action": action,
             "pubkey": pk,
             "name": name,

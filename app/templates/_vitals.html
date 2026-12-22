@@ -1,10 +1,15 @@
 <div class="vitals-row-compact">
     <div class="stat">
         <div class="stat-label">LOCAL MODEL</div>
+        {% if settings.local_model %}
         <div class="stat-value {{ 'ok' if local_online else 'bad' }}">
             {{ '● ONLINE' if local_online else '○ OFFLINE' }}
         </div>
         <div class="stat-sub">last seen {{ local_last_seen }}</div>
+        {% else %}
+        <div class="stat-value">none</div>
+        <div class="stat-sub">name one: LOCAL_MODEL in .env</div>
+        {% endif %}
     </div>
 
     <div class="stat">

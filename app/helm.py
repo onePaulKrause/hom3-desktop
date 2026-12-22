@@ -18,8 +18,8 @@ Three winds, architecturally separate (AZ.MRV+ discipline):
 v1 is the reference-implementation harness: a deterministic synthetic
 replay of the PORT-A -> PORT-B corridor leg (structured test
 scenario, declared as such in the manifest -- never passed off as an
-operational artifact). Live NMEA 2000 ingest lands in the H1 hardening
-phase; this module's batch/seal spine is wire-source-agnostic by design.
+operational artifact). It reads no live instruments; the batches and
+seals do not depend on where the readings come from.
 
 Claims discipline: tamper-evident, not tamper-proof. The ZeroFF verdict
 is OPERATOR-COMPUTED and verifier-adjudicated. ASCII-only.
@@ -606,6 +606,8 @@ def _seal_pending(c: sqlite3.Connection, v: sqlite3.Row,
 
 
 def _merkle(leaves: list[str]) -> str:
+    """The tree older seals were made with (a leaf and a node hashed
+    alike, an odd last entry copied). New seals use _seal_root."""
     if not leaves:
         return hashlib.sha256(b"helm-empty-segment").hexdigest()
     level = [bytes.fromhex(x) for x in leaves]
@@ -615,6 +617,18 @@ def _merkle(leaves: list[str]) -> str:
         level = [hashlib.sha256(level[i] + level[i + 1]).digest()
                  for i in range(0, len(level), 2)]
     return level[0].hex()
+
+
+def _seal_root(leaves: list[str]) -> tuple[str, str]:
+    """A new seal's Merkle root over its batches' sha256s, and the
+    tree it names in the seal's core. RFC 6962 (app/merkle6962.py), as the
+    logbook's anchor batches: a leaf and a node are hashed apart
+    and nothing is copied. While merkle6962.CURRENT names the old tree (a
+    test making an older seal): the old root, and no name."""
+    from app import merkle6962 as m
+    if m.CURRENT == m.V1:
+        return _merkle(leaves), ""
+    return m.root_hex(leaves, m.V2), m.TREE_IDS[m.V2]
 
 
 def _seal_now(c: sqlite3.Connection, v: sqlite3.Row, sim_t: int,
@@ -628,7 +642,7 @@ def _seal_now(c: sqlite3.Connection, v: sqlite3.Row, sim_t: int,
         "SELECT sha FROM helm_batches WHERE voyage=? AND t>=? AND t<? "
         "ORDER BY id", (vid, open_ts + t0_rel, open_ts + sim_t)).fetchall()
     leaves = [r["sha"] for r in rows]
-    root = _merkle(leaves)
+    root, tree = _seal_root(leaves)
     prev = c.execute(
         "SELECT seal_hash, seq FROM helm_seals WHERE voyage=? "
         "ORDER BY seq DESC LIMIT 1", (vid,)).fetchone()
@@ -642,6 +656,8 @@ def _seal_now(c: sqlite3.Connection, v: sqlite3.Row, sim_t: int,
         "merkle_root": root, "prev_seal_hash": prev_hash,
         "n_batches": len(leaves),
     }
+    if tree:                                # Named in the core, so inside seal_hash
+        core["merkle_tree"] = tree
     from app.canonical import canonicalize
     seal_hash = hashlib.sha256(canonicalize(core)).hexdigest()
     witness, bound = _position_witness(open_ts + sim_t, lat, lon)
@@ -667,8 +683,10 @@ def _sources(c: sqlite3.Connection, vid: str, t0: int, t1: int) -> list[str]:
 
 def _position_witness(t: int, lat_e6: int, lon_e6: int) -> tuple[dict, bool]:
     """Position-bound celestial witness at the claimed fix. The sky over
-    the vessel, sealed with the segment. Additive tamper-evidence: if the
-    ephemeris is absent the seal still lands, recording unavailability."""
+    the vessel, sealed with the segment: a record of the sky for the claimed
+    fix and time, not tamper evidence (anyone can compute it for any time and
+    place). If the ephemeris is absent the seal still lands,
+    recording unavailability."""
     try:
         from app import celestial_witness as cw
         w = cw.compute_witness(
@@ -778,6 +796,7 @@ def export_bundle() -> dict[str, Any]:
         from app import db as db_mod
         from app import logbook as lb
         envs: list[dict] = []
+        _pq_rows: list[dict] = []
         with db_mod.connect() as conn:
             for kind in HELM_KINDS:
                 rows = conn.execute(
@@ -787,8 +806,9 @@ def export_bundle() -> dict[str, Any]:
                     p = json.loads(r["payload_json"])
                     if p.get("voyage") != vid:
                         continue
-                    envs.append(lb._reconstruct_envelope_from_row(
-                        {k: r[k] for k in r.keys()}))
+                    _pq_row = {k: r[k] for k in r.keys()}
+                    _pq_rows.append(_pq_row)
+                    envs.append(lb._reconstruct_envelope_from_row(_pq_row))
         seals = c.execute(
             "SELECT * FROM helm_seals WHERE voyage=? ORDER BY seq",
             (vid,)).fetchall()
@@ -796,6 +816,34 @@ def export_bundle() -> dict[str, Any]:
             "SELECT * FROM helm_batches WHERE voyage=? ORDER BY id",
             (vid,)).fetchall()
         from app.canonical import canonicalize
+        # The files first, so the signed manifest can name every one
+        # (members_sha256) and the reader sees a file removed, added or
+        # changed. They go into the zip in the same order as before.
+        members: list[tuple[str, Any]] = []
+        ev_buf = io.StringIO()
+        for e in envs:
+            ev_buf.write(canonicalize(e).decode("utf-8") + "\n")
+        members.append(("events.jsonl", ev_buf.getvalue()))
+        # For a device that signs with ML-DSA-87 too (app/pq_sign.py):
+        # each event's second signature, and the signer's pq-key/v1 entry,
+        # which carries the key. They are files of the bundle like the rest.
+        from app import pq_sign as _pq_sign
+        with db_mod.connect() as conn:
+            _pq_files, _pq_count = _pq_sign.bundle_files(conn, _pq_rows)
+        for _pq_name in sorted(_pq_files):
+            members.append((_pq_name, _pq_files[_pq_name]))
+        for s in seals:
+            shas = [r["sha"] for r in c.execute(
+                "SELECT sha FROM helm_batches WHERE voyage=? AND t>=? "
+                "AND t<? ORDER BY id",
+                (vid, s["t0"], s["t1"])).fetchall()]
+            members.append(("seals/%04d.leaves.json" % s["seq"],
+                            canonicalize(shas)))
+        for b in batches:
+            members.append(("batches/" + b["sha"] + ".json", b["body"]))
+        for f in sorted(_blob_dir(vid).glob("phyto_*.txt")):
+            members.append(("attachments/" + f.name, f.read_bytes()))
+        members.append(("VERIFY.md", _verify_doc()))
         manifest = {
             "format": "helm-bundle/v1",
             "voyage": vid, "name": v["name"], "scenario": v["scenario"],
@@ -807,37 +855,44 @@ def export_bundle() -> dict[str, Any]:
             "seal_seq": [s["seal_hash"] for s in seals],
             "claims": "tamper-evident not tamper-proof; "
                       "zeroff operator-computed verifier-adjudicated",
+            "members_sha256": _members_sha256(members),
         }
+        if _pq_files:
+            # The reader then wants the ML-DSA-87 signatures: on that
+            # many events and on this manifest (manifest.sig.pq)
+            manifest["post_quantum"] = {"alg": _pq_sign.ALG, "signed_events": _pq_count}
         man_bytes = canonicalize(manifest)
         sig_hex, signer_pub = _sign_manifest(man_bytes)
+        _pq_man = None                      # And its ML-DSA-87 signature
+        if _pq_files and sig_hex:
+            from app import ops_chain as _oc
+            _pq_man = _pq_sign.sign_manifest(_oc._get_session_signer(), man_bytes)
         zp = bundle_path(vid)
         with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("manifest.json", man_bytes)
             if sig_hex:
                 z.writestr("manifest.sig", sig_hex)
                 z.writestr("manifest.signer", signer_pub)
-            ev_buf = io.StringIO()
-            for e in envs:
-                ev_buf.write(canonicalize(e).decode("utf-8") + "\n")
-            z.writestr("events.jsonl", ev_buf.getvalue())
-            for s in seals:
-                shas = [r["sha"] for r in c.execute(
-                    "SELECT sha FROM helm_batches WHERE voyage=? AND t>=? "
-                    "AND t<? ORDER BY id",
-                    (vid, s["t0"], s["t1"])).fetchall()]
-                z.writestr("seals/%04d.leaves.json" % s["seq"],
-                           canonicalize(shas))
-            for b in batches:
-                z.writestr("batches/" + b["sha"] + ".json", b["body"])
-            for f in sorted(_blob_dir(vid).glob("phyto_*.txt")):
-                z.writestr("attachments/" + f.name, f.read_bytes())
-            z.writestr("VERIFY.md", _verify_doc())
+            if _pq_man:
+                z.writestr("manifest.sig.pq", _pq_sign.b64(_pq_man))
+            for name, data in members:
+                z.writestr(name, data)
         sha = hashlib.sha256(zp.read_bytes()).hexdigest()
         return {"path": str(zp), "sha256": sha, "events": len(envs),
                 "seals": len(seals), "batches": len(batches),
                 "signed": bool(sig_hex)}
     finally:
         c.close()
+
+
+def _members_sha256(members: list[tuple[str, Any]]) -> str:
+    """One digest over every file of a bundle but the manifest's own
+    three: sha256 of the canonical, name-sorted list of [name, sha256 of
+    the file] (a str is the file as zipfile writes it, UTF-8)."""
+    from app.canonical import canonicalize
+    pairs = sorted([n, hashlib.sha256(d.encode("utf-8") if isinstance(d, str) else d).hexdigest()]
+                   for n, d in members)
+    return hashlib.sha256(canonicalize(pairs)).hexdigest()
 
 
 def _sign_manifest(man_bytes: bytes) -> tuple[str, str]:
@@ -856,13 +911,30 @@ def _verify_doc() -> str:
         "Checks: (1) Ed25519 signature on every event envelope, self-\n"
         "authenticating against the embedded signer pubkey; (2) seal-to-\n"
         "seal hash chain from genesis; (3) Merkle root recompute per seal\n"
-        "from the content-addressed batch files; (4) byte-level absence\n"
+        "from the content-addressed batch files, in the tree the seal\n"
+        "names (merkle_tree 'rfc6962': RFC 6962; an older seal\n"
+        "names none and uses the older tree); (4) byte-level absence\n"
         "of the Layer-02 forecast marker from every member; (5) manifest\n"
-        "detached signature when present.\n\n"
+        "detached signature, required (a bundle exported while locked has\n"
+        "none and fails: export it again while unlocked); (6) one key\n"
+        "signs every event and the manifest; (7) the bundle is the one the\n"
+        "signed manifest describes: its events, seals and batches, and\n"
+        "a digest of every file (an older manifest has none), so a file\n"
+        "removed, added or changed fails; (8) for a device that signs with\n"
+        "ML-DSA-87 (post-quantum) as well as Ed25519: the events' second\n"
+        "signatures (pq/signatures.jsonl), the signer's key entry\n"
+        "(pq/keys.jsonl) and the manifest's second signature\n"
+        "(manifest.sig.pq). The manifest says how many events carry one;\n"
+        "(9) where the signer's key entry names its home's root:\n"
+        "the root's certificate for that key (pq/roots.jsonl), which must\n"
+        "be the one the entry names and carry three signatures that all\n"
+        "check (Ed25519, ML-DSA-87, SLH-DSA-SHA2-256s). The report gives\n"
+        "the root identity.\n\n"
         "Scope note: per-signer logbook prev_hash continuity spans the\n"
         "WHOLE operator chain (other rooms interleave); full chain walk\n"
         "is a database-side verify. The bundle-level guarantee is the\n"
-        "self-authenticating envelopes plus the voyage seal chain.\n\n"
+        "self-authenticating envelopes, the voyage seal chain and the\n"
+        "signed manifest that names the bundle's files.\n\n"
         "Tamper-evident, not tamper-proof. Synthetic-replay bundles say\n"
         "so in the manifest and must never be presented as operational.\n"
     )

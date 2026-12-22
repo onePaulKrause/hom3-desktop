@@ -1,27 +1,21 @@
 """
-Mesh message-carrying (mesh/v1) — home3b. Built against the MOCK transport,
-GATED-OFF until a real transport carries it + Overwatch's final
-message-carrying sign-off (the on-the-wire review).
-
-Overwatch (2026-06-08): "Build the full pipeline now against the mock
-transport, plug-in-ready for LoRa or WiFi. mesh/v1 stays gated-off until
-(a) a real transport carries it and (b) a final message-carrying sign-off."
+Mesh message-carrying (mesh/v1), GATED OFF: a sealed message is too long for
+a LoRa radio's airtime (app/mesh_radio.py).
 
 The pipeline:
-  send:    plaintext -> ENCRYPT (home2v mesh_crypto, session key) ->
+  send:    plaintext -> ENCRYPT (mesh_crypto, session key) ->
            FRAGMENT into transport-MTU chunks -> announce each chunk
   receive: collect chunks -> REASSEMBLE -> DECRYPT (+ AEAD auth) ->
            the recipient reads plaintext
-Content is E2E-encrypted ABOVE the transport (home2v), so it's identical
+Content is E2E-encrypted ABOVE the transport, so it's identical
 over LoRa or WiFi -- the transport moves opaque ciphertext.
 
-Honest residual (Overwatch's required disclosure): content-E2E does NOT
+Honest residual: content-E2E does NOT
 hide traffic analysis -- a passive observer sees sender/timing/size/the
 fragment count. Metadata privacy over a broadcast medium is not provided.
 
 GATE: send_message refuses unless message-carrying is explicitly enabled
-(off by default) -- the final on-the-wire sign-off flips it. This keeps the
-pipeline built + testable (mock) without it going live prematurely.
+(off by default; nothing in HOM3 turns it on).
 """
 from __future__ import annotations
 
@@ -34,15 +28,12 @@ from dataclasses import dataclass, field
 # transport so the same framing works on LoRa AND WiFi.
 FRAGMENT_PAYLOAD_BYTES = 180
 
-# Message-carrying gate: OFF by default. Flipped only after a real transport
-# + Overwatch's final on-the-wire sign-off. (Not a sticky UI toggle — a
-# deliberate enable, like the other gates.)
+# Message-carrying gate: OFF. Nothing in HOM3 turns it on.
 _message_carrying_enabled = {"on": False}
 
 
 def enable_message_carrying(on: bool) -> None:
-    """Flip the message-carrying gate. Stays OFF until a real transport
-    carries it + the final sign-off. Tests enable it explicitly."""
+    """Flip the message-carrying gate. Tests enable it explicitly."""
     _message_carrying_enabled["on"] = bool(on)
 
 
@@ -75,9 +66,9 @@ class Reassembler:
       max_fragments  -- caps fragments within one message (anti-DoS)
       ttl_seconds    -- a partial whose remaining fragments never arrive is
                         evicted. On real LoRa, fragment loss is normal; without
-                        this, every lost fragment leaked a dict entry forever
-                        and a reused msg_id could merge with a stale partial
-                        and silently corrupt a legitimate announcement.
+                        this, every lost fragment would keep a dict entry
+                        forever and a reused msg_id could merge with a stale
+                        partial.
       max_partials   -- caps how many incomplete messages are tracked at once,
                         so a hostile node cannot exhaust memory pre-auth by
                         spamming distinct msg_ids. Oldest is evicted first.
@@ -132,7 +123,7 @@ class Reassembler:
 
 def build_message_fragments(session_key: bytes, plaintext: bytes,
                             msg_id: int | None = None) -> list[bytes]:
-    """ENCRYPT (home2v) then FRAGMENT. Returns the list of fragments to
+    """ENCRYPT then FRAGMENT. Returns the list of fragments to
     announce over the transport. Content is opaque ciphertext on the wire."""
     from app import mesh_crypto
     ct = mesh_crypto.encrypt_message(session_key, plaintext)
@@ -156,12 +147,12 @@ def receive_message(session_key: bytes, reassembler: Reassembler,
 async def send_message(transport, session_key: bytes, plaintext: bytes) -> dict:
     """Full send: gate-check -> encrypt -> fragment -> announce each fragment
     over the transport. GATED: refuses unless message-carrying is enabled
-    (off by default, awaiting the real-transport + final sign-off)."""
+    (off by default)."""
     if not is_message_carrying_enabled():
         return {"ok": False, "error": (
-            "message-carrying is gated OFF -- awaiting a real transport + the "
-            "final on-the-wire sign-off (Overwatch). The pipeline is built + "
-            "mock-tested; it goes live when a transport carries it.")}
+            "message carrying over the radio is off. A sealed message is too "
+            "large for the radio's airtime limit (the Comms page says why); "
+            "presence still goes out.")}
     frags = build_message_fragments(session_key, plaintext)
     sent = 0
     for f in frags:
@@ -174,8 +165,8 @@ async def send_message(transport, session_key: bytes, plaintext: bytes) -> dict:
 
 
 def metadata_residual_disclosure() -> str:
-    """Overwatch's required honest disclosure for the final sign-off."""
-    return ("Content is end-to-end encrypted (home2v). The metadata residual "
+    """What encrypting the content does not hide."""
+    return ("Content is end-to-end encrypted. The metadata residual "
             "is NOT defended: a passive observer of the medium sees the "
             "sender, timing, message size, and fragment count. Content-E2E "
             "does not hide traffic analysis. This is disclosed, not claimed "

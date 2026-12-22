@@ -14,8 +14,8 @@ Signal types (evaluator reads the live source):
   projects         -> number of projects beyond the seeded "default"
   multiagent_runs  -> completed runs whose team has more than one agent
   logbook_kind:K   -> count of signed logbook events of kind K
-  pending          -> defined, but its durable signal is not wired yet; shown
-                      as "coming soon" and never claimable (honest placeholder)
+  pending          -> nothing in this version sets it off; shown as such and
+                      never claimable
 
 Adding an achievement is DATA here. Gear is a gameplay item Ed25519-bound to
 your character; it is NEVER a financial instrument or anything with monetary
@@ -113,7 +113,7 @@ ACHIEVEMENTS: list[dict[str, Any]] = [
         "lore": "When the beacon can speak to the far shore on its own light, "
                 "the crown is yours. The tower is not yet lit.",
         "signal": "pending", "threshold": 1,
-        "how": "Set up streaming (durable signed signal coming soon)",
+        "how": "Not in this version: nothing in HOM3 sets this one off",
         "reward": {"gear": [{"item": "Beacon Crown", "slot": "head",
                              "rarity": "legendary", "ilvl": 25}], "xp": 300},
     },

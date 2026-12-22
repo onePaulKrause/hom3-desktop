@@ -1,5 +1,5 @@
 """
-agents_routes: agents/teams/assignments API + Settings fragment (v4g).
+agents_routes: agents/teams/assignments API + Settings fragment.
 Registered by the apply hook; the boot script mounts the fragment into
 Settings and a team pill onto run pages. ASCII-only.
 """
@@ -148,6 +148,9 @@ def render_fragment() -> str:
         '<link rel="stylesheet" href="/static/css/agents.css">',
         '<section class="agents" id="hom3-agents">',
         '<h2 class="ag-title">Agents</h2>',
+        '<div class="agb-note">This version keeps what you define here and'
+        ' does not run it. Runs use the built-in bots and teams, with the'
+        ' limits you give the run.</div>',
         '<div class="ag-grid">',
         # ---- left column: roster + spawn form ----
         '<div class="ag-col">',
@@ -213,8 +216,6 @@ def render_fragment() -> str:
         'OVERRIDE</button></div>',
         '<div id="agb-overrides"></div>',
         '<div class="agb-meter"><div id="agb-bar"></div></div>',
-        '<div class="agb-note">caps apply to agents and multi-agent'
-        ' runs</div>',
         '</div>',   # ag-budget
         '</div>',   # right col
         '</div>',   # ag-grid

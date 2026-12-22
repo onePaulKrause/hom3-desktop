@@ -1,0 +1,243 @@
+{# In-app device-key ceremony widget. Included by setup.html (step 2b, first
+   run) and settings.html (SIGNING KEY tile). Context via {% with %}:
+   dk_context = 'setup' (default) or 'settings'; dk_rotate_sessions = bool.
+   In Settings, a device that already has a key can REPLACE it (new
+   24 words; the old key signs the handoff, then is revoked and archived).
+   Plain markup on purpose -- the HOM3OS native front end draws this.
+   All server data is rendered via textContent, never innerHTML.
+   Says how the key signs (Ed25519 alone, or with ML-DSA-87): the
+   words come from the server (app/pq_sign.py) and are shown as they are,
+   and so does the key's identity (a hash of both public keys).
+   And the identity of the home's root that certifies the key (three
+   keys from the same 24 words; app/root_sign.py), when it has one.
+   And whether other devices can seal messages to this one (its
+   message key, app/msg_seal.py), in the server's words. #}
+<div id="dk-root" data-context="{{ dk_context|default('setup') }}" data-rotate="{{ '1' if dk_rotate_sessions|default(false) else '0' }}" style="max-width:680px;">
+  <div style="opacity:.7;margin-bottom:6px;">
+    Every logbook entry is signed by this device. The signing key comes from
+    24 words that exist only here and on your paper. You will write them
+    down, then type four of them back. Nothing is written until that check
+    passes. Pen and paper first. No photos, no screenshots.
+  </div>
+  <div id="dk-status" style="margin-bottom:6px;">checking...</div>
+  <div id="dk-signs" style="margin-bottom:6px;opacity:.8;"></div>
+  <div id="dk-identity" style="display:none;font:12px monospace;opacity:.8;margin-bottom:6px;word-break:break-all;"></div>
+  <div id="dk-home-root" style="display:none;font:12px monospace;opacity:.8;margin-bottom:6px;word-break:break-all;"></div>
+  <div id="dk-messages" style="display:none;margin-bottom:6px;opacity:.8;"></div>
+
+  <div id="dk-stage1" style="display:none;">
+    <input id="dk-pin" type="password" inputmode="numeric" placeholder="your PIN (from step 2)"
+      style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
+    <button class="lb-btn" style="padding:7px 14px;cursor:pointer;" onclick="dkBegin()">generate my 24 words</button>
+  </div>
+
+  {% if (dk_context|default('setup')) == 'settings' %}
+  <div id="dk-replace-offer" style="display:none;">
+    <button class="lb-btn" style="padding:7px 14px;cursor:pointer;" onclick="dkReplaceOpen()">replace signing key...</button>
+  </div>
+  <div id="dk-replace" style="display:none;border-left:3px solid #d4c879;padding:6px 10px;margin:6px 0;">
+    <div style="margin-bottom:6px;">
+      <b>Replacing makes a new identity for this device.</b> Your current key
+      signs the handoff to the new one, then it is revoked on your logbook
+      and archived. Your current paper will no longer match this device.
+      Old logbook entries stay valid and verifiable.
+    </div>
+    <input id="dk-rpin" type="password" placeholder="your office PIN"
+      style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
+    <div id="dk-oldpin-row" style="display:none;margin-top:6px;">
+      <div style="opacity:.8;margin-bottom:4px;">Your current key opens with a different PIN. Enter the PIN it was made with:</div>
+      <input id="dk-oldpin" type="password" placeholder="PIN your current key was made with"
+        style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
+    </div>
+    <div style="margin-top:6px;">
+      <button class="lb-btn" style="padding:7px 14px;cursor:pointer;" onclick="dkBegin()">generate 24 new words</button>
+      <button class="lb-btn" style="padding:7px 14px;cursor:pointer;margin-left:6px;opacity:.7;" onclick="dkReplaceCancel()">cancel</button>
+    </div>
+  </div>
+  {% endif %}
+
+  <div id="dk-stage2" style="display:none;">
+    <div style="margin:6px 0;"><b>WRITE THESE DOWN - in order, one per line, printed letters.</b></div>
+    <ol id="dk-words" style="font:15px monospace;line-height:1.6;padding-left:2.2em;"></ol>
+    <div style="opacity:.7;margin:6px 0;">Number them. Check spelling twice. They will disappear from this screen when you continue.</div>
+    <button class="lb-btn" style="padding:7px 14px;cursor:pointer;" onclick="dkWritten()">I have written all 24 down</button>
+  </div>
+
+  <div id="dk-stage3" style="display:none;">
+    <div style="margin:6px 0;"><b>From your paper, type the requested words:</b></div>
+    <div id="dk-checks"></div>
+    <button id="dk-confirm-btn" class="lb-btn" style="padding:7px 14px;cursor:pointer;margin-top:6px;" onclick="dkConfirm()">confirm and create my signing key</button>
+  </div>
+
+  <div id="dk-done" style="display:none;">
+    <div style="color:#7dd87d;"><b id="dk-done-title">Signing key created.</b></div>
+    <div style="font:12px monospace;opacity:.8;margin-top:4px;">device pubkey: <span id="dk-pub"></span></div>
+    <div style="font:12px monospace;opacity:.8;margin-top:4px;">signs with: <span id="dk-done-signs"></span></div>
+    <div id="dk-done-note" style="opacity:.8;margin-top:4px;"></div>
+    {% if (dk_context|default('setup')) == 'settings' %}
+    <div style="opacity:.7;margin-top:6px;">Seal the paper somewhere safe. Re-enter at the office door to continue.</div>
+    <a href="/room/office/unlock?next=/settings" class="lb-btn" style="display:inline-block;padding:8px 18px;margin-top:8px;text-decoration:none;">re-enter at the office door</a>
+    {% else %}
+    <div style="opacity:.7;margin-top:6px;">Seal the paper somewhere safe. Enter your PIN at the door to wake the key.</div>
+    <a href="/room/office/unlock?next=/" class="lb-btn" style="display:inline-block;padding:8px 18px;margin-top:8px;text-decoration:none;">unlock and enter HOM3</a>
+    {% endif %}
+  </div>
+
+  <div id="dk-msg" style="color:#d4c879;margin-top:4px;"></div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var token = null, challenge = [], mode = 'create';
+  function $(id){ return document.getElementById(id); }
+  function show(id, on){ var e=$(id); if(e) e.style.display = on ? 'block' : 'none'; }
+  function msg(t, ok){ var m=$('dk-msg'); m.style.color = ok ? '#7dd87d' : '#d4c879'; m.textContent = t || ''; }
+  function rotate(){ var r=$('dk-root'); return !!(r && r.getAttribute('data-rotate') === '1'); }
+  function inSettings(){ var r=$('dk-root'); return !!(r && r.getAttribute('data-context') === 'settings'); }
+  function val(id){ var e=$(id); return e ? e.value : ''; }
+  function pinValue(){
+    if(mode === 'replace') return val('dk-rpin');
+    return val('dk-pin') || (window._setupPin || '');
+  }
+  function base(){ return mode === 'replace' ? '/api/setup/device_key/replace/' : '/api/setup/device_key/'; }
+  // How the key signs, in the server's words
+  function signs(g, present){
+    var el = $('dk-signs');
+    if(!el) return;
+    var idl = $('dk-identity');
+    if(idl){
+      // the key's identity: a hash of both public keys, for others to compare
+      var fp = (g && present && g.fingerprint) ? String(g.fingerprint) : '';
+      idl.textContent = fp ? 'identity (both keys): ' + fp : '';
+      idl.style.display = fp ? 'block' : 'none';
+    }
+    var rl = $('dk-home-root');
+    if(rl){
+      // The home's root, made from the same 24 words, that certifies this key
+      var root = (g && present && g.root) ? String(g.root) : '';
+      rl.textContent = root ? 'home root (' + String(g.root_text || 'three keys') + '; certifies this key): ' + root : '';
+      rl.style.display = root ? 'block' : 'none';
+    }
+    var ml = $('dk-messages');
+    if(ml){
+      // Whether other devices can seal messages to this one, in the server's words
+      var mt = (g && g.messages) ? String(g.messages) : '';
+      ml.textContent = mt;
+      ml.style.display = mt ? 'block' : 'none';
+    }
+    if(!g || !g.text){ el.textContent = ''; return; }
+    el.textContent = (present ? 'Signs with: ' + g.text + '. ' : '') + (g.note || '');
+  }
+  function hideAll(){ ['dk-stage1','dk-stage2','dk-stage3','dk-replace','dk-replace-offer','dk-done'].forEach(function(i){ show(i, false); }); }
+
+  window.dkStatus = async function(){
+    try{
+      var r = await fetch('/api/setup/device_key/status', {credentials:'same-origin', cache:'no-store'});
+      var d = await r.json();
+      var s = $('dk-status');
+      if(!d.ok){ s.textContent = d.error || d.detail || 'status unavailable'; return; }
+      signs(d.signatures, !!d.key_present);
+      if(d.key_present){
+        s.style.color = '#7dd87d'; s.textContent = 'signing key present on this device';
+        hideAll();
+        if(inSettings() && d.can_replace) show('dk-replace-offer', true);
+        return;
+      }
+      if(!d.pin_set){ s.style.color = '#d4c879'; s.textContent = 'set your PIN first (step 2), then come back here'; show('dk-stage1', false); return; }
+      s.style.color = ''; s.textContent = 'no signing key yet';
+      mode = 'create';
+      show('dk-stage1', true);
+      if(window._setupPin && $('dk-pin') && !$('dk-pin').value) $('dk-pin').value = window._setupPin;
+    }catch(e){ $('dk-status').textContent = 'status check failed'; }
+  };
+
+  window.dkReplaceOpen = function(){
+    mode = 'replace'; msg('');
+    show('dk-replace-offer', false); show('dk-replace', true);
+  };
+  window.dkReplaceCancel = function(){
+    mode = 'create'; token = null; msg('');
+    show('dk-replace', false); show('dk-oldpin-row', false);
+    if($('dk-oldpin')) $('dk-oldpin').value = '';
+    if($('dk-rpin')) $('dk-rpin').value = '';
+    show('dk-replace-offer', true);
+  };
+
+  window.dkBegin = async function(){
+    var p = pinValue();
+    if(!p){ msg('enter your PIN'); return; }
+    var body = {pin:p};
+    if(mode === 'replace' && val('dk-oldpin')) body.old_key_pin = val('dk-oldpin');
+    msg(mode === 'replace' ? 'checking your current key...' : 'generating...');
+    try{
+      var r = await fetch(base() + 'begin', {method:'POST', credentials:'same-origin', cache:'no-store',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      var d = await r.json();
+      if(!r.ok || !d.ok){
+        if(d.need_old_key_pin) show('dk-oldpin-row', true);
+        msg(d.error || d.detail || 'could not begin'); return;
+      }
+      token = d.token; challenge = d.challenge || [];
+      var ol = $('dk-words'); ol.textContent = '';
+      (d.words || []).forEach(function(w){ var li = document.createElement('li'); li.textContent = w; ol.appendChild(li); });
+      show('dk-stage1', false); show('dk-replace', false); show('dk-stage2', true); msg('');
+    }catch(e){ msg('request failed'); }
+  };
+
+  window.dkWritten = function(){
+    var ol = $('dk-words'); ol.textContent = '';      // words leave the screen
+    var box = $('dk-checks'); box.textContent = '';
+    challenge.forEach(function(idx){
+      var row = document.createElement('div'); row.style.margin = '4px 0';
+      var lab = document.createElement('label'); lab.textContent = 'word #' + (idx + 1) + ': ';
+      var inp = document.createElement('input'); inp.type = 'text'; inp.autocomplete = 'off';
+      inp.setAttribute('data-idx', String(idx));
+      inp.style.cssText = 'background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 9px;font:14px monospace;';
+      row.appendChild(lab); row.appendChild(inp); box.appendChild(row);
+    });
+    $('dk-confirm-btn').textContent = (mode === 'replace') ? 'confirm and replace my signing key' : 'confirm and create my signing key';
+    show('dk-stage2', false); show('dk-stage3', true);
+  };
+
+  window.dkConfirm = async function(){
+    var p = pinValue(); if(!p){ msg('enter your PIN'); return; }
+    var answers = {};
+    var inputs = $('dk-checks').querySelectorAll('input[data-idx]');
+    for(var i = 0; i < inputs.length; i++){ answers[inputs[i].getAttribute('data-idx')] = inputs[i].value; }
+    var body = {token:token, pin:p, answers:answers, rotate_sessions:rotate()};
+    if(mode === 'replace' && val('dk-oldpin')) body.old_key_pin = val('dk-oldpin');
+    msg('checking your paper and making your keys (a few seconds)...');
+    try{
+      var r = await fetch(base() + 'confirm', {method:'POST', credentials:'same-origin', cache:'no-store',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      var d = await r.json();
+      if(!r.ok || !d.ok){
+        msg(d.error || d.detail || 'verification failed');
+        if(d.state === 'aborted' || d.state === 'expired'){
+          token = null; show('dk-stage3', false);
+          show(mode === 'replace' ? 'dk-replace' : 'dk-stage1', true);
+        }
+        return;
+      }
+      $('dk-pub').textContent = d.device_pubkey_hex || '';
+      if($('dk-done-signs')) $('dk-done-signs').textContent = (d.signatures && d.signatures.text) || '';
+      signs(d.signatures, true);
+      var st = $('dk-status');               // the line above no longer reads "no signing key yet"
+      if(st){ st.style.color = '#7dd87d'; st.textContent = 'signing key present on this device'; }
+      if(mode === 'replace'){
+        $('dk-done-title').textContent = 'Signing key replaced.';
+        $('dk-done-note').textContent = 'Old key ' + String(d.old_pubkey_hex || '').slice(0, 16) +
+          '... signed the handoff and is revoked on your logbook. Archived at: ' + (d.archive || '(see data/key-archive)');
+        msg('new key ' + (d.signer === 'awake' ? 'is signing now' : 'is stored; it wakes at the office door'), true);
+      } else {
+        var lb = d.logbook || {};
+        msg(lb.registered ? 'registered with your logbook' : (lb.error || ''), !!lb.registered);
+      }
+      show('dk-stage3', false); show('dk-done', true);
+      token = null;
+    }catch(e){ msg('request failed'); }
+  };
+
+  window.dkStatus();
+})();
+</script>

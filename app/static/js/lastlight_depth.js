@@ -1,4 +1,4 @@
-/* HOM3 v4k -- LastLight DEPTH CODEX.
+/* LastLight DEPTH CODEX.
    Detailed weapons (each with a UNIQUE MOVE), items, and characters,
    authored at the x10 combat scale. Three duties, all additive:
      1. Publish window.LastLightDepth -- a clean registry the engine
@@ -16,7 +16,7 @@
   "use strict";
 
   var DEPTH = {
-    version: "v4k",
+    version: "1",
     scale: "x10",
     weapons: [
       { id: "lantern-hook", name: "Lantern Hook", class: "one-hand",
@@ -302,8 +302,7 @@
   }
 
   // ---- 3) codex panel below the stage ----
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
 
   function card(w) {
     var mv = w.move ? ('<div class="cx-move"><b>' + esc(w.move.name) +
@@ -311,7 +310,7 @@
       '<div>' + esc(w.move.effect) + '</div>' +
       '<div class="cx-lore">' + esc(w.move.lore) + '</div></div>') : "";
     var dmg = (typeof w.damage === "number") ?
-      '<span class="cx-stat">DMG ' + w.damage + '</span>' : "";
+      '<span class="cx-stat">DMG ' + H3E(w.damage) + '</span>' : "";
     var eff = w.effect ? '<div>' + esc(w.effect) + '</div>' : "";
     var bond = w.bond ? '<div>' + esc(w.bond) + '</div>' : "";
     return '<div class="cx-card cx-' + esc(w.rarity ||

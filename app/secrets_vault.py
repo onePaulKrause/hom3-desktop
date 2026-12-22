@@ -1,14 +1,7 @@
 """
-Encrypted secrets vault -- PIN-wrapped at-rest key (v6r).
+Encrypted secrets vault -- PIN-wrapped at-rest key.
 
-WHAT CHANGED AND WHY (v6r security fix, operator-blessed):
-The previous design stored the AES master key in PLAINTEXT in .env
-(SECRETS_MASTER_KEY, derived sha256(seed+salt) with a hardcoded default
-seed). Ciphertext was encrypted at rest; the key to it was not -- a lock
-with the key taped to the door. On a compromised machine every stored
-credential was effectively readable.
-
-NEW SCHEME (envelope encryption, keystore parity):
+SCHEME (envelope encryption, keystore parity):
   - A random 32-byte Vault Data Key (VDK) encrypts every secret row
     (AES-256-GCM, per-row 12-byte nonce, format unchanged: b64(nonce||ct)).
   - The VDK itself is stored ONLY wrapped: Argon2id(PIN, salt) -> AES-GCM,
@@ -19,7 +12,8 @@ NEW SCHEME (envelope encryption, keystore parity):
   - Locked vault => every operation FAILS CLOSED with an honest reason.
     There is no fallback key, no env var, no weak mode.
 
-MIGRATION (runs automatically at first PIN unlock after this update):
+MIGRATION from a version that kept its key in .env (runs automatically at
+the first PIN unlock):
   1. snapshot data/secrets.db -> data/secrets.db.pre-rekey-<ts> (0600)
   2. decrypt EVERY row with the legacy .env key; any failure aborts the
      whole migration with the legacy key left intact (never brick)
@@ -161,8 +155,8 @@ def vault_status() -> dict:
 
 def on_pin_unlock(pin: str) -> dict:
     """Called wherever the room:office PIN is successfully verified.
-    Unwraps the VDK; on first unlock after the v6r update, migrates the
-    legacy .env-keyed vault. Fresh installs get their VDK provisioned here.
+    Unwraps the VDK; on the first unlock after an update from an
+    older version, migrates a legacy .env-keyed vault. Fresh installs get their VDK provisioned here.
     NEVER raises -- returns {ok, ...} so a vault problem cannot block the
     room unlock itself."""
     global _SESSION_VDK
@@ -317,7 +311,7 @@ def _migrate_legacy(pin: str) -> dict:
     try:
         r = add_secret(name=LEGACY_MEDIA_KEY_NAME, kind="internal",
                        value=legacy_media,
-                       note="carried through v6r re-key so pre-existing "
+                       note="carried through a re-key so pre-existing "
                             "encrypted media stays readable; new media uses "
                             "the PIN-wrapped key")
         if not r.get("ok") and "already exists" not in str(r.get("error")):
@@ -345,12 +339,11 @@ def _migrate_legacy(pin: str) -> dict:
 
 
 # =============================================================================
-# Back-compat shims (old API, no callers found in-tree; kept so nothing
-# external breaks -- and they can never reintroduce the hole)
+# Back-compat shims (old API; kept so nothing external breaks)
 # =============================================================================
 
 def ensure_master_key(seed: str = "") -> tuple[str, bool]:
-    """LEGACY SHIM. Never generates or writes key material anymore. If a
+    """LEGACY SHIM. Never generates or writes key material. If a
     legacy key is still present it just reports that migration is pending."""
     if _get_env_var(LEGACY_ENV_KEY) is not None:
         db.log_event("system", "info",

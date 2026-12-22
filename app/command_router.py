@@ -1,11 +1,10 @@
 """
-Command layer — CommandRouter (home3k, C1). Built to Overwatch's ruling
-(2026-06-09): dispatcher-not-authority. The router ROUTES a typed command to
+Command layer — CommandRouter: a dispatcher, not an authority. The router ROUTES a typed command to
 the GATED entry point a human would hit; it concentrates no authority and
 adds no bypass. "Prepares everything, signs nothing" is the command-layer
 law — made STRUCTURAL by the four sharpenings, not just described.
 
-The four sharpenings (Overwatch), all enforced here:
+The four sharpenings, all enforced here:
 
   1. GATED-ENTRY-POINT, NOT PRIMITIVE. Each verb routes to the gated entry
      point (the path a human hits), NEVER a lower-level un-gated function.

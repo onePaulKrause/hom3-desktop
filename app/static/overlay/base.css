@@ -1,4 +1,4 @@
-/* HOM3 overlay base tokens (v5a)
+/* HOM3 overlay base tokens
  * Loaded on every profile. Inherits the app theme when it defines the
  * common vars (--accent, --bg, --fg, --surface); dark neutral fallbacks
  * sit under the nautical/cyber themes without clashing with corporate.

@@ -24,7 +24,7 @@
     }
     .transport-section .head h2 {
         margin: 0; font-size: 15px; font-weight: 600;
-        /* v6k: the .head block is a hardcoded near-black (#181826) on
+        /* The .head block is a hardcoded near-black (#181826) on
            EVERY theme, but this h2 had no color -- so it inherited
            --ink, which on the light corporate palette is dark navy.
            Navy on near-black = invisible section titles (Outbox, LoRa
@@ -121,13 +121,17 @@
 <div class="comms-page">
     <h1>COM — Communications</h1>
     <p class="lede">
-        Cross-Home signed messaging. One substrate (Ed25519-signed JSON), multiple transports.
-        Trusted Peers, Broadband Gateway, and Sneakernet (USB carry) are <em>functional</em>;
-        LoRa/Meshtastic is hardware-ready (see the Mesh section); Satellite lights up last.
+        Signed messages between HOM3 devices: one format, several ways to send it. A message to
+        a peer whose contact card is here is sealed to that peer's device and signed with two keys;
+        to any other peer it is signed and travels readable. The first section says which, peer by peer.
+        Direct, WiFi mesh and USB carry send these messages. A LoRa radio carries presence only,
+        and an Iridium modem carries entry headers only; each needs its hardware.
     </p>
 
+    {% include "_sealed_comms.html" %}
+
     <!-- ============================================================== -->
-    <!-- COMPOSE (home1g: unified at top with send-method toggle)        -->
+    <!-- COMPOSE (unified at top with send-method toggle)        -->
     <!-- ============================================================== -->
     <div class="transport-section" style="border-left: 3px solid #d4c79a;">
         <div class="head">
@@ -137,7 +141,7 @@
         <div class="body">
             <p class="composes">
                 Choose a send method; the message is signed and routed accordingly.
-                Existing per-transport composers below remain available for reference.
+                The sections below send by one method each.
             </p>
 
             <div class="send-form">
@@ -179,7 +183,7 @@
                     <label style="display:flex; align-items:center; gap:5px; padding:6px 10px;
                                   background:#1a1a2e; border:1px solid #2a2a3a; border-radius:3px;
                                   cursor:pointer; font-size:11px;"
-                           title="Email via IdentityTrusts (preferred over Protonmail when available)">
+                           title="A second e-mail account linked in Settings, here named IdentityTrusts">
                         <input type="radio" name="compose-method" value="email-it"
                                onchange="updateComposeMethod()">
                         Email · IdentityTrusts
@@ -187,7 +191,7 @@
                     <label style="display:flex; align-items:center; gap:5px; padding:6px 10px;
                                   background:#1a1a2e; border:1px solid #2a2a3a; border-radius:3px;
                                   cursor:pointer; font-size:11px;"
-                           title="Email via your standard provider (fallback when IdentityTrusts isn't available)">
+                           title="Email through the standard account linked in Settings">
                         <input type="radio" name="compose-method" value="email-std"
                                onchange="updateComposeMethod()">
                         Email · Standard provider
@@ -195,14 +199,14 @@
                     <label style="display:flex; align-items:center; gap:5px; padding:6px 10px;
                                   background:#1a1a2e; border:1px solid #2a2a3a; border-radius:3px;
                                   cursor:pointer; font-size:11px; opacity:0.45;"
-                           title="LoRa transport — hardware-ready; needs a Meshtastic radio">
+                           title="LoRa carries presence only: a sealed message is too long for it">
                         <input type="radio" name="compose-method" value="lora" disabled>
-                        LoRa (needs radio)
+                        LoRa (presence only)
                     </label>
                     <label style="display:flex; align-items:center; gap:5px; padding:6px 10px;
                                   background:#1a1a2e; border:1px solid #2a2a3a; border-radius:3px;
                                   cursor:pointer; font-size:11px;"
-                           title="WiFi/LAN mesh — HOME-to-HOME on the same local network, no radio needed. Same encrypted envelope as LoRa; content E2E-encrypted. Configure the peer Home's LAN address in Settings.">
+                           title="WiFi mesh: the message Direct makes (sealed when the peer's contact card is here), sent to the peer's LAN door on this network. Each device opens its own LAN door in its WiFi Mesh section.">
                         <input type="radio" name="compose-method" value="wifi-mesh"
                                onchange="updateComposeMethod()">
                         WiFi mesh (LAN)
@@ -210,7 +214,7 @@
                     <label style="display:flex; align-items:center; gap:5px; padding:6px 10px;
                                   background:#1a1a2e; border:1px solid #2a2a3a; border-radius:3px;
                                   cursor:pointer; font-size:11px;"
-                           title="Sneakernet — sign a message bundle, carry it on USB, import + verify on the other Home. Zero network, fully sovereign.">
+                           title="Sneakernet — sign a message bundle, carry it on USB, import + verify on the other HOM3. Zero network, fully sovereign.">
                         <input type="radio" name="compose-method" value="sneakernet"
                                onchange="updateComposeMethod()">
                         Sneakernet (USB carry)
@@ -218,9 +222,9 @@
                     <label style="display:flex; align-items:center; gap:5px; padding:6px 10px;
                                   background:#1a1a2e; border:1px solid #2a2a3a; border-radius:3px;
                                   cursor:pointer; font-size:11px; opacity:0.45;"
-                           title="Satellite (Iridium/Starlink) — scaffolded, not yet active">
+                           title="Satellite (Iridium): not available from this form">
                         <input type="radio" name="compose-method" value="sat" disabled>
-                        Satellite (Sprint 5+)
+                        Satellite (not available)
                     </label>
                 </div>
 
@@ -240,6 +244,13 @@
                         {% endfor %}
                     </select>
                 </div>
+                <div id="compose-recipient-lan" class="compose-recipient" style="display:none; margin-top:6px;">
+                    <div style="font-size:11px; color:var(--ink-dim); margin-bottom:3px;">The peer's LAN door (host:port)</div>
+                    <input type="text" id="compose-lan" maxlength="64" placeholder="192.168.1.50:59110"
+                           style="width:100%; padding:7px; background:#0e0e16; box-sizing:border-box;
+                                  border:1px solid #2a2a3a; color:#d8d8d8; font-family:monospace;">
+                    <div id="compose-lan-note" style="font-size:10px; color:var(--ink-dim); margin-top:3px;"></div>
+                </div>
                 <div id="compose-recipient-email" class="compose-recipient" style="display:none;">
                     <div style="font-size:11px; color:var(--ink-dim); margin-bottom:3px;">Recipient email</div>
                     <input type="email" id="compose-email-to" placeholder="recipient@example.com"
@@ -255,7 +266,7 @@
                                  border:1px solid #2a2a3a; color:#d8d8d8;
                                  margin-top:8px; font-family:inherit; box-sizing:border-box;"></textarea>
 
-                <!-- home3c: attach a Library artifact (searchable) -->
+                <!-- Attach a Library artifact (searchable) -->
                 <div id="compose-attach-row" style="display:none; margin-top:8px; font-size:11px;">
                     <span style="color:var(--ink-dim);">Attach from Library:</span>
                     <input id="compose-attach-search" type="text" placeholder="search artifacts by title/kind…"
@@ -280,7 +291,7 @@
     </div>
 
     <!-- ============================================================== -->
-    <!-- INBOX (home1g: moved here, right below Compose)                  -->
+    <!-- INBOX (moved here, right below Compose)                  -->
     <!-- ============================================================== -->
     <div class="transport-section">
         <div class="head">
@@ -293,7 +304,7 @@
             {% if inbox %}
                 <div class="listing">
                     {% for m in inbox %}
-                        <div class="listing-row" style="{% if m.is_read == 0 %}background: #1a1a2a;{% endif %}">
+                        <div class="listing-row" data-mid="{{ m.message_id }}" data-dir="in" style="{% if m.is_read == 0 %}background: #1a1a2a;{% endif %}">
                             <div style="flex: 1;">
                                 <strong>{{ m.sender_name }}</strong>
                                 <span class="pubkey">{{ m.sender_pubkey[:12] }}…</span>
@@ -324,10 +335,18 @@
         const isEmail = (m === 'email-it' || m === 'email-std');
         if (attachRow) attachRow.style.display = isEmail ? 'block' : 'none';
         if (isEmail) loadComposeAttachables();
+        const lanDiv = document.getElementById('compose-recipient-lan');
+        if (lanDiv) lanDiv.style.display = (m === 'wifi-mesh') ? '' : 'none';
         if (m === 'peer') {
             peerDiv.style.display = '';
             emailDiv.style.display = 'none';
             hint.textContent = 'Direct: signed envelope POSTed to the peer\u2019s gateway.';
+        } else if (m === 'wifi-mesh') {
+            // The message Direct makes, to the peer's LAN door
+            peerDiv.style.display = '';
+            emailDiv.style.display = 'none';
+            hint.textContent = 'WiFi mesh: the message Direct makes, to the peer\u2019s LAN door on this network.';
+            if (window.lanDoorFillCompose) window.lanDoorFillCompose();
         } else if (m === 'email-it') {
             peerDiv.style.display = 'none';
             emailDiv.style.display = '';
@@ -407,7 +426,8 @@
             for (var i = 0; i < sel.options.length; i++) {
                 var tr = sel.options[i].getAttribute('data-trust');
                 if (!tr) continue;
-                var ok = (t === 'family') ? (tr === 'family') : (t === 'peer') ? (tr === 'family' || tr === 'peer') : false;
+                // The trust ring's levels are family, trusted and known (app/peers.py)
+                var ok = (t === 'family') ? (tr === 'family') : (t === 'peer') ? (tr === 'family' || tr === 'trusted' || tr === 'known') : false;
                 sel.options[i].style.display = ok ? '' : 'none';
                 if (!ok && sel.options[i].selected) sel.selectedIndex = 0;
             }
@@ -485,10 +505,31 @@
             try {
                 var m = JSON.parse(raw);
                 if (!m.media || !m.media.dataurl) return;
-                var html = m.text ? ('<div>' + m.text.replace(/</g, '&lt;') + '</div>') : '';
-                if (m.media.type === 'image') html += '<img src="' + m.media.dataurl + '" style="max-width:240px; border:1px solid var(--border); margin-top:4px;">';
-                else html += '<video controls src="' + m.media.dataurl + '" style="max-width:240px; margin-top:4px;"></video>';
-                el.innerHTML = html;
+                // Built as nodes, never as HTML text. The words and the media
+                // address come from whoever sent the message: they are shown, not run.
+                var isImage = (m.media.type === 'image');
+                var src = String(m.media.dataurl);
+                var good = isImage ? /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(src)
+                                   : /^data:video\/webm;base64,[A-Za-z0-9+\/=]+$/.test(src);
+                el.textContent = '';
+                if (m.text) {
+                    var words = document.createElement('div');
+                    words.textContent = String(m.text);
+                    el.appendChild(words);
+                }
+                if (!good) {
+                    var skipped = document.createElement('div');
+                    skipped.style.color = 'var(--ink-dim)';
+                    skipped.textContent = '[media not shown: it is not a picture or clip of a kind this page makes]';
+                    el.appendChild(skipped);
+                    return;
+                }
+                var shown = document.createElement(isImage ? 'img' : 'video');
+                if (!isImage) shown.controls = true;
+                shown.style.cssText = isImage ? 'max-width:240px; border:1px solid var(--border); margin-top:4px;'
+                                              : 'max-width:240px; margin-top:4px;';
+                shown.src = src;
+                el.appendChild(shown);
             } catch (e) { }
         });
     }
@@ -515,23 +556,36 @@
         }
         btn.disabled = true;
         try {
-            if (method === 'peer') {
+            if (method === 'peer' || method === 'wifi-mesh') {
                 const recipient = document.getElementById('compose-peer-select').value;
                 if (!recipient) {
                     result.style.color = '#c97979';
                     result.textContent = 'Pick a recipient peer.';
                     return;
                 }
-                // Same endpoint as the existing per-transport peer send.
+                // WiFi mesh sends the same message to the peer's LAN door
+                const req = { recipient_pubkey: recipient, body: body };
+                if (method === 'wifi-mesh') {
+                    const lanField = document.getElementById('compose-lan');
+                    req.lan = lanField ? lanField.value.trim() : '';
+                    if (!req.lan) {
+                        result.style.color = '#c97979';
+                        result.textContent = 'Give the peer\u2019s LAN door address (host:port).';
+                        return;
+                    }
+                }
+                // Same endpoint as the Trusted Peers section below.
                 const r = await fetch('/api/comms/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ recipient_pubkey: recipient, body: body }),
+                    body: JSON.stringify(req),
                 });
                 const data = await r.json();
                 if (r.ok && data.ok) {
-                    result.style.color = '#79e08f';
-                    result.textContent = 'Queued for peer (envelope_id: ' + (data.envelope_id || '?') + ').';
+                    // Say how it went: sealed, or signed and readable on the way
+                    result.style.color = (data.how === 'sealed') ? '#79e08f' : '#d4c879';
+                    result.textContent = 'Queued for the peer: ' + (data.how_text || 'signed') +
+                        (data.how_why ? ' (' + data.how_why + ')' : '') + '.';
                     document.getElementById('compose-body').value = '';
                 } else {
                     result.style.color = '#c97979';
@@ -545,7 +599,7 @@
                     result.textContent = 'Recipient email required.';
                     return;
                 }
-                // Endpoint will exist when IdentityTrusts / standard email integration ships.
+                // Sent through the account linked in Settings.
                 const attachIds = Array.from(
                     document.getElementById('compose-attach-select').selectedOptions || []
                 ).map(o => o.value).filter(Boolean);
@@ -572,6 +626,12 @@
                     result.style.color = '#c97979';
                     result.textContent = 'Failed: ' + (data.detail || data.error || 'unknown');
                 }
+            } else {
+                // Never a Send that does nothing and says nothing
+                result.style.color = '#d4c879';
+                result.textContent = (method === 'sneakernet')
+                    ? 'Nothing was sent. A USB bundle is made in the Sneakernet section below.'
+                    : 'Nothing was sent: Compose sends by Direct, WiFi mesh and Email. This page does not send a message this way.';
             }
         } catch (e) {
             result.style.color = '#c97979';
@@ -593,14 +653,16 @@
         </div>
         <div class="body">
             <div style="font-size:12px; color:var(--ink);">
-                Both Homes online, fast, internet-dependent. Recipient resolves from your trust ring.
+                Fast, and both devices must be online. The recipient comes from your trust ring.
             </div>
             <div id="info-peers" class="info-pop">
                 Signs a <code>message/v1</code> envelope with your device sub-key, POSTs it
                 to the peer's registered gateway URL, received via
-                <code>/api/comms/gateway/receive</code> on the other end. Carries a plain-text
-                body (≤1MB), sender pubkey, recipient pubkey, and signature. Attachments use a
-                separate path.
+                <code>/api/comms/gateway/receive</code> on the other end. To a peer whose contact
+                card is here, the body (up to 1MB) is sealed to that peer's message key and the
+                envelope carries two signatures (Ed25519 and ML-DSA-87). To a peer without a card
+                the body is plain text that anyone on the path can read, with the sender pubkey,
+                recipient pubkey, and signature. Attachments use a separate path.
             </div>
 
             <div class="send-form">
@@ -642,7 +704,7 @@
                 </div>
             {% else %}
                 <div style="font-size: 11px; color: var(--ink-dim); margin-top: 8px;">
-                    No peers in trust ring yet.  Add one via <code>POST /api/peers</code>.
+                    No peers in trust ring yet.  Add a peer's contact card in the first section of this page.
                 </div>
             {% endif %}
         </div>
@@ -662,10 +724,12 @@
                 Reach a peer whose URL you know directly (you supply the destination).
             </div>
             <div id="info-gateway" class="info-pop">
-                Same protocol + envelope as Trusted Peers, but you provide the URL instead
-                of picking from your ring — useful for ad-hoc known URLs. The recipient still
-                verifies your signature against THEIR trust ring: they only accept your
-                message if you're already on their list.
+                Same protocol as Trusted Peers, but you provide the URL instead of picking
+                from your ring: useful for ad-hoc known URLs. A message sent this way names no
+                peer, so it is never sealed: it is signed, and anyone on the path can read it.
+                To seal, add the peer's contact card and send from Compose or Trusted Peers.
+                The recipient still verifies your signature against THEIR trust ring: they only
+                accept your message if you're already on their list.
             </div>
 
             <div class="send-form">
@@ -679,14 +743,15 @@
             </div>
 
             <div style="margin-top: 8px; font-size: 11px; color: var(--ink-dim);">
-                Your gateway is at <code>{{ request.url.scheme }}://{{ request.url.netloc }}/api/comms/gateway/receive</code>.
-                Share this URL with peers who need to reach you.
+                Another HOM3 on your network reaches yours by the LAN door
+                on this page, once you open it. The address it gives is the
+                one to share.
             </div>
         </div>
     </div>
 
     <!-- ============================================================== -->
-    <!-- LORA MESH — wireframe                                           -->
+    <!-- LORA MESH                                                       -->
     <!-- ============================================================== -->
     <div class="transport-section">
         <div class="head">
@@ -696,14 +761,13 @@
         </div>
         <div class="body">
             <div style="font-size:12px; color:var(--ink);">
-                Off-grid messaging over LoRa radio — no internet, no carrier.
+                Off-grid presence over LoRa radio — no internet, no carrier.
             </div>
             <div id="info-lora" class="info-pop">
                 Range ~5–15 km line-of-sight, slow (~kbps). Your Meshtastic radio
-                (T-Beam / Heltec) connects over USB serial; the same Ed25519-signed
-                envelope rides the mesh, fragmented across packets and reassembled +
-                verified on the other Home. Practical body ~10KB due to fragmentation —
-                conversation events fit, large attachments don't.
+                (T-Beam / Heltec) connects over USB serial and sends signed presence lines.
+                Messages do not go by LoRa: a sealed one is about 9,500 bytes, too long for
+                the airtime a radio may use. Send them by Direct, WiFi mesh or USB.
             </div>
             <div style="font-size:11px; margin-top:6px;">
                 <strong>Device status:</strong>
@@ -712,62 +776,25 @@
             <div style="background:#2d2a1a; border-radius:4px; padding:8px; margin:8px 0; font-size:11px; color:#d4c879;">
                 <strong>Privacy note:</strong> raw LoRa is broadcast — readable
                 by anyone in range, and Meshtastic's built-in channel key is a
-                weak shared secret. Presence witness is the live LoRa
-                capability; sealed message-carrying over mesh is available as
-                an experimental opt-in in the Radio panel below (content is
-                E2E-encrypted above the radio; traffic analysis is not hidden).
+                weak shared secret. HOM3 sends presence over it and nothing
+                else, and only once you open the broadcast gate.
             </div>
             <div style="margin-top: 10px; font-size: 11px; color: var(--ink-dim);">
                 To connect: use the <b>RADIO — LoRa mesh</b> panel further down
                 this page — plug in your Meshtastic radio, pick the port, and
-                Connect. Enabling Broadcast Presence turns this from
-                presence-only into live off-grid presence.
+                Connect. Broadcast Presence, off until you turn it on, lets
+                others in range hear that you are there.
             </div>
         </div>
     </div>
 
     <!-- ============================================================== -->
-    <!-- WiFi / LAN MESH — functional (home3b)                           -->
+    <!-- WiFi MESH: the LAN door (app/lan_door.py)                   -->
     <!-- ============================================================== -->
-    <div class="transport-section" style="border-left: 3px solid #79e08f;">
-        <div class="head">
-            <h2>WiFi Mesh <span style="color:#79e08f; font-size: 11px;">(LAN, no radio)</span>
-                <span class="info-icon" onclick="toggleInfo('wifimesh')">i</span></h2>
-            <span class="status-chip status-functional">READY</span>
-        </div>
-        <div class="body">
-            <div style="font-size:12px; color:var(--ink);">
-                HOME-to-HOME messaging on your local network — no radio, no internet.
-            </div>
-            <div id="info-wifimesh" class="info-pop">
-                The common case: two Homes on the same WiFi/LAN. Same Ed25519-signed,
-                end-to-end-encrypted envelope as LoRa — the encryption rides above the
-                transport, so content privacy is identical; the LAN just moves the
-                ciphertext. Send an encrypted message directly to a peer Home's LAN
-                address; content is E2E-encrypted to the recipient (home2v).
-            </div>
-            <div style="background:#14361f; border-radius:4px; padding:8px; margin:8px 0; font-size:11px; color:#9fe0b0;">
-                <strong>Sovereign by construction:</strong> LAN-only (rejects non-RFC1918
-                addresses in code — never an internet POST), explicit-peer only (no
-                broadcast), trusted-ring peers only. Residual: a passive LAN observer
-                sees sender/timing/size; content is encrypted, traffic analysis is not.
-            </div>
-            <div style="margin-top:10px;">
-                <label style="font-size:11px; color:var(--ink-dim);">Peer Home LAN address (host:port)</label>
-                <input id="wifi-peer" type="text" placeholder="192.168.1.50:59000"
-                    style="width:100%; padding:6px 8px; background:var(--bg-raised); border:1px solid var(--border); color:var(--ink); border-radius:3px; font-family:monospace; font-size:11px; margin:4px 0;">
-                <div id="wifi-peer-status" style="font-size:11px; color:var(--ink-dim);"></div>
-                <button class="lb-btn" onclick="wifiCheckPeer()" style="font-size:11px; padding:6px 12px; cursor:pointer; margin-top:4px;">
-                    VALIDATE PEER (LAN check)</button>
-            </div>
-            <div style="margin-top:10px; font-size:10px; color:var(--ink-dim);">
-                To send: pick <b>WiFi mesh (LAN)</b> in Compose with a validated peer set.
-            </div>
-        </div>
-    </div>
+    {% include "_lan_door.html" %}
 
     <!-- ============================================================== -->
-    <!-- MESH PRESENCE-WITNESS — functional (home1s)                     -->
+    <!-- MESH PRESENCE-WITNESS — functional                     -->
     <!-- ============================================================== -->
     <div class="transport-section" style="border-left: 3px solid #79e08f;">
         <div class="head">
@@ -783,7 +810,7 @@
                 A peer's signed announcement that a subject was within LoRa radio range at a
                 time T is a presence <em>witness</em> — evidence of proximity, no carrier or
                 internet. Presence only: no message content rides (the schema is closed +
-                byte-capped). Message-carrying mesh is the separate section above.
+                byte-capped).
                 Self-attested presence is graded BELOW peer-witnessed (a signed self-claim
                 isn't independent corroboration).
             </div>
@@ -801,14 +828,13 @@
                     BROADCAST GATE: ...</button>
                 <button class="lb-btn" onclick="meshSelfWitness()"
                     style="font-size:11px; padding:6px 12px; cursor:pointer;"
-                    title="Emit a self-attested presence event via the mock transport, so you can see the pipeline work today">
+                    title="Write a test presence entry to your logbook, without a radio">
                     TEST SELF-PRESENCE</button>
             </div>
             <div id="mesh-action-status" style="font-size:11px; color:var(--ink-dim); margin-top:8px;"></div>
 
             <div style="margin-top:10px; font-size:11px; color:var(--ink-dim);">
-                Transport: <span id="mesh-transport">mock</span>.
-                Real LoRa hardware (T-Beam/Heltec) drops in at the same seam.
+                Radio: <span id="mesh-transport">checking</span>.
                 Self-attested presence is graded BELOW peer-witnessed (a signed
                 self-claim is not independent corroboration).
             </div>
@@ -816,7 +842,7 @@
     </div>
 
     <!-- ============================================================== -->
-    <!-- SNEAKERNET — functional (home2s): USB-carry of signed envelopes -->
+    <!-- SNEAKERNET — functional: USB-carry of signed envelopes -->
     <!-- ============================================================== -->
     <div class="transport-section" style="border-left: 3px solid #79e08f;">
         <div class="head">
@@ -830,8 +856,11 @@
             </div>
             <div id="info-sneak" class="info-pop">
                 Sign a message into a bundle, save it to USB, physically carry it to the other
-                Home, import + verify there. The Ed25519 signature is what makes
-                carrying-by-hand trustworthy — a tampered bundle fails verification.
+                HOM3, import + verify there. A changed bundle fails verification. Name a peer
+                whose contact card is here (the first section of this page fills the field in)
+                and the bundle is sealed to that peer's device and signed with both keys,
+                Ed25519 and ML-DSA-87. With no peer named, or a peer without a card, it is
+                signed, and anyone holding the USB stick can read it.
             </div>
             <div style="margin-top:8px;">
                 <label style="font-size:11px; color:var(--ink-dim);">Recipient pubkey (optional)</label>
@@ -855,25 +884,11 @@
     </div>
 
     <script>
-    async function wifiCheckPeer() {
-        const addr = document.getElementById('wifi-peer').value.trim();
-        const out = document.getElementById('wifi-peer-status');
-        if (!addr) { out.textContent = 'Enter a peer LAN address (host:port).'; return; }
-        try {
-            const r = await fetch('/api/mesh/wifi_validate_peer', {
-                method:'POST', headers:{'Content-Type':'application/json'},
-                body: JSON.stringify({ peer: addr }), credentials:'same-origin' });
-            const d = await r.json();
-            out.innerHTML = d.ok
-                ? '<span style="color:#79e08f;">\u2713 ' + d.host + ' is a LAN address \u2014 OK to use as a WiFi-mesh peer.</span>'
-                : '<span style="color:#e08;">\u26d4 ' + (d.reason || 'rejected') + '</span>';
-        } catch (e) { out.textContent = 'error: ' + e.message; }
-    }
+    // The WiFi Mesh section is the LAN door (_lan_door.html, hom3_lan_door.js)
 
     async function refreshMeshDeviceStatus() {
-        // v6e: the live Radio panel below owns real connect/status now. This
-        // wireframe card no longer claims hardware readiness; leave its
-        // static "use the Radio panel below" text in place.
+        // The live Radio panel below owns connect/status; this card keeps
+        // its static "use the Radio panel below" text.
         return;
     }
     refreshMeshDeviceStatus();
@@ -895,7 +910,13 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a'); a.href = url; a.download = d.filename; a.click();
             URL.revokeObjectURL(url);
-            out.innerHTML = '<span style="color:#79e08f;">✓ signed bundle downloaded (' + d.filename + '). Copy to USB and carry it.</span>';
+            // Shown as text, and says how the bundle is protected
+            out.textContent = '';
+            const made = document.createElement('span');
+            made.style.color = (d.how === 'sealed') ? '#79e08f' : '#d4c879';
+            made.textContent = 'bundle downloaded (' + d.filename + '): ' + (d.how_text || 'signed') +
+                (d.how_why ? ' (' + d.how_why + ')' : '') + '. Copy to USB and carry it.';
+            out.appendChild(made);
         } catch (e) { out.textContent = 'error: ' + e.message; }
     }
 
@@ -908,8 +929,27 @@
                 body: JSON.stringify({ bundle: document.getElementById('sneak-import').value }),
                 credentials:'same-origin' });
             const d = await r.json();
-            if (!r.ok) { out.innerHTML = '<span style="color:#e55;">⛔ ' + (d.detail || 'verify failed') + '</span>'; return; }
-            out.innerHTML = '<span style="color:#79e08f;">✓ verified from ' + (d.sender_name||'?') + ': </span>' + (d.body||'');
+            // Everything a bundle says is shown as text, never run as HTML,
+            // and the page says whose key signed it and how it was protected
+            out.textContent = '';
+            const said = document.createElement('div');
+            if (!r.ok) {
+                said.style.color = '#e55';
+                said.textContent = 'not accepted: ' + (d.detail || 'verify failed');
+                out.appendChild(said);
+                return;
+            }
+            const whose = d.peer
+                ? ('in your trust ring as ' + d.peer.name + ' (' + d.peer.trust_level + ')')
+                : ('a key that is NOT in your trust ring (' + String(d.sender_pubkey || '').slice(0, 12) +
+                   '...): the name is only what the bundle says');
+            said.style.color = d.peer ? '#79e08f' : '#d4c879';
+            said.textContent = 'checks: from ' + (d.sender_name || '?') + ', ' + whose + '. ' + (d.how_text || '') + '.';
+            out.appendChild(said);
+            const carried = document.createElement('div');
+            carried.style.cssText = 'color:var(--ink); white-space:pre-wrap; margin-top:4px;';
+            carried.textContent = d.body || '';
+            out.appendChild(carried);
         } catch (e) { out.textContent = 'error: ' + e.message; }
     }
     </script>
@@ -922,10 +962,10 @@
             const line = document.getElementById('mesh-status-line');
             const chip = document.getElementById('mesh-chip');
             const gateBtn = document.getElementById('mesh-gate-btn');
-            document.getElementById('mesh-transport').textContent = d.transport || 'mock';
+            document.getElementById('mesh-transport').textContent = d.transport === 'lora' ? 'connected' : 'not connected';
             line.innerHTML = 'Broadcast gate: <b>' + (d.broadcast_enabled ? 'OPEN' : 'CLOSED') + '</b>'
                 + ' &middot; precise-location consent: ' + (d.precise_location_consent ? 'granted (this session)' : 'off')
-                + ' &middot; freshness window: ' + d.freshness_window_seconds + 's';
+                + ' &middot; freshness window: ' + H3E(d.freshness_window_seconds) + 's';
             chip.textContent = d.broadcast_enabled ? 'LIVE' : 'GATED';
             chip.className = 'status-chip ' + (d.broadcast_enabled ? 'status-functional' : 'status-wireframe');
             gateBtn.textContent = d.broadcast_enabled
@@ -973,7 +1013,7 @@
     </script>
 
     <!-- ============================================================== -->
-    <!-- SATELLITE — wireframe                                           -->
+    <!-- SATELLITE                                                       -->
     <!-- ============================================================== -->
     <div class="transport-section">
         <div class="head">
@@ -1020,10 +1060,10 @@
                     chip.textContent='MODEM READY'; chip.className='status-chip status-functional';
                     var i=s.info||{};
                     document.getElementById('sat-status').innerHTML=
-                        'Modem: '+(i.model||'connected')+
-                        (i.imei?(' &middot; IMEI '+i.imei):'')+
-                        (i.signal!=null?(' &middot; signal '+i.signal+'/5'):'')+
-                        '<br>Max message: '+(s.max_bytes||340)+' bytes (event headers only)';
+                        'Modem: '+(H3E(i.model || "")||'connected')+
+                        (i.imei?(' &middot; IMEI '+H3E(i.imei)):'')+
+                        (i.signal!=null?(' &middot; signal '+H3E(i.signal)+'/5'):'')+
+                        '<br>Max message: '+(H3E(s.max_bytes || "")||340)+' bytes (event headers only)';
                 } else {
                     chip.textContent='NO MODEM'; chip.className='status-chip status-wireframe';
                     document.getElementById('sat-status').textContent=s.note||'';
@@ -1098,12 +1138,19 @@
             {% if outbox %}
                 <div class="listing">
                     {% for o in outbox %}
-                        <div class="listing-row">
+                        <div class="listing-row" data-mid="{{ o.message_id }}" data-dir="out">
                             <div style="flex: 1;">
                                 <div>
                                     <span class="status-tag status-{{ o.status }}">{{ o.status }}</span>
                                     → {{ o.destination_url }}
                                 </div>
+                                {# What this device sent, opened while it is unlocked (app/at_rest.py).
+                                   o.get(): "o.copy" would be the dict's own copy method #}
+                                {% set o_copy = o.get('copy') %}
+                                {% if o_copy is string and o_copy %}
+                                    <div style="margin-top: 4px;{% if o.get('copy_state') not in ('open', 'plain') %} color: var(--ink-dim);{% endif %}"
+                                         class="cm-body" data-full="{{ o_copy|e }}">{{ o_copy[:200] }}{% if o_copy|length > 200 %}...{% endif %}</div>
+                                {% endif %}
                                 {% if o.last_error %}
                                     <div class="meta" style="color:#c97979;">{{ o.last_error[:140] }}</div>
                                 {% endif %}
@@ -1170,10 +1217,11 @@
             });
             const data = await r.json();
             if (r.ok) {
-                result.textContent = 'queued: ' + (data.message_id || '').substring(0, 8) + '…';
-                result.style.color = '#79e08f';
+                // Say how it went, and leave it up long enough to read
+                result.textContent = 'queued: ' + (data.how_text || 'signed') + (data.how_why ? ' (' + data.how_why + ')' : '');
+                result.style.color = (data.how === 'sealed') ? '#79e08f' : '#d4c879';
                 document.getElementById('peer-body').value = '';
-                setTimeout(() => location.reload(), 1500);
+                setTimeout(() => location.reload(), 5000);
             } else {
                 result.textContent = data.detail || 'send failed';
                 result.style.color = '#c97979';
@@ -1199,10 +1247,11 @@
             });
             const data = await r.json();
             if (r.ok) {
-                result.textContent = 'queued';
-                result.style.color = '#79e08f';
+                // Say how it went, and leave it up long enough to read
+                result.textContent = 'queued: ' + (data.how_text || 'signed') + (data.how_why ? ' (' + data.how_why + ')' : '');
+                result.style.color = (data.how === 'sealed') ? '#79e08f' : '#d4c879';
                 document.getElementById('url-body').value = '';
-                setTimeout(() => location.reload(), 1500);
+                setTimeout(() => location.reload(), 5000);
             } else {
                 result.textContent = data.detail || 'send failed';
                 result.style.color = '#c97979';
@@ -1222,9 +1271,9 @@
 
   <!-- inert state: shown when the lean stack isn't vendored on this node -->
   <div id="lm-inert" style="display:none;font-size:12px;opacity:.75;margin-top:8px;line-height:1.5;">
-    Radio support isn't installed on this node yet. Run
-    <code style="color:#9fc7b0;">scripts/vendor_meshtastic_protobufs</code>
-    once to enable the LoRa link, then reconnect your radio.
+    Radio support needs the <code style="color:#9fc7b0;">pyserial</code>
+    package, which is not installed on this node. Install it (it is in
+    requirements.txt), start HOM3 again, then reconnect your radio.
     <a href="/docs/connect-your-radio" style="color:#9fc7b0;">Connect-your-radio guide</a>
   </div>
 
@@ -1244,10 +1293,11 @@
         <input type="checkbox" id="lm-broadcast" onchange="lmToggleBroadcast()"> Broadcast Presence
       </label>
       <button class="lb-btn" style="padding:3px 10px;cursor:pointer;" onclick="lmAnnounceNow()">Announce now</button>
-      <label style="font-size:12px;cursor:pointer;opacity:.9;" title="Experimental. Carries sealed messages over mesh. Best-effort, unconfirmed.">
-        <input type="checkbox" id="lm-msgcarry" onchange="lmToggleMsgCarry()"> Messages over mesh (experimental)
+      <label style="font-size:12px;opacity:.6;">
+        <input type="checkbox" id="lm-msgcarry" disabled> Messages over LoRa: not offered
       </label>
     </div>
+    <div id="lm-msgcarry-why" style="font-size:11px;color:var(--ink-dim);margin-top:6px;"></div>
     <span id="lm-msg" style="font-size:11px;color:var(--ink-dim);display:block;margin-top:6px;"></span>
 
     <div style="margin-top:12px;">
@@ -1277,21 +1327,22 @@
     const info = s.info || {};
     const region = (info.region===0||info.region===null||info.region===undefined)
         ? '<span style="color:#e0b34a">not set</span>'
-        : ('set ('+info.region+')');
+        : ('set ('+H3E(info.region)+')');
     const mqtt = (info.mqtt===true)
         ? '<span style="color:#e06a5a">ON — must be off</span>'
         : (info.mqtt===false ? 'off' : 'unknown');
     document.getElementById('lm-status').innerHTML =
       'Connection: ' + (s.connected ? '<b style="color:#79e08f">connected</b>' : 'not connected') +
-      '<br>Node: ' + (info.node_id ?? '—') +
-      ' &middot; Firmware: ' + (info.firmware || '—') +
+      '<br>Node: ' + ((info.node_id == null ? null : H3E(info.node_id)) ?? '\u2014') +
+      ' &middot; Firmware: ' + (H3E(info.firmware || "") || '\u2014') +
       '<br>Region: ' + region + ' &middot; MQTT: ' + mqtt +
       '<br>Config: ' + (s.config_ok ? '<b style="color:#79e08f">OK to broadcast</b>'
-          : ('<span style="color:#e0b34a">'+(s.config_reason||'')+'</span>')) +
-      '<br>Airtime this hour: ' + (s.airtime? s.airtime.used_s : 0) + 's / ' +
-          (s.airtime? s.airtime.cap_s : 0) + 's';
+          : ('<span style="color:#e0b34a">'+(H3E(s.config_reason || "")||'')+'</span>')) +
+      '<br>Airtime this hour: ' + (s.airtime? H3E(s.airtime.used_s) : 0) + 's / ' +
+          (s.airtime? H3E(s.airtime.cap_s) : 0) + 's';
     document.getElementById('lm-broadcast').checked = !!s.broadcast_enabled;
     document.getElementById('lm-msgcarry').checked = !!s.message_carrying;
+    document.getElementById('lm-msgcarry-why').textContent = s.message_carrying_why || '';
   }
   async function lmRefresh() {
     // repopulate ports
@@ -1367,23 +1418,7 @@
     } catch(e){ document.getElementById('lm-msg').textContent='announce failed'; }
     lmRefresh();
   }
-  async function lmToggleMsgCarry() {
-    const on = document.getElementById('lm-msgcarry').checked;
-    let confirmed = true;
-    if (on) confirmed = confirm('Experimental: carry sealed messages over mesh?\n\nDelivery is best-effort and unconfirmed. Content is sealed, but that you sent something (timing/size) is visible over the air.');
-    if (on && !confirmed) { document.getElementById('lm-msgcarry').checked=false; return; }
-    try {
-      const r = await fetch('/api/mesh/radio/message_carrying', {method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({enabled:on, operator_confirmed:confirmed})});
-      const d = await r.json();
-      document.getElementById('lm-msg').textContent = d.ok
-        ? (d.message_carrying ? 'mesh messages ARMED (experimental)' : 'mesh messages off')
-        : ('refused: ' + (d.error||'prerequisites not met'));
-      if (!d.ok) document.getElementById('lm-msgcarry').checked=false;
-    } catch(e){}
-    lmRefresh();
-  }
+  // Messages do not go by LoRa; app/mesh_radio.py says why, and the panel shows it
   // initial paint
   lmRefresh();
   </script>

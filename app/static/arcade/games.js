@@ -70,9 +70,8 @@ G.drifter = function(cv, onScore, onOver){
   const c=setup(cv);
   // Named levels; difficulty keeps scaling past the last name.
   const NAMES=['THE DRIFT','DEBRIS BELT','THE SHOALS','SHATTER ZONE','THE SWARM','DEEP DARK','EVENT HORIZON'];
-  // Fire cooldown: previously every keydown (plus OS key-repeat) spawned a shot,
-  // so holding fire while rotating was a spin-and-win spray. A cooldown gates
-  // cadence regardless of key-repeat. Tuned ~10% slower than a snappy ~6/sec
+  // Fire cooldown: gates cadence regardless of OS key-repeat, so holding fire
+  // while rotating is no spin-and-win spray. Tuned ~10% slower than a snappy ~6/sec
   // baseline -> ~5.4/sec. Deliberately gentle: holding still fires, it just paces.
   const FIRE_CD=11;
   let level=0, ship, shots, rocks, score=0, dead=false, reported=false, keys={}, fireTimer=0, banner=0;

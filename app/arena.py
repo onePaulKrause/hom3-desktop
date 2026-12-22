@@ -1,5 +1,5 @@
 """
-v12 -- Arena: Paul vs Paulie head-to-head competition.
+Arena: Paul vs Paulie head-to-head competition.
 
 Two virtual accounts run side-by-side on Polymarket data:
   - PAUL: human-driven, no constraints, manual entries
@@ -35,12 +35,10 @@ from app import db
 from app.polymarket import polymarket, PolyMarket
 
 
-# home1q: cache for single-market price lookups (the slug-not-in-top-25
-# fallback in mark_to_market). Diagnostics (home1m request-timing
-# middleware) showed arena_dashboard_tile taking 2-4s because every
-# render re-fetched every off-snapshot market's price sequentially, and
-# the tile renders mark_to_market twice (Paul + Paulie). This cache +
-# the parallelized fetch below removes that cost. TTL matches the
+# Cache for single-market price lookups (the slug-not-in-top-25
+# fallback in mark_to_market): the dashboard tile renders mark_to_market
+# twice, and this cache + the parallelized fetch below keep it from asking
+# for every off-snapshot market's price each time. TTL matches the
 # polymarket snapshot cache (markets don't move fast enough on the
 # scale of a dashboard refresh to need fresher than this).
 _SINGLE_PRICE_CACHE: dict[str, tuple[float, float]] = {}  # slug -> (price, ts)
@@ -60,7 +58,7 @@ ARBIE_WHALE_MIN_USD = 10000.0
 MARK_TO_MARKET_INTERVAL_SECONDS = 300               # 5 min
 
 PAUL_ACCOUNT_ID = "paul"
-PAULIE_ACCOUNT_ID = "paulie"     # v14: was "arbie"; renamed for clarity since Arbie is now the DeFi arb engine
+PAULIE_ACCOUNT_ID = "paulie"     # Was "arbie"; renamed for clarity since Arbie is now the DeFi arb engine
 
 
 # ============================================================================
@@ -120,22 +118,23 @@ class Pick:
 
 def ensure_accounts_seeded() -> None:
     """First-run setup: create PAUL and PAULIE if they don't exist.
-    Also handles v13→v14 migration: renames any old 'arbie' account to 'paulie'
+    Also renames any old 'arbie' account to 'paulie'
     so existing picks/bankroll history are preserved.
 
-    v14b: Fixed deadlock -- db.log_event acquires the same lock as db.connect,
-    so calling it inside `with db.connect()` deadlocked. All log_event calls
-    now happen AFTER the connection block closes."""
+    All log_event calls happen AFTER the connection block closes."""
     migration_did_run = False
     with db.connect() as conn:
-        # Confirm tables exist before any migration work
+        # Confirm tables exist before any migration work. They live in the
+        # attached arena.db: main.sqlite_master alone does not list them, and
+        # a new install then never got its accounts.
         tables = {row["name"] for row in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "UNION SELECT name FROM arena.sqlite_master WHERE type='table'"
         ).fetchall()}
         if "arena_accounts" not in tables:
             return
 
-        # v14 migration: rename legacy 'arbie' -> 'paulie' in both tables.
+        # Rename a legacy 'arbie' account to 'paulie' in both tables.
         try:
             old_exists = conn.execute(
                 "SELECT id FROM arena_accounts WHERE id = 'arbie'"
@@ -165,7 +164,7 @@ def ensure_accounts_seeded() -> None:
             conn.execute(
                 "INSERT INTO arena_accounts(id, name, starting_bankroll, is_auto, created_ts) "
                 "VALUES (?, ?, ?, ?, ?)",
-                (PAUL_ACCOUNT_ID, "Paul", STARTING_BANKROLL, 0, now),
+                (PAUL_ACCOUNT_ID, "Trader", STARTING_BANKROLL, 0, now),
             )
         if PAULIE_ACCOUNT_ID not in existing:
             conn.execute(
@@ -177,7 +176,7 @@ def ensure_accounts_seeded() -> None:
     # Log AFTER the connection block has released the lock.
     if migration_did_run:
         db.log_event("system", "info",
-                     "v14 migration: renamed 'arbie' account -> 'paulie' "
+                     "Arena: the 'arbie' paper account is now 'paulie' "
                      "(arbie name reserved for DeFi arb engine).")
 
 
@@ -263,11 +262,11 @@ def cancel_pick(pick_id: str) -> bool:
         return cur.rowcount > 0
 
 
-# v20: Manual sell at current Polymarket mark
+# Manual sell at current Polymarket mark
 async def sell_pick(pick_id: str, override_price: float | None = None) -> dict:
     """Manually close an open pick at current market price (or override).
 
-    v22: Layered price resolution to handle the most common Polymarket
+    Layered price resolution to handle the most common Polymarket
     edge case -- pick on a market that has fallen off the top-50 active
     snapshot (long-tail positions, near-resolution markets, low-volume
     re-listings, etc). Resolution order:
@@ -353,7 +352,7 @@ async def sell_pick(pick_id: str, override_price: float | None = None) -> dict:
                  f"Manual sell ({price_source}): {pick.market_slug} {pick.side} "
                  f"entry {pick.entry_price:.3f} -> exit {exit_price:.3f} "
                  f"P&L ${pnl:+.2f}")
-    # home-v0.1 (Sprint 1, trade/v1): emit signed event for the close.
+    # trade/v1: emit signed event for the close.
     try:
         from app import ops_chain
         ops_chain.emit("trade/v1", {
@@ -379,7 +378,7 @@ async def sell_pick(pick_id: str, override_price: float | None = None) -> dict:
 
 
 async def force_resolve_pick(pick_id: str, outcome: str) -> dict:
-    """v22: Manual override -- mark a pick as resolved with explicit YES/NO/CANCEL
+    """Manual override -- mark a pick as resolved with explicit YES/NO/CANCEL
     outcome when auto-detection has clearly failed. Use sparingly; this is the
     "I checked Polymarket and the market obviously resolved this way but our
     system didn't notice" escape hatch."""
@@ -402,7 +401,7 @@ async def force_resolve_pick(pick_id: str, outcome: str) -> dict:
         db.log_event("system", "info",
                      f"Force-resolved (CANCEL): {pick.market_slug} {pick.side} "
                      f"refund ${pick.stake:.2f}")
-        # home-v0.1 (Sprint 1, trade/v1):
+        # trade/v1: emit signed event.
         try:
             from app import ops_chain
             ops_chain.emit("trade/v1", {
@@ -427,7 +426,7 @@ async def force_resolve_pick(pick_id: str, outcome: str) -> dict:
                  f"Force-resolved ({outcome}): {pick.market_slug} {pick.side} "
                  f"entry {pick.entry_price:.3f} settle {settle_price:.1f} "
                  f"P&L ${pnl:+.2f}")
-    # home-v0.1 (Sprint 1, trade/v1):
+    # trade/v1: emit signed event.
     try:
         from app import ops_chain
         ops_chain.emit("trade/v1", {
@@ -453,7 +452,7 @@ async def force_resolve_pick(pick_id: str, outcome: str) -> dict:
 
 
 async def detect_and_resolve_settled_markets() -> dict:
-    """v22: Background sweep. For every open Paulie/Paul pick, check if the
+    """Background sweep. For every open Paulie/Paul pick, check if the
     underlying market has resolved. If yes, lock in the settlement. Designed
     to run on a slow cadence (every 10 min) since most picks have long resolve
     windows.
@@ -519,9 +518,9 @@ async def detect_and_resolve_settled_markets() -> dict:
     }
 
 
-# v20: Auto profit-taking
+# Auto profit-taking
 # Default rule: if open position is up >=75% AND >=14 days to resolution, sell.
-# Tunable per strategy via params (future); single global default for v20.
+# One default for every strategy.
 AUTO_TP_GAIN_PCT = 75.0
 AUTO_TP_MIN_DAYS_TO_RESOLVE = 14
 
@@ -643,7 +642,7 @@ async def mark_to_market(account_id: str) -> dict:
     price_lookup: dict[str, float] = {m.slug: m.yes_price for m in snap.markets}
 
     # If a market isn't in the cached snapshot's top-25, fetch it directly.
-    # home1q: check the single-price cache first, then fetch only the
+    # Check the single-price cache first, then fetch only the
     # still-missing slugs CONCURRENTLY (was sequential, which made the
     # dashboard tile slow when several open picks were off-snapshot).
     missing_slugs = [p.market_slug for p in open_picks if p.market_slug not in price_lookup]
@@ -805,7 +804,7 @@ async def auto_resolve_finished_markets() -> int:
 
 
 def _emit_auto_resolve(pick: Pick, exit_price: float, pnl: float, won: bool) -> None:
-    """home-v0.1 (Sprint 1, trade/v1): emit signed event for auto-resolved
+    """trade/v1: emit signed event for auto-resolved
     settlement. Pulled into a helper so both win and loss branches use the
     same payload schema."""
     try:
@@ -936,9 +935,9 @@ async def record_fill(
     db.log_event("system", "info",
                  f"Arena: {account.name} opened {side} on '{pick.market_question[:60]}' "
                  f"@ {side_price:.3f} for ${stake:.2f}")
-    # home-v0.1 (Sprint 1, pick/v1): emit signed Logbook event after the pick
+    # pick/v1: emit signed Logbook event after the pick
     # is durably inserted. Best-effort; never blocks the open.
-    # home1h: v1 canonical bytes forbid floats. Convert money to integer
+    # v1 canonical bytes forbid floats. Convert money to integer
     # millicents (1.00 USD = 100000) and prices to integer basis-points
     # (0.42 = 4200 bps). Display layer converts back at render time.
     try:
@@ -970,7 +969,7 @@ async def paulie_score_markets(snap) -> list[tuple[float, PolyMarket, str, dict]
     """Score markets for Paulie's lottery-ticket-with-whale-or-volume thesis.
     Returns list of (score, market, reasoning, fingerprint) sorted desc.
 
-    v15: Each candidate carries a rich fingerprint dict with strategy params,
+    Each candidate carries a rich fingerprint dict with strategy params,
     market state at pick time, and score breakdown -- saved to
     arena_pick_fingerprints when the pick is committed."""
     candidates: list[tuple[float, PolyMarket, str, dict]] = []
@@ -1036,7 +1035,7 @@ async def paulie_score_markets(snap) -> list[tuple[float, PolyMarket, str, dict]
                 + " · ".join(bits)
             )
 
-            # v15: full market state snapshot + score detail for learning
+            # Full market state snapshot + score detail for learning
             fingerprint = {
                 "strategy_name": PAULIE_STRATEGY_NAME,
                 "strategy_params": strategy_params,
@@ -1078,12 +1077,12 @@ async def paulie_auto_pick(force: bool = False) -> dict:
     mtm = await mark_to_market(PAULIE_ACCOUNT_ID)
     current_bankroll = mtm.get("current_value", arbie.starting_bankroll)
 
-    # v16: load market snapshot once, reuse across all strategies
+    # Load market snapshot once, reuse across all strategies
     snap = await polymarket.get_snapshot()
     if not snap.markets:
         return {"ok": False, "error": "no market data available", "picks_made": 0}
 
-    # v16: run every enabled strategy, collect ranked candidates per strategy
+    # Run every enabled strategy, collect ranked candidates per strategy
     from app import strategies
     from app import capital_allocator
 
@@ -1146,7 +1145,7 @@ async def paulie_auto_pick(force: bool = False) -> dict:
             per_strategy_results[full_name] = {"picked": 0, "skipped": "no candidates"}
             continue
 
-        # v17: each strategy gets ONE pick per cycle -- chosen by the
+        # Each strategy gets ONE pick per cycle -- chosen by the
         # LEARNING layer (signal + exploration of untried fingerprint
         # classes + tilt toward proven ones), not blind argmax.
         pick_i, pick_tag = capital_allocator.learning_choice(full_name, candidates)
@@ -1198,7 +1197,7 @@ async def paulie_auto_pick(force: bool = False) -> dict:
 
 
 def save_pick_fingerprint(pick_id: str, fingerprint: dict) -> None:
-    """v15: persist a Paulie pick's strategy fingerprint to arena_pick_fingerprints."""
+    """Persist a Paulie pick's strategy fingerprint to arena_pick_fingerprints."""
     import json
     with db.connect() as conn:
         conn.execute(
@@ -1239,7 +1238,7 @@ class ArenaLoop:
         self._last_opp_scan: float = 0.0
         self._last_persistence_update: float = 0.0
         self._last_auto_tp: float = 0.0
-        self._last_resolution_sweep: float = 0.0  # v22: settled-market detector
+        self._last_resolution_sweep: float = 0.0  # settled-market detector
         self._last_status: dict = {}
         self._task: asyncio.Task | None = None
 
@@ -1264,7 +1263,7 @@ class ArenaLoop:
                         db.log_event("system", "info",
                                      f"Arena: Paulie auto-picked {result['picks_made']} market(s)")
 
-                # v14: Daily SEC Form D scraper (24h cadence)
+                # Daily SEC Form D scraper (24h cadence)
                 if now - self._last_vc_ingest > 86400:
                     self._last_vc_ingest = now
                     try:
@@ -1277,7 +1276,7 @@ class ArenaLoop:
                     except Exception as exc:
                         db.log_event("system", "warn", f"VC SEC scraper failed: {exc}")
 
-                # v20: Daily TechCrunch scraper (24h cadence, offset 12h to spread load)
+                # Daily TechCrunch scraper (24h cadence, offset 12h to spread load)
                 if now - self._last_tc_ingest > 86400:
                     self._last_tc_ingest = now
                     try:
@@ -1290,7 +1289,7 @@ class ArenaLoop:
                     except Exception as exc:
                         db.log_event("system", "warn", f"VC TC scraper failed: {exc}")
 
-                # v15: Daily auto-snapshot (24h cadence)
+                # Daily auto-snapshot (24h cadence)
                 if now - self._last_auto_snapshot > 86400:
                     self._last_auto_snapshot = now
                     try:
@@ -1303,7 +1302,7 @@ class ArenaLoop:
                     except Exception as exc:
                         db.log_event("system", "warn", f"24h auto-snapshot failed: {exc}")
 
-                # v19: Watchlist evaluation (every 5 min)
+                # Watchlist evaluation (every 5 min)
                 if now - self._last_watchlist_eval > 300:
                     self._last_watchlist_eval = now
                     try:
@@ -1315,7 +1314,7 @@ class ArenaLoop:
                     except Exception as exc:
                         db.log_event("system", "warn", f"Watchlist eval failed: {exc}")
 
-                # v19: DEX opportunity scan (every 2 min)
+                # DEX opportunity scan (every 2 min)
                 if now - self._last_opp_scan > 120:
                     self._last_opp_scan = now
                     try:
@@ -1324,7 +1323,7 @@ class ArenaLoop:
                     except Exception as exc:
                         db.log_event("system", "warn", f"Opportunity scan failed: {exc}")
 
-                # v19: Update persistence checkpoints (every 30s)
+                # Update persistence checkpoints (every 30s)
                 if now - self._last_persistence_update > 30:
                     self._last_persistence_update = now
                     try:
@@ -1333,7 +1332,7 @@ class ArenaLoop:
                     except Exception:
                         pass  # silent -- runs constantly
 
-                # v20: Auto profit-taking (every 15 min)
+                # Auto profit-taking (every 15 min)
                 if now - self._last_auto_tp > 900:
                     self._last_auto_tp = now
                     try:
@@ -1345,7 +1344,7 @@ class ArenaLoop:
                     except Exception as exc:
                         db.log_event("system", "warn", f"Auto-TP failed: {exc}")
 
-                # v22: Settled-market detection (every 10 min)
+                # Settled-market detection (every 10 min)
                 # Catches picks where the market has resolved but our system
                 # didn't notice (because the market fell off the top-50 snap).
                 if now - self._last_resolution_sweep > 600:
@@ -1357,7 +1356,7 @@ class ArenaLoop:
                         db.log_event("system", "warn",
                                      f"Settled-market sweep failed: {exc}")
 
-                # v20: EOD report fires once after 4pm PT
+                # EOD report fires once after 4pm PT
                 try:
                     from app import eod_report
                     await eod_report.maybe_fire()

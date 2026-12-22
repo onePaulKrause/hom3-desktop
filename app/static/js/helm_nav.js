@@ -1,4 +1,4 @@
-/* HOM3 v3w -- nav station dashboard.
+/* Nav station dashboard.
    Renders the Helm nav panel: tide curve (canvas), live instrument
    tiles, almanac, route legs, anchor watch. Consumes JSON from the
    /helm/nav/* endpoints. All predicted data is drawn with the PREDICTED
@@ -162,8 +162,8 @@
     }
     var rows = ex.slice(0, 6).map(function (e) {
       return '<div class="tide-row"><span class="tide-k tide-' +
-        e.kind + '">' + (e.kind === "H" ? "High" : "Low") +
-        '</span><span class="tide-t">' + hm(e.ts, tz) +
+        H3E(e.kind) + '">' + (e.kind === "H" ? "High" : "Low") +
+        '</span><span class="tide-t">' + H3E(hm(e.ts, tz)) +
         '</span><span class="tide-h">' + mm2m(e.level_mm) + ' m</span></div>';
     }).join("");
     box.innerHTML = rows;
@@ -178,7 +178,7 @@
       row("Naut. dusk", hm(a.nautical_dusk, tz)) +
       row("Moon", a.moon_phase + " (" + a.moon_illum_pct + "%)");
     function row(k, v) {
-      return '<div class="alm-row"><span>' + k + '</span><span>' + v +
+      return '<div class="alm-row"><span>' + k + '</span><span>' + H3E(v) +
         '</span></div>';
     }
   }
@@ -192,14 +192,14 @@
     var head = '<div class="leg leg-head"><span>Leg</span>' +
       '<span>BRG</span><span>Dist</span><span>ETA</span></div>';
     var rows = r.legs.map(function (l) {
-      return '<div class="leg"><span>' + l.from + " &rarr; " + l.to +
+      return '<div class="leg"><span>' + H3E(l.from) + " &rarr; " + H3E(l.to) +
         '</span><span>' + l.bearing_deg.toFixed(0) + 'T</span><span>' +
         l.dist_nm.toFixed(1) + ' nm</span><span>' +
-        (l.eta_min != null ? l.eta_min + "m" : "--") + '</span></div>';
+        (l.eta_min != null ? H3E(l.eta_min) + "m" : "--") + '</span></div>';
     }).join("");
     var foot = '<div class="leg leg-foot"><span>Total</span><span></span>' +
       '<span>' + r.total_nm.toFixed(1) + ' nm</span><span>' +
-      (r.eta_total_min != null ? r.eta_total_min + "m" : "--") + '</span></div>';
+      (r.eta_total_min != null ? H3E(r.eta_total_min) + "m" : "--") + '</span></div>';
     box.innerHTML = head + rows + foot;
   }
 
@@ -213,11 +213,11 @@
     }
     var cls = a.dragging ? "anchor-alarm" : "anchor-ok";
     box.innerHTML = '<div class="' + cls + '">' +
-      '<div class="anchor-big">' + a.distance_m + ' m</div>' +
+      '<div class="anchor-big">' + H3E(a.distance_m) + ' m</div>' +
       '<div class="anchor-sub">from set point &middot; radius ' +
-      a.radius_m + ' m</div>' +
+      H3E(a.radius_m) + ' m</div>' +
       '<div class="anchor-state">' + (a.dragging ? "DRAGGING" :
-      "holding &middot; " + a.margin_m + " m margin") + '</div>' +
+      "holding &middot; " + H3E(a.margin_m) + " m margin") + '</div>' +
       '<button id="nav-anchor-clear" class="btn-mini">Clear</button></div>';
     wireAnchorClear();
   }

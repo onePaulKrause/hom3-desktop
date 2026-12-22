@@ -1,5 +1,5 @@
 """
-charthouse_engine (v4j): HOM3 sovereign memory.
+charthouse_engine: HOM3 sovereign memory.
 
 Legendary memory: categorized, integer-weighted, cross-app, multi-agent,
 fully visible, fully operator-editable, tamper-evident. In house, on box.
@@ -133,6 +133,8 @@ def _apply(db, rec, fts):
 
 
 def _emit(db, rec):
+    if not db.in_transaction:               # nothing else adds a line in between
+        db.execute("BEGIN IMMEDIATE")
     row = db.execute(
         "SELECT line FROM ch_ledger ORDER BY seq DESC LIMIT 1").fetchone()
     rec["prev"] = _sha(row[0].encode("ascii")) if row else GENESIS

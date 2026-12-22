@@ -1,4 +1,4 @@
-/* HOM3 v4i -- security console (portal) + site watch. Theme accents,
+/* Security console (portal) + site watch. Theme accents,
    critical-red alerts, node-side vs external labeling. ASCII-only. */
 .secmon,.sitewatch{ --sm-acc:var(--lrw-metal,#d9a441);
   --sm-lo:var(--lrw-metal-lo,#7a5518); --sm-red:#e2685f;

@@ -1,12 +1,11 @@
 """
 Address / xpub validator — the structural safety property of the watch-only
-vault viewer (home2g).
+vault viewer.
 
-Overwatch's constraint, verbatim: "the input field accepts only addresses/
-xpubs and physically cannot take a private key -- validate input as an
-address/xpub, reject anything shaped like a private key, and have no
-import-private-key path anywhere in the build. If the box can't take a
-private key, the dangerous version can't happen by accident later."
+The rule: the input field accepts only addresses/xpubs and physically
+cannot take a private key. Input is validated as an address/xpub, anything
+shaped like a private key is rejected, and there is no import-private-key
+path anywhere in HOM3.
 
 This module is that gate. It is REJECT-FIRST: anything that looks like a
 private key (or a seed phrase) is rejected before any accept check runs.

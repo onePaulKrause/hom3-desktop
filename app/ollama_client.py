@@ -1,7 +1,7 @@
 """
 Unified Ollama client.
 
-Both local Qwen and cloud Kimi are accessed through the same local ollama
+Local and cloud models are accessed through the same local ollama
 daemon (`localhost:11434`). The daemon transparently proxies cloud-tagged
 models to Ollama Cloud once you've run `ollama signin`. This means our code
 doesn't need two separate client paths -- just different model names.
@@ -11,6 +11,7 @@ based on config prices.
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +21,10 @@ from app.net import guarded_async_client
 
 from app.config import settings
 from app import db
+
+
+NO_MODEL = ("no model is chosen yet. Give this bot one in Settings > BOT MODELS, "
+            "or put LOCAL_MODEL=<name> or CLOUD_MODEL=<name> in the .env file and start HOM3 again")
 
 
 @dataclass
@@ -59,14 +64,34 @@ async def chat(
     Call the Ollama /api/chat endpoint and log the result.
 
     `role` tags the call for the dashboard:
-      - 'homebase' = Qwen background loop
-      - 'session'  = inside a bounded Kimi session
+      - 'homebase' = the background check of the local model
+      - 'session'  = inside a bounded run
       - 'adhoc'    = manual call from the dashboard chat box
     """
+    if not (model or "").strip():
+        return ChatResult(
+            text="", prompt_tokens=0, completion_tokens=0,
+            latency_ms=0, cost_usd=0.0, model="", ok=False, error=NO_MODEL,
+        )
     # Use 127.0.0.1 explicitly. Ollama's origin check seems to be picky about
     # name resolution in some versions; IPv4 literal sidesteps it.
     base = settings.ollama_base_url.replace("localhost", "127.0.0.1")
     url = f"{base}/api/chat"
+    # Under airgap a cloud model is refused here: the connection is only to
+    # this machine, but Ollama would pass the prompt on to its cloud
+    from app import model_router, sec_tools
+    if sec_tools.airgap_on() and await asyncio.to_thread(model_router.leaves_device, base, model):
+        err = (f"airgap is ON: {model} runs off this device, so HOM3 did not send it anything. "
+               "Pick a local model, or turn airgap off in the Security tab.")
+        db.log_request(
+            model=model, role=role, session_id=session_id,
+            prompt_tokens=0, completion_tokens=0,
+            latency_ms=0, cost_usd=0.0, ok=False, error=err,
+        )
+        return ChatResult(
+            text="", prompt_tokens=0, completion_tokens=0,
+            latency_ms=0, cost_usd=0.0, model=model, ok=False, error=err,
+        )
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,

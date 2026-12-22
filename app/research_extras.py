@@ -1,5 +1,5 @@
 """
-v18 -- Research extras.
+Research extras.
 
 Adds 4 derived/composite features that build on top of existing data sources:
 
@@ -123,7 +123,7 @@ async def get_trending_markets(window: str = "1h", top_n: int = 15) -> dict:
 # =============================================================================
 
 async def get_top_profit_wallets(top_n: int = 50, hours: int = 24) -> dict:
-    """home2f: top-N most-profitable wallets THIS MONTH + each wallet's
+    """top-N most-profitable wallets THIS MONTH + each wallet's
     recent entries (the 'recent entry alert'). Drives the Paulie top-50
     chart and the whale-follow strategy.
 
@@ -142,7 +142,7 @@ async def get_top_profit_wallets(top_n: int = 50, hours: int = 24) -> dict:
 
     try:
         async with guarded_async_client(
-            timeout=25.0, headers={"User-Agent": "LLMOpsResearch/1.0"}
+            timeout=25.0, headers={"User-Agent": "HOM3-Research/1.0"}
         ) as client:
             traders = await poly_module.fetch_leaderboard(client, days=30, limit=top_n)
             wallets = []
@@ -247,7 +247,7 @@ async def get_whale_activity(top_n: int = 15) -> dict:
 
 
 # =============================================================================
-# D1: DEX volume tracker -- DefiLlama free API (no key)
+# DEX volume tracker -- DefiLlama free API (no key)
 # =============================================================================
 
 DEFILLAMA_DEX_OVERVIEW = "https://api.llama.fi/overview/dexs"
@@ -265,7 +265,7 @@ async def get_dex_volume(top_n: int = 25) -> dict:
 
     try:
         async with guarded_async_client(timeout=20.0,
-                                     headers={"User-Agent": "LLMOpsResearch/1.0"}) as client:
+                                     headers={"User-Agent": "HOM3-Research/1.0"}) as client:
             r = await client.get(DEFILLAMA_DEX_OVERVIEW)
         if r.status_code != 200:
             return {"ok": False, "error": f"DefiLlama returned {r.status_code}"}

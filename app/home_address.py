@@ -1,7 +1,7 @@
 """
-home:// address grammar + canonicalizer (R1).
+home:// address grammar + canonicalizer.
 
-Overwatch's CONTRACT (§1): the address grammar, canonical form, and the
+The CONTRACT (§1): the address grammar, canonical form, and the
 fail-closed validation order are fixed. One address <-> exactly one
 canonical string, so it's deterministically signable + comparable (same
 discipline as the canonical-bytes serializer).

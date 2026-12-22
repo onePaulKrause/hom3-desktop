@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-HOME — secure deletion of archived old device keys.
+HOM3 — secure deletion of archived old signing keys.
 
-After successful key rotation, the old device-key.enc and device-key.salt
-files are archived to data/key-archive/<timestamp>-<name>/ for forensic
-preservation. Once the new chain is verified working, use THIS script
-to securely destroy the old files.
+When you replace the signing key (Settings > SIGNING KEY), the old key's
+files are kept in data/key-archive/<timestamp>-<name>/. Once the logbook
+checks out with the new key, this script destroys them.
 
 Cross-platform:
   - Windows: uses `cipher /w:<dir>` to zero free space
@@ -169,7 +168,7 @@ def main() -> None:
         sys.exit(2)
 
     print("=" * 70)
-    print("HOME — SECURE KEY DESTRUCTION")
+    print("HOM3 — SECURE KEY DESTRUCTION")
     print("=" * 70)
     print()
     print(f"Target archive: {archive_dir}")

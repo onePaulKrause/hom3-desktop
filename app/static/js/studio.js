@@ -1,4 +1,4 @@
-/* HOM3 v4h -- Studio. One compose, one gate; pipeline board; registered
+/* Studio. One compose, one gate; pipeline board; registered
    workflows; project spin-off; agent assignment (graceful if the
    agents rail is absent). Renders after state -- never before. */
 (function () {
@@ -8,8 +8,7 @@
   var S = null, AG = null, plats = [];
 
   function el(i) { return document.getElementById(i); }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   function post(u, b) {
     return fetch(u, { method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -110,12 +109,12 @@
       if (wf && wf.steps.length) {
         steps = '<ul class="st-steps">' + wf.steps.map(function (s, i) {
           var on = (it.step_state || [])[i] ? " checked" : "";
-          return '<li><label><input type="checkbox" data-step="' + i +
+          return '<li><label><input type="checkbox" data-step="' + H3E(i) +
             '"' + on + '> ' + esc(s) + '</label></li>';
         }).join("") + '</ul>';
       }
     }
-    return '<div class="st-card" data-id="' + it.id + '">' +
+    return '<div class="st-card" data-id="' + H3E(it.id) + '">' +
       '<div class="st-t">' + (esc(it.title) || "(untitled)") + '</div>' +
       '<div class="st-snip">' + esc(it.body).slice(0, 120) + '</div>' +
       meta + assign + sha + steps + '<div>' + acts + '</div></div>';

@@ -1,4 +1,4 @@
-/* HOM3 v4j -- LastLight stage: enlarge + center the EXISTING game's
+/* LastLight stage: enlarge + center the EXISTING game's
    play surface. The engine's canvas node is wrapped in place -- same
    node, same references -- and scaled visually. Options/info on the
    page remain above/below in their original order. */
@@ -29,7 +29,7 @@
   width:auto !important;
   max-width:100%;
   height:min(92vh, calc(96vw / var(--ll-ar, 1.5))) !important; }
-/* v4k -- depth codex */
+/* Depth codex */
 .ll-codex{ margin:10px auto 20px; width:96vw; max-width:1100px; }
 .cx-toggle{ width:100%; text-align:left; font:600 .68rem
   ui-monospace,monospace; letter-spacing:.18em; text-transform:
@@ -65,7 +65,7 @@
 .cx-lore{ font-style:italic; opacity:.55; margin-top:3px; }
 .cx-note{ font-size:.56rem; opacity:.45; letter-spacing:.06em;
   margin-top:10px; }
-/* v4l -- progression banner */
+/* Progression banner */
 .llp{ margin:14px auto 6px; width:96vw; max-width:1100px;
   border:1px solid var(--lrw-metal-lo,#7a5518); border-radius:10px;
   background:rgba(3,10,18,.55); padding:8px 12px; }
@@ -92,7 +92,7 @@
 .llp-toast{ margin-top:8px; font-size:.72rem; letter-spacing:.1em;
   color:#0b1420; background:var(--lrw-metal,#d9a441); border-radius:
   6px; padding:.4rem .8rem; animation:llpulse 1.2s 3; }
-/* v4m -- voices of the shore */
+/* Voices of the shore */
 .llv{ margin:8px auto 6px; width:96vw; max-width:1100px;
   border:1px solid var(--lrw-metal-lo,#7a5518); border-radius:10px;
   background:rgba(3,10,18,.5); padding:8px 12px; }
@@ -109,7 +109,7 @@
 .llv-line{ margin-top:6px; font-size:.74rem; line-height:1.5;
   opacity:.92; min-height:1.4em; }
 .llv-line b{ color:var(--lrw-metal,#d9a441); font-weight:600; }
-/* v4o -- the shore bible */
+/* The shore bible */
 .lb{ margin:10px auto 22px; width:96vw; max-width:1100px; }
 .lb-toggle{ width:100%; text-align:left; font:600 .68rem
   ui-monospace,monospace; letter-spacing:.18em; text-transform:

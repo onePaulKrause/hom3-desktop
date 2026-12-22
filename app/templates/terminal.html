@@ -9,7 +9,7 @@
       <div style="background:#0b1b24;border:2px solid #14323f;padding:10px 12px;margin-bottom:8px;">
         <div style="font-size:13px;color:#7dd3fc;font-weight:700;letter-spacing:0.5px;">PLAINSPEAK TERMINAL</div>
         <div style="font-size:10px;color:#5f7d86;margin-top:3px;">
-          say what you want in plain words &middot; you see exactly what will happen &middot; nothing runs until you confirm &middot; every run is signed and reversible
+          say what you want in plain words &middot; you see exactly what will happen &middot; nothing runs until you confirm &middot; every run is signed, and one that cannot be undone says so first
         </div>
       </div>
 
@@ -52,9 +52,7 @@
 (function () {
   "use strict";
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
 
   var screen = $("ps-screen"), input = $("ps-input");
 
@@ -103,8 +101,8 @@
       var r = await post("/api/plainspeak/confirm", { pid: p.pid, admin_ack: !!p.admin });
       d.remove();
       if (r.ok) {
-        var exitTxt = (typeof r.r.exit === "number") ? " &middot; exit " + r.r.exit : "";
-        line("&#10003; " + esc(r.r.summary) + "  <span style='color:#5f7d86'>signed" + (r.r.eid ? " &middot; event #" + r.r.eid : "") + exitTxt + (r.r.reversible ? " &middot; reversible" : "") + "</span>", (r.r.exit ? "#fbbf24" : "#34d399"));
+        var exitTxt = (typeof r.r.exit === "number") ? " &middot; exit " + H3E(r.r.exit) : "";
+        line("&#10003; " + esc(r.r.summary) + "  <span style='color:#5f7d86'>signed" + (r.r.eid ? " &middot; event #" + H3E(r.r.eid) : "") + exitTxt + (r.r.reversible ? " &middot; reversible" : "") + "</span>", (r.r.exit ? "#fbbf24" : "#34d399"));
         if (r.r.output) line(esc(r.r.output), "#cbd5e1");
         if (r.r.attest_warning) line("warning: an attest did not persist -- check the office lock", "#f87171");
         if (r.r.inverse_intent) {
@@ -153,9 +151,9 @@
       var html = "";
       for (var i = 0; i < rows.length; i++) {
         var e = rows[i];
-        var tag = e.reverses ? "<span style='color:#f59e0b'>undo of #" + e.reverses + "</span>" : (e.reversible ? "<span style='color:#34d399'>reversible</span>" : "");
+        var tag = e.reverses ? "<span style='color:#f59e0b'>undo of #" + H3E(e.reverses) + "</span>" : (e.reversible ? "<span style='color:#34d399'>reversible</span>" : "");
         html += "<div style='border-bottom:1px solid #14222b;padding:4px 0'>" +
-          "<span style='color:#5f7d86'>#" + e.eid + "</span> " +
+          "<span style='color:#5f7d86'>#" + H3E(e.eid) + "</span> " +
           "<span style='color:#7dd3fc'>" + esc(e.verb) + "</span> " +
           "<span style='color:#cbd5e1'>" + esc(e.summary) + "</span> " + tag + "</div>";
       }

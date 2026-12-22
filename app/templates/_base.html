@@ -3,16 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="/static/js/hom3_esc.js"></script>
     <script src="/static/overlay/boot.js"></script>
+    <link rel="stylesheet" href="/static/overlay/base.css">
     <script src="/static/overlay/loader.js" defer></script>
     <title>{% if demo_mode %}TradeOps Demo{% else %}HOM3{% endif %} // {% block title %}DASHBOARD{% endblock %}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <script src="/static/js/hom3_live.js"></script>
     <link rel="stylesheet" href="/static/style.css">
     <style>
-    /* home3d: reusable (i) info-icon — collapses verbose copy behind an
+    /* Reusable (i) info-icon — collapses verbose copy behind an
        expandable tooltip. Keeps the UI clean for users who don't need the
        detail; one tap reveals the full explanation for those who do. */
     .info-icon {
@@ -40,9 +39,10 @@
   <link rel="stylesheet" href="/static/css/hom3_v3u.css">
   <link rel="stylesheet" href="/static/css/appearance_v3u.css">
   <script src="/static/js/hom3_v3u_boot.js" defer></script>
-  <!-- hom3-theme-assets-v4q -->
   <link rel="stylesheet" href="/static/css/hom3_gamer.css">
   <link rel="stylesheet" href="/static/css/hom3_celestial.css">
+  <link rel="stylesheet" href="/static/css/hom3_overlay_theme.css">
+  <link rel="stylesheet" href="/static/css/hom3_music.css">
 </head>
 <body data-theme="{{ ui_theme|default('cyber') }}">
 <div id="theme-fx" aria-hidden="true"></div>
@@ -55,7 +55,7 @@
     <!-- LAUNCH OVERLAY -- clean boot sequence on first load / wake from sleep -->
     <div id="launch-overlay" class="launch-overlay hidden">
         <div class="launch-card">
-            <div class="launch-brand"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:currentColor;"><rect x="7" y="0" width="10" height="9"/><rect x="2" y="7" width="7" height="15"/><rect x="15" y="7" width="7" height="15"/></svg> {% if demo_mode %}TRADEOPS{% else %}HOM3{% endif %}</div>
+            <div class="launch-brand"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:#3564B4;"><rect x="8.1" y="4.1" width="7.8" height="7.8"/><rect x="0" y="12.2" width="7.8" height="7.8"/><rect x="16.2" y="12.2" width="7.8" height="7.8"/></svg> {% if demo_mode %}TRADEOPS{% else %}HOM3{% endif %}</div>
             <div class="launch-boot" id="launch-boot"></div>
             <div id="launch-pin-row" style="display:none; margin:8px 0; text-align:center;">
                 <input id="launch-pin" type="password" inputmode="numeric" placeholder="office PIN"
@@ -82,7 +82,7 @@
 
     <header class="topbar">
         <div class="brand">
-            <span class="brand-mark"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:currentColor;"><rect x="7" y="0" width="10" height="9"/><rect x="2" y="7" width="7" height="15"/><rect x="15" y="7" width="7" height="15"/></svg></span>
+            <span class="brand-mark"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:#3564B4;"><rect x="8.1" y="4.1" width="7.8" height="7.8"/><rect x="0" y="12.2" width="7.8" height="7.8"/><rect x="16.2" y="12.2" width="7.8" height="7.8"/></svg></span>
             {% if demo_mode %}
             <span class="brand-name">TRADEOPS</span>
             <span class="brand-sub">// by FOUNDRY</span>
@@ -91,12 +91,12 @@
             <span class="brand-sub">// {% set _sect = {
                 'office':'dashboard','vault':'vault','library':'library',
                 'comms':'comms','media':'media','settings':'settings',
-                'stars':'stars','paul':'trade'}.get(active_tab, 'dashboard') %}{{ _sect }}</span>
+                'stars':'stars','paul':'trade','music':'music','creator':'studio'}.get(active_tab, 'dashboard') %}{{ _sect }}</span>
             {% endif %}
         </div>
         <div class="topbar-meta">
-            <span class="meta-item">LOCAL :: <b>{{ settings.local_model }}</b></span>
-            <span class="meta-item">CLOUD :: <b>{{ settings.cloud_model }}</b></span>
+            <span class="meta-item">LOCAL :: <b>{{ settings.local_model or 'none' }}</b></span>
+            <span class="meta-item">CLOUD :: <b>{{ settings.cloud_model or 'none' }}</b></span>
             <span class="meta-item">RAM <b>{{ "%.0f"|format(vitals.ram_percent) if vitals else 0 }}%</b></span>
             <span class="meta-item"
                   hx-get="/partials/topbar_ticker" hx-trigger="every 30s" hx-swap="outerHTML">
@@ -110,7 +110,10 @@
             <span class="meta-item vault-item" onclick="openVaultModal()" title="click to set vault value">
                 VAULT <b id="vault-value">${{ "{:,.0f}".format(vault_value) if vault_value else '---' }}</b>
             </span>
-            <span class="meta-item pulse" title="Vault, Neutrino (watch), Library, Mesh/LoRa, Sneakernet, Social, Media-gen online. Pending: Starlink/satellite link, and Bitcoin send (N3).">● LIVE</span>
+            {% if airgap_on %}
+            <a href="/security" class="meta-item" title="Airgap is on: HOM3 makes no connection to anything outside this machine. Turn it off in the Security room." style="color:#d4c879;text-decoration:none;">AIRGAP <b style="color:inherit;">ON</b></a>
+            {% endif %}
+            <span class="meta-item pulse" title="HOM3 is running on this machine.">● LIVE</span>
             <span id="listen-toggle" onclick="toggleListening()" title="Live listening (on-device, sovereign — no audio egresses). The bottom glow shows when the mic is hot."
                   style="cursor:pointer; margin-left:10px; font-size:11px; padding:2px 8px; border-radius:10px; border:1px solid #2a3a4a; color:#8a98a8; user-select:none;">🎙 listening: off</span>
         </div>
@@ -151,8 +154,10 @@
         {% if "portal" not in hidden_tabs %}<a href="/portal" class="tab-link {{ 'active' if active_tab == 'portal' else '' }}">Portal</a>{% endif %}
         {% if "media" not in hidden_tabs %}<a href="/media" class="tab-link {{ 'active' if active_tab == 'media' else '' }}">Media</a>{% endif %}
         {% if "stream" not in hidden_tabs %}<a href="/stream" class="tab-link {{ 'active' if active_tab == 'stream' else '' }}">Stream</a>{% endif %}
+        {% if "music" not in hidden_tabs %}<a href="/music" class="tab-link {{ 'active' if active_tab == 'music' else '' }}">Music</a>{% endif %}
+        {% if "creator" not in hidden_tabs %}<a href="/creator" class="tab-link {{ 'active' if active_tab == 'creator' else '' }}">Studio</a>{% endif %}
         {% if "marketing" not in hidden_tabs %}<a href="/marketing" class="tab-link {{ 'active' if active_tab == 'marketing' else '' }}">Create</a>{% endif %}
-        {% if "security" not in hidden_tabs %}<a href="/arcade" class="tab-link {{ 'active' if active_tab == 'arcade' else '' }}">Arcade</a>{% endif %}{% if "nft" not in hidden_tabs %}
+        {% if "arcade" not in hidden_tabs %}<a href="/arcade" class="tab-link {{ 'active' if active_tab == 'arcade' else '' }}">Arcade</a>{% endif %}{% if "nft" not in hidden_tabs %}
         <a href="/nft" class="tab-link {{ 'active' if active_tab == 'nft' else '' }}">NFT</a>{% endif %}{% if "memorabilia" not in hidden_tabs %}
         <a href="/memorabilia" class="tab-link {{ 'active' if active_tab == 'memorabilia' else '' }}">Memorabilia</a>{% endif %}{% if "security" not in hidden_tabs %}
         <a href="/security" class="tab-link {{ 'active' if active_tab == 'security' else '' }}">Security</a>{% endif %}
@@ -174,7 +179,7 @@
         <a href="#" class="tab-link" onclick="lockOffice(event)" style="margin-left: auto; color: #c97979;">
             🔒 Lock UI
         </a>
-    <span id="hom3-moon-slot" class="ce-moonslot" title=""><!-- hom3-moon-slot-v4q --></span></nav>
+    <span id="hom3-moon-slot" class="ce-moonslot" title=""></span></nav>
     <script>
         async function lockOffice(event) {
             event.preventDefault();
@@ -242,8 +247,8 @@
     </div>
 
     {% if not demo_mode %}
-    <!-- v20c: Master power controls (bottom-right of every page) -->
-    <!-- home1g: dropped the middle "KILL" button — was redundant with FORCE.
+    <!-- Master power controls (bottom-right of every page) -->
+    <!-- Dropped the middle "KILL" button — was redundant with FORCE.
          Two buttons cover the two real scenarios:
            PWR   = clean shutdown (emits killswitch/v1, exits in ~600ms)
            FORCE = nuclear kill (thread-based, works even when app is hung) -->
@@ -256,7 +261,7 @@
     </div>
     {% endif %}
 
-    <!-- home3q: live-listening bottom glow — a SECURITY indicator (mic hot) -->
+    <!-- live-listening bottom glow — a SECURITY indicator (mic hot) -->
     <div id="listen-glow" style="position:fixed; left:0; right:0; bottom:0; height:90px;
         pointer-events:none; z-index:9999; opacity:0; transition:opacity 0.6s ease;
         background:radial-gradient(ellipse at 50% 130%, rgba(90,220,160,0.55) 0%, rgba(90,220,160,0.18) 40%, transparent 72%);"></div>
@@ -302,8 +307,10 @@
 
     <script src="/static/app.js"></script>
     <script src="/static/uiux.js"></script>
+    <script src="/static/js/hom3_bar_glyphs.js" defer></script>
+    <script src="/static/js/hom3_music.js" defer></script>
 
-    <!-- homev1y: persistent dock — First Mate + Settings are ALWAYS reachable,
+    <!-- Persistent dock — First Mate + Settings are ALWAYS reachable,
          every tab, no matter how buried or how many tabs. Bottom-left, like power. -->
     <div id="home-dock" style="position:fixed;left:14px;bottom:14px;z-index:950;display:flex;gap:8px;align-items:center;">
       <button onclick="toggleLitePanel()" title="First Mate — talk to your avatar (Space to talk)"
@@ -315,7 +322,7 @@
          style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;border-radius:50%;cursor:pointer;text-decoration:none;font-size:17px;box-shadow:0 3px 14px rgba(0,0,0,.45);">⚙</a>
     </div>
     <script>
-    // v19: Messages badge poller
+    // Messages badge poller
     async function refreshMessagesBadge() {
         try {
             const r = await fetch('/api/messages/unread_count');
@@ -334,13 +341,12 @@
     refreshMessagesBadge();
     setInterval(refreshMessagesBadge, 60000);
 
-    // home0g: fire-and-don't-wait pattern for power/kill buttons.
-    // Previous version awaited the response, but the server os._exit()s
-    // ~200-600ms after the response flush — and on some browsers the
-    // fetch promise never resolves cleanly when the server dies mid-response.
-    // New pattern: swap the UI immediately, fire the request, ignore the result.
+    // Fire-and-don't-wait pattern for power/kill buttons: the server exits
+    // ~200-600ms after the response flush, and on some browsers the fetch
+    // promise never resolves cleanly then. So swap the UI immediately, fire
+    // the request, ignore the result.
     function powerShutdown() {
-        if (!confirm('Power down HOME? The app will exit cleanly within 1 second.')) return;
+        if (!confirm('Power down HOM3? It exits cleanly within two seconds, and the programs it started stop with it.')) return;
         document.body.innerHTML = '<div style="padding:40px; font-family:monospace; color:#9AA8B5;">' +
             'Power down initiated. The app is exiting now.<br>' +
             'You can close this tab. To restart: <code>{{ restart_cmd }}</code></div>';
@@ -351,7 +357,7 @@
         }).catch(() => { /* expected — server is exiting */ });
     }
     function powerKill() {
-        if (!confirm('HARD KILL? Immediate process termination, no cleanup.\n\nProceed?')) return;
+        if (!confirm('HARD KILL? Immediate process termination, no cleanup; the programs it started stop with it.\n\nProceed?')) return;
         document.body.innerHTML = '<div style="padding:40px; font-family:monospace; color:#FF5C7A;">' +
             'HARD KILL initiated. Process terminated.<br>' +
             'You can close this tab. To restart: <code>{{ restart_cmd }}</code></div>';
@@ -361,11 +367,11 @@
         }).catch(() => { /* expected — server is dying */ });
     }
     function powerForceKill() {
-        // home1f: maximally robust kill path. Works even when the app is
+        // Maximally robust kill path. Works even when the app is
         // hung on something. Spawns a thread on the server side that calls
         // os._exit(137) — bypasses event loop, in-flight requests, signal
         // handlers, everything. The sovereignty floor for UI termination.
-        if (!confirm('FORCE KILL? Process terminated immediately by OS signal.\n\nUse this when PWR/KILL buttons don\'t work.\n\nProceed?')) return;
+        if (!confirm('FORCE KILL? Process terminated immediately, with the programs it started; the next unlock records it.\n\nUse this when PWR/KILL buttons don\'t work.\n\nProceed?')) return;
         document.body.innerHTML = '<div style="padding:40px; font-family:monospace; color:#FFB0B0;">' +
             'FORCE KILL initiated.<br>' +
             'Process terminated by force. You can close this tab.<br>' +
@@ -376,9 +382,7 @@
         }).catch(() => { /* expected — server is dying */ });
     }
 
-    // home0g: hmUnlockPrompt now lives in _logbook_shelf.html with a
-    // hidden-input modal. The previous prompt() version is removed —
-    // it leaked the PIN in plaintext on the screen.
+    // hmUnlockPrompt lives in _logbook_shelf.html, with a hidden-input modal.
 
     async function hmLockSession() {
         try {
@@ -465,7 +469,7 @@
   }, true);
 })();
 
-// v6q: tab carousel arrows. Desktop mouse users (no horizontal wheel) get
+// Tab carousel arrows. Desktop mouse users (no horizontal wheel) get
 // clickable left/right controls when the tab bar overflows; they also signal
 // "there is more" that an invisible scrollbar never did. Touch swipe still
 // works; this only ADDS affordances.

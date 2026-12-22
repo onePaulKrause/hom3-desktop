@@ -1,7 +1,7 @@
 """
-plainspeak: the human-only, verb-limited terminal (SAF3 A2/A3 seam).
+plainspeak: the human-only, verb-limited terminal.
 
-The seam, made structural:
+Two steps, made structural:
 
   propose(text)  -> pure translation to a typed proposal (DATA). Zero side
                     effects: no filesystem writes, no logbook writes, no
@@ -44,10 +44,9 @@ READ_ONLY = ("list", "read", "trash", "help")
 
 _PENDING: dict[str, dict[str, Any]] = {}
 
-# v6d: server-enforced confirm modes. Client renders; the seam decides.
+# server-enforced confirm modes. The page shows them; the server decides.
 #   PLAN   -- one confirm for the whole plan
-#   STEP   -- (contract surfaced; execution still whole-plan under one attest
-#             chain in this cut -- per-step attest is a later hardening)
+#   STEP   -- (shown; the plan still runs as a whole under one attest)
 #   HYBRID -- read-only autoruns; anything mutating requires confirm (default)
 CONFIRM_MODES = ("PLAN", "STEP", "HYBRID")
 DEFAULT_MODE = "HYBRID"
@@ -319,9 +318,24 @@ def confirm(pid: str, admin_ack: bool = False,
         except sysx.SysError as exc:
             _PENDING.pop(pid, None)
             raise PlainspeakError("no longer valid: " + str(exc))
+        # A signed intent (the plan's SHA-256) goes first and must
+        # reach the outside witness when one is on; else nothing runs and
+        # the proposal stays (app/fail_closed.py). The result follows.
+        from app import fail_closed as _fail_closed
+        _gate = None
+        if any(s.get("mutating") for s in steps):
+            _gate = _fail_closed.begin(
+                "a PlainSpeak command", route="PlainSpeak (" + _surface + ")",
+                plan={"verb": "sys", "steps": [{"display": s.get("display"), "argv": s.get("argv"),
+                                                "kind": s.get("kind")} for s in steps]},
+                covers="the commands, exactly as they will run")
+            if not _gate.ok:
+                raise PlainspeakLocked(_gate.reason)
         _PENDING.pop(pid, None)
         r = sysx.run_steps(steps, prop["args"]["text"], attest=True,
                            surface=_surface)
+        _fail_closed.finish(_gate, {"exit": int(r.get("exit") or 0),
+                                    "entry": int(r.get("last_eid") or 0)})
         return {"ok": True, "verb": "sys", "eid": r.get("last_eid", 0),
                 "surface": _surface,
                 "summary": prop["preview"].split("\n")[0],
@@ -332,6 +346,16 @@ def confirm(pid: str, admin_ack: bool = False,
     # re-validate against CURRENT filesystem state (it may have changed
     # between propose and confirm), then consume the proposal.
     _validate(prop["verb"], prop["args"])
+    # A signed intent (the action and its arguments' SHA-256) goes
+    # first and must reach the outside witness when one is on; else
+    # nothing runs and the proposal stays (app/fail_closed.py)
+    from app import fail_closed as _fail_closed
+    _gate = _fail_closed.begin(
+        "a PlainSpeak file action", route="PlainSpeak (" + _surface + ")",
+        plan={"verb": prop["verb"], "args": _public_args(prop["verb"], prop["args"])},
+        covers="the action and its arguments, as the logbook shows them")
+    if not _gate.ok:
+        raise PlainspeakLocked(_gate.reason)
     _PENDING.pop(pid, None)
     summary, rev, undo_of = _execute(prop["verb"], prop["args"])
     payload = {"t": "attest", "verb": prop["verb"],
@@ -342,6 +366,7 @@ def confirm(pid: str, admin_ack: bool = False,
     if eid is None:
         _reverse_now(rev)
         raise PlainspeakEmitFailed("attest did not persist -- action reversed")
+    _fail_closed.finish(_gate, {"entry": int(eid)})
     return {"ok": True, "eid": eid, "verb": prop["verb"], "summary": summary,
             "reversible": rev is not None}
 

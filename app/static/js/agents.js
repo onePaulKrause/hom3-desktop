@@ -1,4 +1,4 @@
-/* HOM3 v4g -- agents/teams manager. Renders from /agents/state, all
+/* agents/teams manager. Renders from /agents/state, all
    CRUD via the routes. Unlimited agents and teams. ASCII-only. */
 (function () {
   "use strict";
@@ -6,8 +6,7 @@
   if (!root) return;
   var S = null, tools = [];
   function el(id) { return document.getElementById(id); }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   function post(url, body) {
     return fetch(url, { method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -37,7 +36,7 @@
     var msel = el("ag-model");
     var opts = S.models.concat(["custom"]);
     msel.innerHTML = opts.map(function (m) {
-      return '<option value="' + m + '">' + m + '</option>'; }).join("");
+      return '<option value="' + H3E(m) + '">' + H3E(m) + '</option>'; }).join("");
     renderTools();
 
     el("ag-teams").innerHTML = S.teams.map(function (t) {
@@ -73,12 +72,12 @@
       var o = '<option value="">--</option>' +
         S.teams.map(function (t) {
           var v = "team:" + t.id;
-          return '<option value="' + v + '"' +
+          return '<option value="' + H3E(v) + '"' +
             (cur === v ? " selected" : "") + '>team: ' + esc(t.name) +
             '</option>'; }).join("") +
         S.agents.map(function (a) {
           var v = "agent:" + a.id;
-          return '<option value="' + v + '"' +
+          return '<option value="' + H3E(v) + '"' +
             (cur === v ? " selected" : "") + '>agent: ' + esc(a.name) +
             '</option>'; }).join("");
       return '<div class="ag-row" data-ctx="' + esc(k) + '">' +
@@ -254,7 +253,7 @@
     el("agb-overrides").innerHTML = ov.map(function (id) {
       var o = B.agents[id];
       return '<span class="ag-chip">' + esc(id) + ": r" +
-        o.round_tokens + " / d" + o.day_tokens +
+        H3E(o.round_tokens) + " / d" + H3E(o.day_tokens) +
         ' <button data-bclear="' + esc(id) + '">x</button></span>';
     }).join("") ||
       '<span style="opacity:.4;font-size:.66rem">no per-agent'

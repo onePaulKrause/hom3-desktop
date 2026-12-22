@@ -1,13 +1,11 @@
 """
-Celestial witness compute (Build 2a) — first-principles only, kind RESERVED.
+Celestial witness compute — first-principles only.
 
-This is the compute + verification math for `celestial_witness/v1`. It does
-NOT emit, does NOT touch the chain, does NOT wire into signing. The kind
-stays reserved through 2a. Wiring into the signing path + flipping the kind
-live is Build 2b (a separate sovereignty gate). This module is the math,
-proven against the corpus, with the verification path defined.
+This is the compute + verification math for the sky record that logbook
+entries carry. It does NOT emit and does NOT touch the chain; app/logbook.py
+calls it when an entry is signed.
 
-Per Overwatch's reviews, the locked decisions:
+The rules:
 
 FIRST-PRINCIPLES FENCE
   Every value is independently recomputable OFFLINE from (timestamp [+ lat
@@ -16,9 +14,11 @@ FIRST-PRINCIPLES FENCE
 
 DISCLOSURE DEFAULT (minimal-disclosure, same discipline as the per-record
 nonce and the EXIF flag)
-  - DEFAULT global/time-binding layer: latitude-INDEPENDENT values that
-    catch backdating without revealing location -- moon phase angle, sun +
-    planet ecliptic longitudes. Recomputable from timestamp ALONE.
+  - DEFAULT global/time-binding layer: latitude-INDEPENDENT values for the
+    claimed minute, without revealing location -- moon phase angle, sun +
+    planet ecliptic longitudes. Recomputable from timestamp ALONE, by
+    anyone, the signer included: they show the values agree with the
+    claimed time, not when the entry was made.
   - OPT-IN location-binding layer: latitude-SPECIFIC values that bind
     "this happened HERE" and DO disclose latitude -- sun/moon altitude +
     azimuth at the observer. Requires a real latitude; UNAVAILABLE when
@@ -29,9 +29,11 @@ nonce and the EXIF flag)
 DETERMINISM (catches A/B/C)
   A. Time granularity: the witness is computed for the timestamp ROUNDED
      DOWN to the minute. Signer and verifier round identically; exact match
-     required. (The sky doesn't move appreciably in a minute; sub-minute
-     tamper-evidence already comes from the hash chain + OTS/Bitcoin anchor.
-     The celestial witness catches GROSS backdating -- days/weeks/months.)
+     required. (The sky doesn't move appreciably in a minute.) The witness is
+     a function of the claimed time, so whoever signs can compute it for any
+     time they choose: it is not tamper evidence and it does not catch
+     backdating. When an entry existed comes from the hash chain and the
+     OTS/Bitcoin anchor.
   B. Value precision: values stored rounded to WITNESS_PRECISION decimals,
      well within cross-Skyfield-version stability; match required at that
      precision. The verification doc states the ephemeris (DE440s) and
@@ -75,7 +77,7 @@ def round_timestamp(unix_seconds: int) -> int:
 
 
 def _round(v) -> int:
-    """catch B + canonical form (homev2g): the Logbook's v0.1 canonical
+    """catch B + canonical form: the Logbook's v0.1 canonical
     encoding forbids floats by design (float bit-drift breaks deterministic
     verification). Angles are therefore stored as SCALED INTEGERS at
     WITNESS_PRECISION decimals (10^4 = tenth-milli-degree units), exactly
@@ -102,16 +104,17 @@ def _skyfield_available() -> bool:
 
 
 def _load_eph():
-    from skyfield.api import load_file, load as sf_load
+    from skyfield.api import load as sf_load
     from app import celestial
-    ts = sf_load.timescale(builtin=True)  # home2e: builtin, never download
-    eph = load_file(str(celestial.ephemeris_path()))
+    ts = sf_load.timescale(builtin=True)  # Builtin, never download
+    eph = celestial.ephemeris()           # Opened once, shared (was opened per call)
     return ts, eph
 
 
 def compute_global_layer(timestamp_unix: int) -> dict[str, Any]:
     """DEFAULT layer: latitude-INDEPENDENT, time-binding. Recomputable from
-    timestamp alone. Catches backdating without disclosing location.
+    timestamp alone, by anyone: it shows agreement with the claimed time,
+    not when the entry was made. Discloses no location.
 
     Returns {available, ...values} -- values rounded to WITNESS_PRECISION,
     computed for the minute-rounded timestamp.
@@ -212,10 +215,9 @@ def compute_witness(timestamp_unix: int, *, location_bind: bool = False,
     Default: global (time-binding) layer only -- no location disclosure.
     location_bind=True adds the location layer, but ONLY if a real latitude
     is supplied and is_placeholder is False. Never binds against a
-    placeholder latitude (Overwatch: "never sign with a placeholder
-    latitude as if it were real").
+    placeholder latitude, as if it were real.
 
-    The witness dict is what gets embedded in the event payload (Build 2b)
+    The witness dict is what gets embedded in the event payload
     and recomputed by the verifier.
     """
     witness: dict[str, Any] = {
@@ -273,8 +275,10 @@ def _compare_layers(expected: dict, actual: dict) -> tuple[bool, list]:
 def verify_witness(witness: dict, claimed_timestamp_unix: int, *,
                    lat_deg: float | None = None, lon_deg: float | None = None) -> dict[str, Any]:
     """Recompute the witness from the CLAIMED timestamp (+ latitude if the
-    witness is location-bound) and compare. Match = the event occurred at
-    that time(/place); mismatch = backdated or tampered.
+    witness is location-bound) and compare. Match = the witness agrees with
+    the claimed time(/place); it does not show the event happened then, as
+    the signer can compute it for any time. Mismatch = the time or the
+    witness changed after it was computed, or another ephemeris.
 
     Returns {ok, global_match, location_match, mismatches, reason}.
     The recompute uses the same protocol rounding/precision, so a
@@ -314,12 +318,11 @@ def clear_caches() -> None:
 
 
 def corpus_path():
-    """home2f: resolve the frozen corpus location. Prefer data/ (which the
+    """Resolve the frozen corpus location. Prefer data/ (which the
     install never overwrites -- it's excluded from ship zips), falling back
     to docs/ (where the generator historically wrote it). This means the
     frozen oracle SURVIVES installs by construction -- no copy ritual.
-    The generator writes to data/ now; a docs/ copy is still honored for
-    back-compat with anything generated before home2f.
+    A docs/ copy is still honored for back-compat.
     """
     import os
     from pathlib import Path

@@ -1,5 +1,5 @@
 """
-v19 -- Messages tab brief aggregator.
+Messages tab brief aggregator.
 
 Pulls signal from across the system and assembles a "morning brief":
 
@@ -46,7 +46,7 @@ async def build_brief() -> dict:
         cards.append({"id": "watchlist_alerts", "title": "WATCHLIST ALERTS",
                       "priority": 1, "error": str(exc)})
 
-    # v20 Section 1.5: Today's EOD report (highest priority after alerts)
+    # Today's EOD report (highest priority after alerts)
     try:
         from app import eod_report
         rep = eod_report.get_report(None)
@@ -192,7 +192,7 @@ async def build_brief() -> dict:
         from app import opportunities as opps
         recent = opps.list_recent(limit=10, profitable_only=True)
         record = opps.track_record(window_days=7)
-        # v22b: each opp from list_recent now carries time_value + persistence_quality
+        # Each opp from list_recent carries time_value + persistence_quality
         cards.append({
             "id": "arb_opportunities",
             "title": "ARB OPPORTUNITIES (7d)",
@@ -205,7 +205,6 @@ async def build_brief() -> dict:
                  "chain_buy": o["chain_buy"],
                  "chain_sell": o["chain_sell"],
                  "spotted_ts": o["spotted_ts"],
-                 # v22b additions
                  "annualized_pct": (o.get("time_value") or {}).get("annualized_pct"),
                  "daily_estimate_usd": (o.get("time_value") or {}).get("daily_estimate_usd"),
                  "persistence_quality": o.get("persistence_quality", "unknown")}
@@ -215,7 +214,7 @@ async def build_brief() -> dict:
                 "total_net_profit_usd": record.get("total_net_profit_usd", 0),
                 "avg_spread_bps": record.get("avg_spread_bps", 0),
                 "total_spotted": record.get("total_spotted", 0),
-                # v22b: assume average opp size for a portfolio-level annualized
+                # Assume average opp size for a portfolio-level annualized
                 "cycle_minutes": opps.CYCLE_MINUTES,
             },
             "link": "/arby",

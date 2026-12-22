@@ -43,7 +43,7 @@
         <div id="sector-deep" style="max-height:420px; overflow-y:auto;">pick a sector and click ▸ DEEP-DIVE</div>
     </section>
 
-    <!-- v22: BIGGEST RAISES leaderboard + Form D parse status -->
+    <!-- BIGGEST RAISES leaderboard + Form D parse status -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>BIGGEST REG D RAISES -- LAST 90 DAYS</h2>
@@ -63,7 +63,7 @@
         <div id="form-d-detail" style="margin-top:14px;"></div>
     </section>
 
-    <!-- v22: FUND METADATA + DRY POWDER tracker -->
+    <!-- FUND METADATA + DRY POWDER tracker -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>FUND TRACKER -- AUM + DRY POWDER</h2>
@@ -125,10 +125,10 @@ async function loadVCStats() {
             : 'never';
         document.getElementById('vc-stats').innerHTML = `
             <div style="font-size: 11px; color: var(--ink-dim);">
-              <strong style="color:var(--ink)">${data.total_companies}</strong> companies ·
-              <strong style="color:var(--ink)">${data.total_rounds}</strong> rounds ·
+              <strong style="color:var(--ink)">${H3E(data.total_companies)}</strong> companies \u00b7
+              <strong style="color:var(--ink)">${H3E(data.total_rounds)}</strong> rounds \u00b7
               <strong style="color:var(--ink)">${data.sectors.length}</strong> sectors ·
-              last run: ${lastRunStr}
+              last run: ${H3E(lastRunStr)}
             </div>
         `;
     } catch (err) {
@@ -144,7 +144,7 @@ async function loadVCSectors() {
         const sel = document.getElementById('vc-sector');
         const current = sel.value;
         sel.innerHTML = '<option value="">all sectors</option>' +
-            data.sectors.map(s => `<option value="${esc(s.sector)}">${esc(s.sector)} (${s.count})</option>`).join('');
+            data.sectors.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
         sel.value = current;
         sel.addEventListener('change', loadVCCompanies);
     } catch (err) {}
@@ -158,7 +158,7 @@ async function loadVCCompanies() {
     try {
         const params = new URLSearchParams();
         if (sector) params.append('sector', sector);
-        if (search) params.append('search', search);
+        if (search) params.append('q', search);
         params.append('limit', '100');
         const r = await fetch('/api/vc/companies?' + params);
         const data = await r.json();
@@ -247,14 +247,14 @@ async function loadSectorVelocity() {
                 const velColor = s.is_heating ? '#FF7A45'
                                : s.is_cooling ? '#5BA3F5' : '#9AA8B5';
                 return `
-                  <tr style="cursor:pointer;" onclick="document.getElementById('sector-deep-pick').value='${esc(s.sector)}'; loadSectorDeepDive();">
+                  <tr style="cursor:pointer;" onclick="document.getElementById('sector-deep-pick').value='${H3J(s.sector)}'; loadSectorDeepDive();">
                     <td>${heat} <strong>${esc(s.sector)}</strong></td>
-                    <td>${s.rounds_7d}</td>
-                    <td>${s.rounds_30d}</td>
+                    <td>${H3E(s.rounds_7d)}</td>
+                    <td>${H3E(s.rounds_30d)}</td>
                     <td style="color:${velColor}; font-weight:600;">${s.velocity_ratio.toFixed(2)}x</td>
-                    <td>${s.new_companies_7d}</td>
-                    <td>${s.total_companies}</td>
-                    <td onclick="event.stopPropagation(); quickWatchSector('${esc(s.sector)}', ${s.velocity_ratio});" style="cursor:pointer; color:var(--accent); font-size:10px;">▸ WATCH</td>
+                    <td>${H3E(s.new_companies_7d)}</td>
+                    <td>${H3E(s.total_companies)}</td>
+                    <td onclick="event.stopPropagation(); quickWatchSector('${H3J(s.sector)}', ${H3J(s.velocity_ratio)});" style="cursor:pointer; color:var(--accent); font-size:10px;">\u25b8 WATCH</td>
                   </tr>
                 `;
               }).join('')}
@@ -288,7 +288,7 @@ async function loadSectorDeepDive() {
                    ${(() => {
                      const max = Math.max(...data.weekly_velocity.map(w => w.rounds), 1);
                      return data.weekly_velocity.map(w => `
-                       <div title="${esc(w.week)}: ${w.rounds} rounds"
+                       <div title="${esc(w.week)}: ${H3E(w.rounds)} rounds"
                             style="flex:1; background:var(--accent); height:${(w.rounds/max)*100}%; min-height:1px;"></div>
                      `).join('');
                    })()}
@@ -302,7 +302,7 @@ async function loadSectorDeepDive() {
         el.innerHTML = `
             <div style="font-size:13px; margin-bottom:8px;">
               <strong>${esc(data.sector)}</strong> ·
-              ${data.total_companies} companies · ${data.total_rounds} recent rounds
+              ${H3E(data.total_companies)} companies \u00b7 ${H3E(data.total_rounds)} recent rounds
             </div>
             ${weeklyHtml}
             <table class="research-table">
@@ -328,15 +328,15 @@ document.addEventListener('DOMContentLoaded', () => {
     loadVCSectors();
     loadVCCompanies();
     loadSectorVelocity();   // small enough to auto-load on page open
-    loadBiggestRaises();    // v22: leaderboard auto-load
-    loadFunds();            // v22: fund list auto-load
+    loadBiggestRaises();    // leaderboard auto-load
+    loadFunds();            // fund list auto-load
 
     document.getElementById('vc-search').addEventListener('keydown', e => {
         if (e.key === 'Enter') loadVCCompanies();
     });
 });
 
-// v20b: quick-watch helpers (same as research.html)
+// Quick-watch helpers (same as research.html)
 async function _quickWatchPost(kind, label, target, op, value, params) {
     const fd = new FormData();
     fd.append('kind', kind);
@@ -358,7 +358,7 @@ function quickWatchSector(sectorName, currentVelocity) {
 }
 
 // =====================================================================
-// v22: Form D enrichment UI
+// Form D enrichment UI
 // =====================================================================
 
 function fmtMoney(x) {
@@ -396,15 +396,15 @@ async function loadBiggestRaises() {
                 const amend = r.is_amendment ? ' <span style="color:#aa8;">(amd)</span>' : '';
                 return `
                   <tr>
-                    <td><strong>${r.filing_date}</strong>${amend}</td>
+                    <td><strong>${H3E(r.filing_date)}</strong>${amend}</td>
                     <td>${esc(r.name)}</td>
                     <td><span style="font-size:10px;">${esc(ind)}</span></td>
                     <td>${fmtMoney(r.total_offering_amount)}</td>
                     <td>${fmtMoney(r.total_amount_sold)}</td>
                     <td>${filled}</td>
-                    <td>${r.num_investors_already || '--'}</td>
+                    <td>${H3E(r.num_investors_already || "") || '--'}</td>
                     <td>${fmtMoney(r.min_investment)}</td>
-                    <td><button class="strategy-toggle-btn" onclick="viewFormDDetail('${r.round_id}')">▸ DETAIL</button></td>
+                    <td><button class="strategy-toggle-btn" onclick="viewFormDDetail('${H3J(r.round_id)}')">\u25b8 DETAIL</button></td>
                   </tr>
                 `;
               }).join('')}
@@ -440,7 +440,7 @@ async function viewFormDDetail(roundId) {
                     <td><strong>Total sold</strong></td><td>${fmtMoney(d.total_amount_sold)}</td></tr>
                 <tr><td><strong>Remaining</strong></td><td>${fmtMoney(d.total_remaining)}</td>
                     <td><strong>Min investment</strong></td><td>${fmtMoney(d.min_investment)}</td></tr>
-                <tr><td><strong>Investors (so far)</strong></td><td>${d.num_investors_already || '--'}</td>
+                <tr><td><strong>Investors (so far)</strong></td><td>${H3E(d.num_investors_already || "") || '--'}</td>
                     <td><strong>Filing type</strong></td><td>${esc(d.type_of_filing || '--')}${d.is_amendment ? ' (amendment)' : ''}</td></tr>
                 <tr><td><strong>Date of 1st sale</strong></td><td>${esc(d.date_of_first_sale || (d.yet_to_occur ? 'yet to occur' : '--'))}</td>
                     <td><strong>Exemptions</strong></td><td>${esc(d.exemptions_claimed || '--')}</td></tr>
@@ -458,7 +458,7 @@ async function viewFormDDetail(roundId) {
               </div>` : ''}
             ${d.primary_doc_url ? `
               <div style="margin-top:8px; font-size:10px;">
-                <a href="${esc(d.primary_doc_url)}" target="_blank" style="color:var(--accent);">▸ View raw primary_doc.xml on SEC</a>
+                <a href="${H3U(d.primary_doc_url)}" target="_blank" style="color:var(--accent);">\u25b8 View raw primary_doc.xml on SEC</a>
               </div>` : ''}
           </div>
         `;
@@ -484,7 +484,7 @@ async function backfillFormD() {
 }
 
 // =====================================================================
-// v22: Fund tracker UI
+// Fund tracker UI
 // =====================================================================
 
 async function loadFunds() {
@@ -512,8 +512,8 @@ async function loadFunds() {
                   <td>${esc(f.primary_strategy || '--')}</td>
                   <td><span style="font-size:10px;">${esc((f.notes || '').substring(0, 80))}</span></td>
                   <td>
-                    <button class="strategy-toggle-btn" onclick="viewFundDetail('${f.id}')">▸ DETAIL</button>
-                    ${f.fund_cik ? `<button class="strategy-toggle-btn" style="margin-left:2px;" onclick="ingest13fForFund('${f.id}')" title="pull most recent 13F positions">▸ 13F</button>` : ''}
+                    <button class="strategy-toggle-btn" onclick="viewFundDetail('${H3J(f.id)}')">\u25b8 DETAIL</button>
+                    ${f.fund_cik ? `<button class="strategy-toggle-btn" style="margin-left:2px;" onclick="ingest13fForFund('${H3J(f.id)}')" title="pull most recent 13F positions">\u25b8 13F</button>` : ''}
                   </td>
                 </tr>
               `).join('')}
@@ -588,7 +588,7 @@ async function viewFundDetail(fundId) {
                 <tr><td><strong>AUM</strong></td><td>${fmtMoney(dpR.aum_usd)}${dpR.aum_as_of ? ` <span style="font-size:9px;">as of ${esc(dpR.aum_as_of)}</span>` : ''}</td>
                     <td><strong>13F Deployed</strong></td><td>${fmtMoney(dpR.deployed_13f_usd)}</td></tr>
                 <tr><td><strong>Dry Powder (rough)</strong></td><td colspan="3" style="color:var(--accent); font-weight:700;">${fmtMoney(dpR.dry_powder_estimate)}</td></tr>
-                <tr><td><strong>Positions</strong></td><td>${dpR.positions_count}</td>
+                <tr><td><strong>Positions</strong></td><td>${H3E(dpR.positions_count)}</td>
                     <td><strong>Last 13F</strong></td><td>${esc(dpR.last_13f_date || '--')}</td></tr>
               </tbody>
             </table>

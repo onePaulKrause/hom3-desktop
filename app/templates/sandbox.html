@@ -16,14 +16,58 @@
     </section>
 </main>
 
-<!-- React + Babel standalone (CDN, no build step) -->
-<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<!-- The view runs on React, ReactDOM and Babel. HOM3 does not ship them: they
+     are read from app/static/vendored when they are there, and from unpkg.com
+     only when the operator asks for that on this page. -->
 <script type="text/babel" src="/static/sandbox.jsx"></script>
 <script type="text/babel">
     const root = ReactDOM.createRoot(document.getElementById('sandbox-root'));
     root.render(React.createElement(LLMOpsSandbox));
+</script>
+<script>
+(function () {
+  var V = "/static/vendored/";
+  var HERE = [V + "react.production.min.js", V + "react-dom.production.min.js", V + "babel.min.js"];
+  var THERE = ["https://unpkg.com/react@18/umd/react.production.min.js",
+               "https://unpkg.com/react-dom@18/umd/react-dom.production.min.js",
+               "https://unpkg.com/@babel/standalone/babel.min.js"];
+  var box = document.getElementById("sandbox-root");
+  function load(list, i, done, fail) {
+    if (i >= list.length) { done(); return; }
+    var s = document.createElement("script");
+    s.src = list[i];
+    if (list[i].indexOf("https://") === 0) s.crossOrigin = "anonymous";
+    s.onload = function () { load(list, i + 1, done, fail); };
+    s.onerror = function () { fail(list[i]); };
+    document.head.appendChild(s);
+  }
+  function start() { window.Babel.transformScriptTags(); }
+  function say(text, withButton) {
+    box.textContent = "";
+    var p = document.createElement("div");
+    p.className = "empty";
+    p.style.cssText = "padding:40px 40px 14px;text-align:center;color:#64748b;line-height:1.7;";
+    p.textContent = text;
+    box.appendChild(p);
+    if (!withButton) return;
+    var b = document.createElement("button");
+    b.className = "lb-btn";
+    b.style.cssText = "display:block;margin:0 auto;padding:6px 14px;cursor:pointer;";
+    b.textContent = "load them from unpkg.com this time";
+    b.onclick = function () {
+      say("loading from unpkg.com...", false);
+      load(THERE, 0, start, function () {
+        say("unpkg.com could not be reached (airgap is on, or there is no network). Nothing was loaded.", false);
+      });
+    };
+    box.appendChild(b);
+  }
+  load(HERE, 0, start, function () {
+    say("This view runs on three script libraries that are not in this copy of HOM3: " +
+        "react.production.min.js, react-dom.production.min.js and babel.min.js. " +
+        "Put them in app/static/vendored and reload, or load them from another host for this visit:", true);
+  });
+})();
 </script>
 
 {% endblock %}

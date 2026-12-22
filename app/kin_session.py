@@ -1,5 +1,5 @@
 """
-kin_session: who is playing. v6c kin fix.
+kin_session: who is playing.
 
 The active member is a PREFERENCE (who is at the keyboard), stored
 unsigned under DATA_DIR exactly like ui_prefs -- switching identities is

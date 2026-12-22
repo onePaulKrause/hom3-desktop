@@ -387,7 +387,7 @@ def get_project_memory(project_id: str, exclude_run_id: str | None = None, limit
             "If previous conclusions are relevant, reference them briefly."
         )
 
-        # v13: append brand profiles for any social channels linked to this project
+        # Append brand profiles for any social channels linked to this project
         try:
             from app import social_research
             brand_block = social_research.project_brand_context(project_id)
@@ -435,7 +435,7 @@ class Run:
     max_seconds: int = settings.session_max_seconds
     max_turns: int = 30
     _task: asyncio.Task | None = None
-    # v9: live operator interventions
+    # Live operator interventions
     _injected: list[str] = field(default_factory=list)        # operator messages waiting to enter context
     _force_done: bool = False                                  # operator wants moderator to declare DONE next
     _force_response_to: str | None = None                      # bot id to substitute response for
@@ -634,7 +634,7 @@ class RunManager:
         db.log_event("session", "warn", f"Run {run_id} killed: {reason}")
         return True
 
-    # ---- v9: operator interventions ----------------------------------------
+    # ---- operator interventions ----------------------------------------
 
     def inject(self, run_id: str, message: str) -> bool:
         """Queue an operator message to be inserted into the transcript before
@@ -726,7 +726,7 @@ class RunManager:
                     await self._finalize_on_kill(run, reason)
                     return
 
-                # v9: drain any pending operator messages into the transcript
+                # Drain any pending operator messages into the transcript
                 # before this turn so all bots in the round see them.
                 self._drain_injections(run)
 
@@ -740,7 +740,7 @@ class RunManager:
                     # later bots in the same round see fresh interventions.
                     self._drain_injections(run)
 
-                    # v9: FORCE RESPONSE -- operator supplied text to substitute
+                    # FORCE RESPONSE -- operator supplied text to substitute
                     # for this bot's call. Skip the model entirely.
                     if run._force_response_to == bot.id:
                         forced_text = run._force_response_to_text or "(operator forced empty response)"
@@ -783,7 +783,7 @@ class RunManager:
 
                 run.turn += 1
 
-                # v9: FORCE DONE -- operator wants moderator to wrap. Skip the
+                # FORCE DONE -- operator wants moderator to wrap. Skip the
                 # model call and synthesize a DONE decision from the transcript.
                 if run._force_done:
                     run._force_done = False

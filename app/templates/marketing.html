@@ -10,7 +10,7 @@
         <div style="padding:8px 12px;font:12px monospace;">
             <div id="mkt-gate-status" style="margin-bottom:8px;">checking…</div>
             <label style="display:block;margin:6px 0;"><input type="checkbox" id="mkt-gate-confirm">
-                I am the operator. I reviewed the Ayrshare hardening checklist (docs/AYRSHARE_HARDENING.md) and I am opening live posting deliberately. This emits a HIGH-STAKES chain event.</label>
+                I am the operator. I checked which accounts Ayrshare can post to, and I am opening live posting deliberately. This emits a HIGH-STAKES chain event.</label>
             <button class="lb-btn" style="padding:6px 14px;cursor:pointer;" onclick="mktGate(true)">open gate</button>
             <button class="lb-btn" style="padding:6px 14px;cursor:pointer;" onclick="mktGate(false)">close gate</button>
             <span class="note" data-level="info">Drafting, ideation, creation, and queueing all work with the gate CLOSED — nothing leaves. The gate governs only the final live-publish step, and closing it is instant (kill switch). Ceremony at the threshold, full speed everywhere else.</span>
@@ -19,7 +19,7 @@
 
     <section class="tile span-12" id="mkt-clients">
         <div class="tile-head"><h2>CLIENTS &amp; CAMPAIGNS</h2>
-            <span class="tile-sub">ideate → plan with your office model (Claude, OpenClaw, local — whatever you bound)</span></div>
+            <span class="tile-sub">ideas and plans from the office model you chose in Settings</span></div>
         <div style="padding:8px 12px;font:12px monospace;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
                 <input id="mkt-client-name" placeholder="client name" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:5px 8px;">
@@ -53,7 +53,7 @@
             <span class="tile-sub">schedule organic posting · run due posts</span></div>
         <div style="padding:8px 12px;font:12px monospace;">
             <div style="display:flex;gap:6px;margin-bottom:8px;">
-                <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktAutoDraft()">auto-draft from recent work</button>
+                <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktAutoDraft()">queue a post about&hellip;</button>
                 <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktRunDue()">run due posts</button>
                 <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="mktLoadQueue()">refresh</button>
             </div>
@@ -101,18 +101,18 @@ async function mktLoadClients(){
     el.innerHTML = d.clients.map(function(c){
         const camps = (c.campaigns||[]).map(function(k){
             return '<div style="margin:4px 0 4px 14px;padding:6px 8px;border:1px solid var(--border);border-radius:4px;">'
-              + '<b>'+k.title+'</b> <span style="opacity:.6;">'+(k.goal||'')+'</span><br>'
-              + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer;font-size:10px;" onclick="mktDraft(\''+c.id+'\',\''+k.id+'\',\'ideas\',this)">ideate</button> '
-              + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer;font-size:10px;" onclick="mktDraft(\''+c.id+'\',\''+k.id+'\',\'plan\',this)">draft 4-week plan</button>'
-              + (k.ideas ? '<details style="margin-top:4px;"><summary>ideas</summary><pre style="white-space:pre-wrap;font-size:11px;">'+k.ideas+'</pre></details>' : '')
-              + (k.plan ? '<details style="margin-top:4px;"><summary>plan</summary><pre style="white-space:pre-wrap;font-size:11px;">'+k.plan+'</pre></details>' : '')
+              + '<b>'+H3E(k.title)+'</b> <span style="opacity:.6;">'+(H3E(k.goal || "")||'')+'</span><br>'
+              + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer;font-size:10px;" onclick="mktDraft(\''+H3J(c.id)+'\',\''+H3J(k.id)+'\',\'ideas\',this)">ideate</button> '
+              + '<button class="lb-btn" style="padding:2px 8px;cursor:pointer;font-size:10px;" onclick="mktDraft(\''+H3J(c.id)+'\',\''+H3J(k.id)+'\',\'plan\',this)">draft 4-week plan</button>'
+              + (k.ideas ? '<details style="margin-top:4px;"><summary>ideas</summary><pre style="white-space:pre-wrap;font-size:11px;">'+H3E(k.ideas)+'</pre></details>' : '')
+              + (k.plan ? '<details style="margin-top:4px;"><summary>plan</summary><pre style="white-space:pre-wrap;font-size:11px;">'+H3E(k.plan)+'</pre></details>' : '')
               + '</div>';
         }).join('');
         return '<div style="margin:8px 0;padding:6px 8px;border:1px solid var(--border);border-radius:4px;">'
-          + '<b>'+c.name+'</b> <span style="opacity:.6;">'+(c.notes||'')+'</span>'
-          + '<div style="margin-top:4px;"><input id="mkt-camp-'+c.id+'" placeholder="campaign title" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;">'
-          + ' <input id="mkt-goal-'+c.id+'" placeholder="goal" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;">'
-          + ' <button class="lb-btn" style="padding:3px 8px;cursor:pointer;font-size:10px;" onclick="mktAddCampaign(\''+c.id+'\')">add campaign</button></div>'
+          + '<b>'+H3E(c.name)+'</b> <span style="opacity:.6;">'+(H3E(c.notes || "")||'')+'</span>'
+          + '<div style="margin-top:4px;"><input id="mkt-camp-'+H3E(c.id)+'" placeholder="campaign title" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;">'
+          + ' <input id="mkt-goal-'+H3E(c.id)+'" placeholder="goal" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:3px 6px;">'
+          + ' <button class="lb-btn" style="padding:3px 8px;cursor:pointer;font-size:10px;" onclick="mktAddCampaign(\''+H3J(c.id)+'\')">add campaign</button></div>'
           + camps + '</div>';
     }).join('');
 }
@@ -140,9 +140,9 @@ async function mktProviders(){
     const r = await fetch('/api/creative/providers', {credentials:'same-origin'});
     const d = await r.json();
     document.getElementById('mkt-providers').innerHTML = d.providers.map(function(p){
-        return p.name + ': ' + (p.configured
+        return H3E(p.name) + ': ' + (p.configured
             ? '<b style="color:#7dd87d;">ready</b>'
-            : '<span style="color:#d4c879;">set ' + p.key_env + ' in your environment + relaunch</span>');
+            : '<span style="color:#d4c879;">set ' + H3E(p.key_env) + ' in the .env file and start HOM3 again</span>');
     }).join(' &nbsp;·&nbsp; ');
 }
 async function mktGenerate(){
@@ -164,7 +164,7 @@ async function mktGenerate(){
                 const pr = await fetch('/api/creative/video/'+tid, {credentials:'same-origin'});
                 const pd = await pr.json();
                 if(pd.status === 'SUCCEEDED'){ clearInterval(poll);
-                    out.innerHTML = 'saved to Library: <b>'+pd.file+'</b> (witnessed, sha '+ (pd.sha256||'').slice(0,12) +'…)'; }
+                    out.innerHTML = 'saved to Library: <b>'+H3E(pd.file)+'</b> (witnessed, sha '+ H3E((pd.sha256||'').slice(0,12)) +'\u2026)'; }
                 else if(pd.status === 'FAILED'){ clearInterval(poll); out.textContent = 'failed: '+(pd.error||''); }
                 else out.textContent = 'video task '+tid+' — '+pd.status;
             }, 5000);
@@ -174,14 +174,19 @@ async function mktGenerate(){
                 body:JSON.stringify({provider: prov, prompt: prompt})});
             const d = await r.json();
             if(!r.ok) throw new Error(d.detail||'generation failed');
-            out.innerHTML = 'saved to Library: <b>'+d.file+'</b> (witnessed, sha '+ (d.sha256||'').slice(0,12) +'…)';
+            out.innerHTML = 'saved to Library: <b>'+H3E(d.file)+'</b> (witnessed, sha '+ H3E((d.sha256||'').slice(0,12)) +'\u2026)';
         }
     }catch(e){ out.textContent = 'error: '+e.message; }
     btn.textContent = 'generate';
 }
 async function mktAutoDraft(){
-    const r = await fetch('/api/social/auto_draft', {method:'POST', credentials:'same-origin'});
-    if(!r.ok){ const d = await r.json().catch(()=>({})); alert(d.detail||'auto-draft failed'); }
+    const topic = (prompt('What should the post say? It is queued for X, LinkedIn and Instagram; nothing is sent while the gate is closed.')||'').trim();
+    if(!topic) return;
+    const r = await fetch('/api/social/auto_draft', {method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({topic: topic, platforms: ['twitter','linkedin','instagram']})});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok || d.ok === false) alert(d.error||d.detail||'not queued');
     mktLoadQueue();
 }
 async function mktRunDue(){
@@ -196,8 +201,8 @@ async function mktLoadQueue(){
         const items = d.queue || d.items || [];
         document.getElementById('mkt-queue-list').innerHTML = items.length
           ? items.map(function(q){ return '<div style="padding:4px 0;border-bottom:1px solid var(--border);">'
-                + '<b>'+(q.status||'')+'</b> · '+(q.platforms||q.platform||'')+' · '
-                + ((q.text||q.post||'').slice(0,120)) + '</div>'; }).join('')
+                + '<b>'+(H3E(q.status || "")||'')+'</b> \u00b7 '+(H3E(q.platforms || "")||H3E(q.platform || "")||'')+' \u00b7 '
+                + (H3E((q.text||q.post||'').slice(0,120))) + '</div>'; }).join('')
           : '<span style="opacity:.6;">queue empty — auto-draft or queue from Library</span>';
     }catch(e){ document.getElementById('mkt-queue-list').textContent = 'error: '+e.message; }
 }

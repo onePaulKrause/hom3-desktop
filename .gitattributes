@@ -1,1 +1,4 @@
 * -text
+# Windows batch files keep CRLF line endings
+*.cmd -text
+*.bat -text

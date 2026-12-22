@@ -1,4 +1,4 @@
-"""Local-first media (homev1g). Files live in data/media/ — plain files on
+"""Local-first media. Files live in data/media/ — plain files on
 YOUR disk, plus a JSON sidecar (sha256, transcript when made). No database
 dependency, no platform: copy files in by hand or upload through the UI,
 they play either way. Transcription = the same pinned whisper binary the
@@ -16,12 +16,12 @@ from pathlib import Path
 MEDIA_DIR = Path(__file__).resolve().parent.parent / "data" / "media"
 VOICENOTES = MEDIA_DIR / "voicenotes"
 ALLOWED = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".mp4", ".webm", ".mov", ".mkv",
-           # homev1p Arcade: the operator's OWN dumps of physically-owned
+           # Arcade: the operator's OWN dumps of physically-owned
            # games (format-shifting your own cartridges/discs). HOME stores,
            # hashes, witnesses, organizes — and NEVER ships ROMs or BIOS.
            ".gb", ".gbc", ".gba", ".nes", ".sfc", ".smc", ".z64", ".n64", ".v64",
            ".gcm", ".iso", ".rvz", ".wbfs", ".xiso", ".bin", ".cue", ".chd",
-           # homev1q Memorabilia: card scans / collection photos
+           # Memorabilia: card scans / collection photos
            ".jpg", ".jpeg", ".png", ".webp", ".gif"}
 _NAME = re.compile(r"^[\w][\w .()-]{0,120}$")
 
@@ -99,7 +99,7 @@ def transcribe(name: str) -> dict:
             else _transcribe_path(p)
     except Exception as e:
         return {"ok": False, "error": f"whisper could not read this file: {e} "
-                                      "(WAV is guaranteed; transcode is Phase-2)"}
+                                      "(only WAV files are sure to work)"}
     meta = _sidecar(p, {"transcript": text})
     return {"ok": True, "name": p.name, "transcript": text, "sha256": meta["sha256"]}
 
@@ -113,8 +113,11 @@ def _transcribe_path(p: Path) -> str:
     model = _models_root() / "whisper" / "ggml-base.en.bin"
     if binp is None or not model.exists():
         raise RuntimeError("whisper assets missing")
-    out = subprocess.run([str(binp), "-m", str(model), "-f", str(p), "-l", "en",
-                          "-t", "4", "-nt"], capture_output=True, text=True, timeout=600)
+    # Started through app/child_procs.py (HOM3 stops it when it stops)
+    from app import child_procs
+    out = child_procs.run([str(binp), "-m", str(model), "-f", str(p), "-l", "en",
+                           "-t", "4", "-nt"], what="whisper (a media file)",
+                          capture_output=True, text=True, timeout=600)
     if out.returncode != 0:
         raise RuntimeError((out.stderr or "unsupported format").strip()[:200])
     text = re.sub(r"\[[0-9:.\s>-]+\]", " ", out.stdout or "")

@@ -3,15 +3,22 @@
 {% block content %}
 <main class="grid">
     <section class="tile span-12">
-        <div class="tile-head"><h2>WELCOME — three steps and you're home</h2>
+        <div class="tile-head"><h2>WELCOME — a few steps and you're home</h2>
             <span class="tile-sub">this page exists only until your PIN is set, then it seals itself</span></div>
         <div style="padding:10px 14px;font:13px monospace;max-width:680px;">
 
+            <div style="border:1px solid #7dd87d;border-radius:4px;padding:8px 10px;margin:4px 0 12px;">
+                <b>Nothing leaves this machine yet.</b> HOM3 starts with AIRGAP on.
+                Market data, feeds, public timestamps, cloud AI and downloads wait
+                until you turn it off in the Security room.
+            </div>
+
             <h3 style="margin:8px 0 4px;">1 · Your license</h3>
             <div style="opacity:.7;margin-bottom:6px;">
-                HOM3 is yours under a perpetual license: no lockout, no kill
-                switch, commercial use allowed. Installing it means you accept
-                the terms. Read them, then check the box to continue.
+                HOM3 runs on your machine: no lockout, no kill switch. Companies,
+                teams and other organizations need a separate commercial license.
+                Installing HOM3 means you accept the terms. Read them, then check
+                the box to continue.
             </div>
             <div style="display:flex;gap:8px;margin-bottom:6px;">
                 <button class="lb-btn" style="padding:5px 12px;cursor:pointer;" onclick="suLoadEula()">read the license</button>
@@ -33,13 +40,16 @@
                 pen and paper only. No cloud, no recovery email — this is the
                 trade: you hold the key, so only you can lose it.
             </div>
-            <input id="su-pin" type="password" inputmode="numeric" placeholder="choose a PIN (4+ chars)" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
+            <input id="su-pin" type="password" inputmode="numeric" placeholder="choose a PIN (6+ chars)" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
             <input id="su-pin2" type="password" inputmode="numeric" placeholder="repeat it" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:7px 10px;font:15px monospace;letter-spacing:.2em;">
             <button class="lb-btn" style="padding:7px 14px;cursor:pointer;" onclick="suPin()">set PIN</button>
             <div id="su-pin-msg" style="color:#d4c879;margin-top:4px;"></div>
 
-            <h3 style="margin:16px 0 4px;">3 · AI keys (optional — skip freely)</h3>
-            <div style="opacity:.7;margin-bottom:6px;">Local models need no key. Cloud keys are saved to a local file (.env) on THIS machine only — they never leave it. Add any, or none.</div>
+            <h3 style="margin:16px 0 4px;">2b. Your signing key (the logbook's pen)</h3>
+{% include "_device_key_ceremony.html" %}
+
+<h3 style="margin:16px 0 4px;">3 · AI keys (optional — skip freely)</h3>
+            <div style="opacity:.7;margin-bottom:6px;">Local models need no key. Cloud keys are saved in plain text in a local file (.env) on THIS machine, and each one is sent only to its own provider. Add any, or none.</div>
             <div style="display:grid;gap:4px;max-width:520px;">
                 <input id="su-ANTHROPIC_API_KEY" placeholder="Anthropic key (Claude) — optional" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 9px;">
                 <input id="su-OPENAI_API_KEY" placeholder="OpenAI key (GPT / images) — optional" style="background:var(--bg-raised);border:1px solid var(--border);color:var(--ink);padding:6px 9px;">
@@ -50,19 +60,22 @@
             <span id="su-keys-msg" style="color:#d4c879;"></span>
 
             <h3 style="margin:16px 0 4px;">4 · Voice (recommended)</h3>
-            <div style="opacity:.7;margin-bottom:6px;">First Mate listens and talks with two small local models (~200MB total, one download, then fully offline).</div>
+            <div style="opacity:.7;margin-bottom:6px;">First Mate listens and talks with two small local models (one download of what is missing, 210 MB at most, then fully offline).</div>
             <div id="su-voice-status">checking…</div>
             <button class="lb-btn" id="su-voice-btn" style="padding:6px 14px;cursor:pointer;margin-top:4px;" onclick="suVoice()">download voice models</button>
 
             <h3 style="margin:16px 0 4px;">Recovery — one honest paragraph</h3>
             <div style="opacity:.7;margin-bottom:6px;">
-                Your house can export a sealed recovery blob (Security tab) —
-                one file + your PIN restores everything on any machine. That's
-                the right answer for almost everyone: keep the blob on a USB
-                drive, PIN on the keepsake card, done. For the cryptographically
-                inclined, Shamir secret-sharing exists in the Security room —
-                split your key among trusted people so no single one holds it.
-                Brilliant tool; most households don't need it. Blob + paper wins.
+                Your house can export a sealed recovery blob (Security tab):
+                one file, locked with a passphrase you choose when you make it.
+                It holds HOM3's records, settings and locked keys. It does not
+                hold your media files or the .env file. On a new machine HOM3
+                unpacks it beside the live data and you move the files into
+                place. Keep the blob on a USB drive, and write hints for the PIN
+                and the passphrase on the keepsake card. Your 24 words rebuild
+                the signing key itself. To split those words among people you
+                trust, see docs/CEREMONY_REHEARSAL.md; most households don't
+                need it.
             </div>
 
             <h3 style="margin:18px 0 4px;">Done?</h3>
@@ -74,7 +87,7 @@
                 Linux — <b>HOM3</b> in your app menu (or <code>./HOM3.sh</code>)<br>
                 Shutting down: the power control in the dock, or just close the Terminal window.
             </div>
-            <a href="/" class="lb-btn" style="display:inline-block;padding:8px 18px;margin-top:6px;text-decoration:none;">enter HOM3 →</a>
+            <a href="/" class="lb-btn" style="display:inline-block;padding:8px 18px;margin-top:6px;text-decoration:none;color:#7dd87d;">enter HOM3 →</a>
         </div>
     </section>
 </main>
@@ -106,7 +119,7 @@ async function suPin(){
     if(!_eulaAccepted){ document.getElementById('su-pin-msg').textContent = 'accept the license first (step 1)'; return; }
     var p1 = document.getElementById('su-pin').value, p2 = document.getElementById('su-pin2').value;
     var m = document.getElementById('su-pin-msg');
-    if(p1.length < 4){ m.textContent = 'at least 4 characters'; return; }
+    if(p1.length < 6){ m.textContent = 'at least 6 characters'; return; }
     if(p1 !== p2){ m.textContent = "they don't match"; return; }
     var r = await fetch('/api/setup/pin', {method:'POST', credentials:'same-origin',
         headers:{'Content-Type':'application/json'}, body:JSON.stringify({pin:p1})});
@@ -114,6 +127,7 @@ async function suPin(){
     m.style.color = r.ok ? '#7dd87d' : '#d4c879';
     m.textContent = r.ok ? '✓ PIN set — welcome home' : (d.detail||'failed');
     if(r.ok){ try{ new Audio('/api/setup/anthem').play(); }catch(e){} }
+  if(r.ok){ window._setupPin = p1; var dp = document.getElementById('dk-pin'); if(dp) dp.value = p1; if(window.dkStatus) window.dkStatus(); }
 }
 async function suKeys(){
     var body = {};
@@ -139,7 +153,7 @@ async function suVoiceStatus(){
 }
 async function suVoice(){
     var b = document.getElementById('su-voice-btn');
-    b.textContent = 'downloading (~200MB)…';
+    b.textContent = 'downloading…';
     try{
         var r = await fetch('/api/setup/voice_fetch', {method:'POST', credentials:'same-origin'});
         var d = await r.json();

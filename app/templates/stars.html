@@ -380,12 +380,12 @@
     var altDeg = cen ? Math.asin(Math.max(-1, Math.min(1, cen[1]))) * 180 / Math.PI : 0;
     var comp = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(azDeg/22.5)%16];
     var card = $("sky-card");
-    card.innerHTML = "<div style='font-size:14px;font-weight:700;color:#ffd77a'>" + (EX.con_names[con] || con) + "</div>" +
-      (star ? "<div style='color:var(--ink-dim);font-size:11px'>you tapped " + star.name + " (mag " + star.mag.toFixed(2) + ")</div>" : "") +
-      "<div style='margin-top:6px'>" + (altDeg > 0 ? ("look <b>" + comp + "</b>, " + Math.round(altDeg) + "&deg; up") : "below the horizon right now") +
+    card.innerHTML = "<div style='font-size:14px;font-weight:700;color:#ffd77a'>" + (H3E(EX.con_names[con] || "") || H3E(con)) + "</div>" +
+      (star ? "<div style='color:var(--ink-dim);font-size:11px'>you tapped " + H3E(star.name) + " (mag " + star.mag.toFixed(2) + ")</div>" : "") +
+      "<div style='margin-top:6px'>" + (altDeg > 0 ? ("look <b>" + H3E(comp) + "</b>, " + Math.round(altDeg) + "&deg; up") : "below the horizon right now") +
       " &middot; " + vis + " of its stars up" +
-      (bright ? " &middot; brightest: " + bright.name : "") + "</div>" +
-      (EX.lore[con] ? "<div style='margin-top:6px;font-style:italic;color:var(--ink-dim)'>" + EX.lore[con] + "</div>" : "");
+      (bright ? " &middot; brightest: " + H3E(bright.name) : "") + "</div>" +
+      (EX.lore[con] ? "<div style='margin-top:6px;font-style:italic;color:var(--ink-dim)'>" + H3E(EX.lore[con]) + "</div>" : "");
     card.style.display = "block";
   }
 

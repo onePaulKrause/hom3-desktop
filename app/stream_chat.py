@@ -1,4 +1,4 @@
-"""Stream chat, read-only, platform-agnostic (homev1i).
+"""Stream chat, read-only, platform-agnostic.
 
 Same shape as the model router: PLATFORMS ARE ADAPTERS, selection is data.
 Shipped adapters:
@@ -49,8 +49,8 @@ def set_source(platform: str | None, channel: str | None) -> dict:
                 pass
             if platform not in PLATFORMS:
                 return {"ok": False,
-                        "error": f"platform '{platform}' not live yet "
-                                 f"(live: {', '.join(PLATFORMS)}; kick/youtube queued)"}
+                        "error": f"HOM3 cannot join '{platform}' chat; "
+                                 f"it joins {', '.join(PLATFORMS)} only"}
             stop = threading.Event()
             _STATE["stop"] = stop
             threading.Thread(target=_run, args=(platform, channel, stop),
@@ -69,7 +69,8 @@ def _endpoint(platform: str, channel: str):
     """Resolve (host, port, join_channel, nick) per adapter."""
     if platform == "twitch":
         ch = channel.lstrip("#").lower()
-        return ("irc.chat.twitch.tv", 6667, "#" + ch,
+        # Twitch chat over TLS (port 6697), not in the clear (6667)
+        return ("irc.chat.twitch.tv", 6697, "#" + ch,
                 f"justinfan{random.randint(10000, 99999)}")
     if platform == "irc":
         # "host[:port]/#channel" — any IRC network, no company in the loop.
@@ -82,6 +83,28 @@ def _endpoint(platform: str, channel: str):
     raise ValueError(f"unknown platform {platform}")
 
 
+def _connect(host: str, port: int, tls_first: bool = False):
+    """Chat is read over TLS where the server offers it. Port 6697 is
+    TLS, with the server's certificate checked, and never falls back. An
+    IRC source given without a port is tried on 6697 with TLS first and
+    reached in the clear only if that fails. A source given with any
+    other port is reached as given. The egress guard is asked first."""
+    import ssl
+    from app import egress_guard
+    egress_guard.check_host(host, why="stream chat")
+    if port == 6697 or tls_first:
+        raw = None
+        try:
+            raw = socket.create_connection((host, 6697), timeout=15 if port == 6697 else 8)
+            return ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+        except (OSError, ssl.SSLError):
+            if raw is not None:
+                raw.close()
+            if port == 6697:
+                raise
+    return socket.create_connection((host, port), timeout=15)
+
+
 def _run(platform: str, channel: str, stop: threading.Event) -> None:
     while not stop.is_set():
         sock = None
@@ -89,7 +112,8 @@ def _run(platform: str, channel: str, stop: threading.Event) -> None:
             host, port, chan, nick = _endpoint(platform, channel)
             from app import egress_guard
             egress_guard.check_host(host, why="stream chat")
-            sock = socket.create_connection((host, port), timeout=15)
+            sock = _connect(host, port, tls_first=(
+                platform == "irc" and not re.search(r":\d{1,5}/", channel)))
             sock.settimeout(360)
             sock.sendall(f"NICK {nick}\r\nUSER {nick} 0 * :{nick}\r\nJOIN {chan}\r\n".encode())
             with _LOCK:

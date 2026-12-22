@@ -1,7 +1,7 @@
 """
 Outbox — queued outbound messages with bounded retry.
 
-Per Overwatch's home0d scope refinement #2:
+Delivery:
   - Exponential backoff: 30s, 1min, 5min, 30min, 2hr, 12hr
   - After 24 hours of failed delivery, mark as delivery_failed
   - Failed messages stay in operator view, never silently deleted
@@ -137,7 +137,7 @@ def enqueue(
     # Best-effort chain emission of outbox/v1
     try:
         from app import ops_chain
-        ops_chain.emit("outbox/v1", {
+        ops_chain.emit_on(conn, "outbox/v1", {
             "action": "queued",
             "message_id": envelope["message_id"],
             "destination_url": destination_url,
@@ -176,11 +176,12 @@ def mark_sent(conn: sqlite3.Connection, message_id: str) -> bool:
     if cur.rowcount > 0:
         try:
             from app import ops_chain
-            ops_chain.emit("outbox/v1", {
+            ops_chain.emit_on(conn, "outbox/v1", {
                 "action": "sent", "message_id": message_id,
             })
         except Exception:
             pass
+        _seal_done(conn, message_id)
         return True
     return False
 
@@ -218,13 +219,14 @@ def mark_attempt_failed(
         )
         try:
             from app import ops_chain
-            ops_chain.emit("outbox/v1", {
+            ops_chain.emit_on(conn, "outbox/v1", {
                 "action": "delivery_failed",
                 "message_id": message_id,
                 "attempts": new_attempt_count,
             })
         except Exception:
             pass
+        _seal_done(conn, message_id)
         return {"ok": True, "status": "delivery_failed",
                 "attempts": new_attempt_count}
 
@@ -242,7 +244,7 @@ def mark_attempt_failed(
         )
         try:
             from app import ops_chain
-            ops_chain.emit("outbox/v1", {
+            ops_chain.emit_on(conn, "outbox/v1", {
                 "action": "delivery_failed",
                 "message_id": message_id,
                 "attempts": new_attempt_count,
@@ -250,6 +252,7 @@ def mark_attempt_failed(
             })
         except Exception:
             pass
+        _seal_done(conn, message_id)
         return {"ok": True, "status": "delivery_failed",
                 "attempts": new_attempt_count}
 
@@ -274,7 +277,7 @@ def mark_attempt_failed(
     )
     try:
         from app import ops_chain
-        ops_chain.emit("outbox/v1", {
+        ops_chain.emit_on(conn, "outbox/v1", {
             "action": "retry_scheduled",
             "message_id": message_id,
             "attempts": new_attempt_count,
@@ -286,8 +289,28 @@ def mark_attempt_failed(
             "next_attempt_ts": next_at.isoformat(timespec="seconds")}
 
 
+def _seal_done(conn: sqlite3.Connection, message_id: str) -> None:
+    """A message that will not be sent again keeps its envelope sealed
+    at rest when that envelope carries a readable body (app/at_rest.py).
+    When it cannot be sealed now, the next unlock seals it."""
+    try:
+        from app import at_rest
+        at_rest.seal_outbox(conn, message_id)
+    except Exception:
+        pass
+
+
 def manual_retry(conn: sqlite3.Connection, message_id: str) -> bool:
-    """Operator-initiated retry of a failed message.  Resets backoff."""
+    """Operator-initiated retry of a failed message.  Resets backoff.
+
+    An envelope sealed at rest is put back first (it opens while this
+    device is unlocked); one that cannot be opened now is not retried."""
+    try:
+        from app import at_rest
+        if not at_rest.restore_outbox(conn, message_id):
+            return False
+    except Exception:
+        return False
     cur = conn.execute(
         """UPDATE logbook.comms_outbox
            SET status = 'pending',
@@ -302,7 +325,7 @@ def manual_retry(conn: sqlite3.Connection, message_id: str) -> bool:
     if cur.rowcount > 0:
         try:
             from app import ops_chain
-            ops_chain.emit("outbox/v1", {
+            ops_chain.emit_on(conn, "outbox/v1", {
                 "action": "manual_retry",
                 "message_id": message_id,
             })
@@ -323,12 +346,13 @@ def cancel(conn: sqlite3.Connection, message_id: str) -> bool:
     if cur.rowcount > 0:
         try:
             from app import ops_chain
-            ops_chain.emit("outbox/v1", {
+            ops_chain.emit_on(conn, "outbox/v1", {
                 "action": "cancelled",
                 "message_id": message_id,
             })
         except Exception:
             pass
+        _seal_done(conn, message_id)
         return True
     return False
 
@@ -347,7 +371,15 @@ def list_outbox(
     q += " ORDER BY created_ts DESC LIMIT ?"
     params = params + (limit,)
     rows = conn.execute(q, params).fetchall()
-    return [_row_to_dict(r) for r in rows]
+    out = [_row_to_dict(r) for r in rows]
+    # With each row, what this device sent: its own copy, sealed at
+    # rest and opened while it is unlocked (app/at_rest.py)
+    try:
+        from app import at_rest
+        at_rest.show_copies(conn, out)
+    except Exception:
+        pass
+    return out
 
 
 def queued_count(conn: sqlite3.Connection) -> dict[str, int]:

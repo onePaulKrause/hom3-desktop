@@ -8,7 +8,7 @@ const VOICE = {
     ttsRate: parseFloat(localStorage.getItem('tts_rate') || '1.0'),
     recognition: null,
     listening: false,
-    // home1y: browser SpeechRecognition is DISABLED for sovereignty.
+    // Browser SpeechRecognition is DISABLED for sovereignty.
     // The Web Speech API egresses microphone audio to a vendor cloud
     // (Chrome -> Google servers; WebKit -> Apple). That crosses the
     // localhost hard line even though the code was engine-independent.
@@ -53,7 +53,7 @@ function toggleTTS(on) {
 // DICTATION (Speech-to-Text)
 // ============================================================
 function initDictation() {
-    // home1y: intentionally does NOT instantiate window.SpeechRecognition.
+    // Intentionally does NOT instantiate window.SpeechRecognition.
     // That API egresses mic audio to a vendor cloud (localhost-line
     // violation). Room voice dictation stays disabled until it routes to
     // the parlor's on-device whisper. The seam: when the parlor exposes a
@@ -64,7 +64,7 @@ function initDictation() {
 }
 
 function toggleMic() {
-    // home1y: disabled for sovereignty. The browser speech API would ship
+    // Disabled for sovereignty. The browser speech API would ship
     // microphone audio to Google/Apple. Surface this honestly rather than
     // silently doing nothing or (worse) egressing.
     if (typeof showToast === 'function') {
@@ -142,11 +142,9 @@ function appendMsg(cls, who, body, meta) {
     log.scrollTop = log.scrollHeight;
 }
 
-function esc(s) {
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
+function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
 
-// v19: shared formatters - used by research.html, messages.html, arena_account.html
+// Shared formatters - used by research.html, messages.html, arena_account.html
 function formatNumber(n) {
     if (n === null || n === undefined || isNaN(n)) return '--';
     if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
@@ -315,14 +313,14 @@ async function refreshRunModal(runId, firstLoad) {
             meta.innerHTML = `
                 <div class="modal-meta">
                     <div>STATUS<b>${esc(r.status)}</b></div>
-                    <div>TURNS<b>${r.turn}</b></div>
-                    <div>TOKENS<b>${r.tokens_used}</b></div>
+                    <div>TURNS<b>${H3E(r.turn)}</b></div>
+                    <div>TOKENS<b>${H3E(r.tokens_used)}</b></div>
                     <div>COST<b>$${r.cost_usd.toFixed(4)}</b></div>
                 </div>
                 <div class="modal-meta">
                     <div>PROJECT<b>${esc(r.project_id)}</b></div>
                     <div>TEAM<b>${esc(r.team_id)}</b></div>
-                    <div>ELAPSED<b>${r.elapsed_seconds}s</b></div>
+                    <div>ELAPSED<b>${H3E(r.elapsed_seconds)}s</b></div>
                     <div>LAST SPEAKER<b>${esc(r.last_speaker || '-')}</b></div>
                 </div>
             `;
@@ -342,10 +340,10 @@ async function refreshRunModal(runId, firstLoad) {
                         <div class="intervention-bar">
                             <div class="intervention-label">▸ OPERATOR CONTROLS</div>
                             <div class="intervention-buttons">
-                                <button class="intv-btn inject" onclick="openInjectPanel('${esc(runId)}')">✦ INJECT</button>
-                                <button class="intv-btn force" onclick="openForceResponsePanel('${esc(runId)}')">✎ FORCE RESPONSE</button>
-                                <button class="intv-btn force-done" onclick="forceDone('${esc(runId)}')">✓ FORCE DONE</button>
-                                <button class="intv-btn kill" onclick="killRun('${esc(runId)}')">✕ KILL</button>
+                                <button class="intv-btn inject" onclick="openInjectPanel('${H3J(runId)}')">\u2726 INJECT</button>
+                                <button class="intv-btn force" onclick="openForceResponsePanel('${H3J(runId)}')">\u270e FORCE RESPONSE</button>
+                                <button class="intv-btn force-done" onclick="forceDone('${H3J(runId)}')">\u2713 FORCE DONE</button>
+                                <button class="intv-btn kill" onclick="killRun('${H3J(runId)}')">\u2715 KILL</button>
                             </div>
                             <div id="intv-panel-${esc(runId)}" class="intv-panel hidden"></div>
                         </div>
@@ -407,7 +405,7 @@ async function refreshRunModal(runId, firstLoad) {
     }
 }
 
-// v9: intervention panels
+// Intervention panels
 function openInjectPanel(runId) {
     const panel = document.getElementById('intv-panel-' + runId);
     if (!panel) return;
@@ -417,12 +415,12 @@ function openInjectPanel(runId) {
     panel.innerHTML = `
         <div class="intv-panel-head">▸ INJECT MESSAGE -- visible to all bots from this point on. Press Ctrl+Enter to send fast.</div>
         <textarea id="intv-inject-text-${esc(runId)}" rows="3"
-                  oninput="localStorage.setItem('${draftKey}', this.value)"
-                  onkeydown="if(event.ctrlKey && event.key==='Enter'){event.preventDefault(); submitInject('${esc(runId)}');}"
+                  oninput="localStorage.setItem('${H3J(draftKey)}', this.value)"
+                  onkeydown="if(event.ctrlKey && event.key==='Enter'){event.preventDefault(); submitInject('${H3J(runId)}');}"
                   placeholder="e.g. 'Stop debating X and focus on Y. Skip the abstract framing and produce concrete steps.'">${esc(draft)}</textarea>
         <div class="intv-panel-actions">
-            <button class="intv-btn" onclick="closeInterventionPanel('${esc(runId)}')">CANCEL</button>
-            <button class="intv-btn inject" onclick="submitInject('${esc(runId)}')">✦ SEND (Ctrl+Enter)</button>
+            <button class="intv-btn" onclick="closeInterventionPanel('${H3J(runId)}')">CANCEL</button>
+            <button class="intv-btn inject" onclick="submitInject('${H3J(runId)}')">\u2726 SEND (Ctrl+Enter)</button>
         </div>
     `;
     const ta = document.getElementById('intv-inject-text-' + runId);
@@ -466,8 +464,8 @@ async function openForceResponsePanel(runId) {
             <textarea id="intv-force-text-${esc(runId)}" rows="4"
                       placeholder="Type the response you want this bot to 'say' on its next turn..."></textarea>
             <div class="intv-panel-actions">
-                <button class="intv-btn" onclick="closeInterventionPanel('${esc(runId)}')">CANCEL</button>
-                <button class="intv-btn force" onclick="submitForceResponse('${esc(runId)}')">✎ FORCE</button>
+                <button class="intv-btn" onclick="closeInterventionPanel('${H3J(runId)}')">CANCEL</button>
+                <button class="intv-btn force" onclick="submitForceResponse('${H3J(runId)}')">\u270e FORCE</button>
             </div>
         `;
         document.getElementById('intv-force-text-' + runId).focus();
@@ -628,7 +626,7 @@ function processScannerData() {
             showAlertBanner(msg);
             playAlertChime();
             speak(msg, 'critical');
-            // v8: auto-draft a social post about this opportunity
+            // auto-draft a social post about this opportunity
             autoDraftAlertPost(critCount);
         }
     }
@@ -638,7 +636,7 @@ function processScannerData() {
     SCANNER_STATE.lastWarnCount = warnCount;
 }
 
-// v8: Auto-compose a social draft when scanner fires critical.
+// Auto-compose a social draft when scanner fires critical.
 // The draft is put on the clipboard and a small toast appears with
 // a "Copy" button in case the user missed the clipboard write.
 async function autoDraftAlertPost(critCount) {
@@ -857,7 +855,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 // ============================================================
-// v7b: Launch overlay (Sinatra), DNA screensaver, vault
+// Launch overlay (Sinatra), DNA screensaver, vault
 // ============================================================
 
 // ---- Launch overlay ----
@@ -866,37 +864,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 //   (b) wake from the DNA screensaver (screensaverLaunched flag)
 // NEVER on tab navigation. sessionStorage persists across same-window nav;
 // we also compare the server's boot_id so restarting the app re-triggers it.
-// Boot lines are now built dynamically from /api/system_info so we never
-// have stale hardcoded model names. The runtime config is the source of truth.
+// Every line is something HOM3 just looked up (/api/system_info).
 async function buildBootLines() {
     try {
         const r = await fetch('/api/system_info');
         const info = await r.json();
         return [
-            `[ok] local model :: ${info.local_model || 'unknown'}`,
-            `[ok] cloud model :: ${info.cloud_model || 'unknown'}`,
-            `[ok] bot roster  :: ${info.bot_count || 0} agents online`,
-            `[ok] installed   :: ${info.installed_count || 0} models on this machine`,
-            `[ok] scanner     :: funding / depegs / lsts`,
-            `[ok] vault       :: secured`,
-            `[ok] console     :: ready`,
+            `[ok] version      :: ${info.version}`,
+            `[ok] airgap       :: ${info.airgap ? 'on, nothing goes out' : 'off'}`,
+            `[ok] local models :: ${info.installed_count ? info.installed_count + ' found on this machine' : 'none found yet'}`,
+            `[ok] console      :: ready`,
         ];
     } catch (e) {
-        return [
-            '[ok] local model :: detecting...',
-            '[ok] cloud model :: detecting...',
-            '[ok] bot roster  :: online',
-            '[ok] scanner     :: funding / depegs / lsts',
-            '[ok] vault       :: secured',
-            '[ok] console     :: ready',
-        ];
+        return ['[..] HOM3 did not answer: reload this page'];
     }
 }
-// homev2a: benediction removed per operator.
 
 async function showLaunchOverlay(force) {
     if (!force && localStorage.getItem('launch_skip') === '1') return;
-    // homev2f: ONE lock, not two. When an office PIN is set, the server-side
+    // ONE lock, not two. When an office PIN is set, the server-side
     // room unlock page IS the front door (fail-closed, no F5 around it) —
     // the launch overlay stands down entirely so there's never a second,
     // cosmetic lock to walk past.
@@ -941,7 +927,7 @@ async function runBootSequence() {
         await sleep(120);
     }
     await sleep(300);
-    // homev2c: the overlay IS the office lock. If a room PIN is set, the
+    // The overlay IS the office lock. If a room PIN is set, the
     // door asks for it right here — the page that always shows at boot.
     try {
         const pr = await fetch('/api/room/office/status', { credentials: 'same-origin' });
@@ -950,7 +936,7 @@ async function runBootSequence() {
             window._officePinSet = !!(pd.pin_set || pd.gated || pd.set);
         }
     } catch (e) { window._officePinSet = false; }
-    // homev2f: overlay PIN row retired — the room unlock page is the one door.
+    // Overlay PIN row retired — the room unlock page is the one door.
     if (enterBtn) enterBtn.style.display = 'inline-block';
 }
 
@@ -970,8 +956,8 @@ function typeLine(el, text, delayMs) {
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 async function enterConsole() {
-    // homev2c: when an office PIN exists, ENTER verifies it here first.
-    if (false && window._officePinSet) { // homev2f: room page is the door
+    // When an office PIN exists, ENTER verifies it here first.
+    if (false && window._officePinSet) { // the room page is the door
         const pinEl = document.getElementById('launch-pin');
         const msg = document.getElementById('launch-pin-msg');
         const pin = pinEl ? pinEl.value : '';
@@ -989,7 +975,7 @@ async function enterConsole() {
     }
     const skip = document.getElementById('launch-skip-toggle');
     if (skip && skip.checked) localStorage.setItem('launch_skip', '1');
-    // home3bf: entering the console walks you into the PARLOR. If we're already
+    // Entering the console walks you into the PARLOR. If we're already
     // somewhere specific (a deep link opened the splash), stay put and just
     // reveal it; otherwise travel to the room.
     const overlay = document.getElementById('launch-overlay');
@@ -1008,7 +994,7 @@ async function enterConsole() {
 }
 
 // ---- lock screen (idle) ----
-// home3c: idle timeout is operator-configurable (Settings -> Screen Lock).
+// Idle timeout is operator-configurable (Settings -> Screen Lock).
 // 0 = off (never auto-lock). Loaded from /api/settings/lock_timing.
 let IDLE_MS = 5 * 60 * 1000;   // default 5min until the setting loads
 let idleTimer = null;
@@ -1058,7 +1044,7 @@ function updateClock() {
     el.textContent = d.toTimeString().substring(0, 5);
 }
 
-// ---- Celestial lock-screen sky (home2a, Build 1) ----
+// ---- Celestial lock-screen sky (Build 1) ----
 // Replaces the DNA strand. Positions are computed SERVER-SIDE (Skyfield +
 // bundled DE440s, offline, sovereign) and fetched from /api/celestial/sky;
 // the browser only DRAWS them (canvas-2D). Latitude never reaches the
@@ -1278,7 +1264,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ============================================================
-// v10: Backup & restore
+// Backup & restore
 // ============================================================
 
 async function refreshBackupStatus() {
@@ -1291,15 +1277,15 @@ async function refreshBackupStatus() {
         const latestLabel = latest
             ? `latest: ${latest.tier}/${esc(latest.filename)} · ${latest.modified.replace('T', ' ').replace('+00:00', 'Z')}`
             : 'no backups yet';
-        // v15: per-file size breakdown
+        // per-file size breakdown
         const fileBreakdown = s.db_files
             ? Object.entries(s.db_files).map(([k, v]) => `${esc(k)}=${v}KB`).join(' · ')
             : '';
         el.innerHTML = `
-            <div class="backup-stat"><span class="lbl">TOTAL DB</span><b>${s.db_size_kb} KB</b></div>
-            <div class="backup-stat"><span class="lbl">AUTO</span><b>${s.auto_count}</b></div>
-            <div class="backup-stat"><span class="lbl">MANUAL</span><b>${s.manual_count}</b></div>
-            <div class="backup-stat wide"><span class="lbl">${latestLabel}</span></div>
+            <div class="backup-stat"><span class="lbl">TOTAL DB</span><b>${H3E(s.db_size_kb)} KB</b></div>
+            <div class="backup-stat"><span class="lbl">AUTO</span><b>${H3E(s.auto_count)}</b></div>
+            <div class="backup-stat"><span class="lbl">MANUAL</span><b>${H3E(s.manual_count)}</b></div>
+            <div class="backup-stat wide"><span class="lbl">${H3E(latestLabel)}</span></div>
             ${fileBreakdown ? `<div class="backup-stat wide" style="font-size:9px;color:var(--ink-faint)"><span class="lbl">${esc(fileBreakdown)}</span></div>` : ''}
         `;
         // populate mirror path field if not already typed
@@ -1406,16 +1392,16 @@ async function loadBackupList() {
             const rows = items.map(b => `
                 <div class="backup-row">
                     <span class="backup-row-name">${esc(b.filename)}</span>
-                    <span class="backup-row-meta">${b.size_kb} KB · ${b.modified.replace('T',' ').replace('+00:00','Z')}</span>
+                    <span class="backup-row-meta">${H3E(b.size_kb)} KB \u00b7 ${H3E(b.modified.replace('T',' ').replace('+00:00','Z'))}</span>
                     <button class="backup-row-btn restore"
-                            onclick="restoreBackup('${esc(b.filename)}','${esc(b.tier)}')">↺ RESTORE</button>
+                            onclick="restoreBackup('${H3J(b.filename)}','${H3J(b.tier)}')">\u21ba RESTORE</button>
                     <button class="backup-row-btn del"
-                            onclick="deleteBackup('${esc(b.filename)}','${esc(b.tier)}')">✕</button>
+                            onclick="deleteBackup('${H3J(b.filename)}','${H3J(b.tier)}')">\u2715</button>
                 </div>
             `).join('');
             sections.push(`
                 <div class="backup-section">
-                    <div class="backup-section-head">${tier.toUpperCase()} (${items.length})</div>
+                    <div class="backup-section-head">${H3E(tier.toUpperCase())} (${items.length})</div>
                     ${rows}
                 </div>
             `);
@@ -1475,7 +1461,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 // ============================================================
-// v22a: Safe JSON fetch helper -- shared across all pages.
+// Safe JSON fetch helper -- shared across all pages.
 // Surfaces non-JSON server errors readably instead of cryptic
 // "SyntaxError: Unexpected token 'I' in 'Internal Se...'".
 // Usage:

@@ -1,10 +1,10 @@
 """
-Office session — browser-level entry gate for the LLM Ops UI.
+Office session — browser-level entry gate for the HOM3 UI.
 
-Per home0g operator request: the room:office PIN now gates browser access
-to the LLM Ops console itself, not just destructive actions.
+The room:office PIN gates browser access to the HOM3 console itself, not
+just destructive actions.
 
-Two-tier auth model (locked in home0g):
+Auth model:
   Layer 1: room:office PIN at /login → browser session cookie
            Gates all HTML pages. Anyone with browser access to 127.0.0.1
            cannot see Paulie data, projects, secrets, etc. without
@@ -81,7 +81,6 @@ def _mac_key_path() -> Path:
 def _load_or_create_mac_key() -> bytes:
     """Load the per-install MAC key, creating it if absent.
 
-    home0h hardening (per Overwatch close-out review):
     - File under 32 bytes triggers fail-closed RuntimeError, not silent
       regeneration. A partial-write crash would otherwise produce an
       empty/short HMAC key — all cookies signed with such a key would

@@ -87,12 +87,11 @@
 <div class="paul-page">
     <h1>TRADER — Live Polymarket Trading</h1>
     <p class="lede">
-        Operator's live trading view.  Paul vs Paulie — same markets, you against the bot.
-        Trades route through your Polymarket account; every order is PIN-gated and chain-signed
-        for forensic parity with Paulie's <code>trade/v1</code> trail.
+        Your own trades: same markets as Paulie, you against the bot. HOM3 does not place
+        orders on Polymarket. You place them there; here you record them, and every record
+        asks for your PIN and is signed in your logbook.
         <br>
-        See arena scoreboard at <a href="/paul" style="color:#79c8ff;">/paul</a>;
-        this view (<code>/paul/live</code>) is where you place real orders.
+        The paper scoreboard is at <a href="/paul" style="color:#79c8ff;">/paul</a>.
     </p>
 
     <div class="paul-summary">
@@ -115,10 +114,8 @@
     </div>
 
     <div class="pin-warning">
-        ⚠ Placing an order requires your <strong>room:office</strong> PIN.
-        This is real money on Polymarket.  L1 wallet integration is deferred —
-        for now, the order records in the chain (forensic), you place manually on
-        polymarket.com, and then mark it filled here.
+        ⚠ Recording an order asks for your <strong>office</strong> PIN. Then place it on
+        polymarket.com yourself, with real money, and mark it filled here.
     </div>
 
     <!-- Order entry -->
@@ -203,7 +200,7 @@
     </div>
 </div>
 
-<!-- home2f: Top-50 most-profitable wallets (this month) + recent-entry
+<!-- Top-50 most-profitable wallets (this month) + recent-entry
      alerts. The whale-follow strategy reads this leaderboard. -->
 <div class="tile span-12" style="margin-top:16px;">
     <div class="tile-head">
@@ -253,7 +250,7 @@ async function loadWhaleBoard() {
             alertsEl.innerHTML = '<b style="color:#d4a017;">⚑ Recent entry alerts:</b> '
                 + d.recent_alerts.slice(0, 6).map(a =>
                     `#${a.rank} ${a.trader} → ${a.side || ''} ${a.market_slug || ''}`
-                  ).join(' &nbsp;·&nbsp; ');
+                  ).map(H3E).join(' &nbsp;\u00b7&nbsp; ');
         } else {
             alertsEl.innerHTML = '<span style="color:var(--ink-dim);">No recent entries in window.</span>';
         }
@@ -265,11 +262,11 @@ async function loadWhaleBoard() {
             const entries = (w.recent_entries || []).slice(0, 3)
                 .map(e => `${e.side || ''} ${(e.market_slug || '').slice(0, 24)}`).join(', ');
             tr.innerHTML =
-                `<td style="padding:4px 8px;">${w.rank}</td>` +
-                `<td style="padding:4px 8px;"><a href="${w.explorer_url}" target="_blank" rel="noopener" style="color:#5a7ab3;">${w.name}</a></td>` +
+                `<td style="padding:4px 8px;">${H3E(w.rank)}</td>` +
+                `<td style="padding:4px 8px;"><a href="${H3U(w.explorer_url)}" target="_blank" rel="noopener" style="color:#5a7ab3;">${H3E(w.name)}</a></td>` +
                 `<td style="padding:4px 8px; text-align:right; color:${pnlColor};">$${Number(w.pnl_30d).toLocaleString()}</td>` +
                 `<td style="padding:4px 8px; text-align:right; color:var(--ink-dim);">$${Number(w.volume_30d).toLocaleString()}</td>` +
-                `<td style="padding:4px 8px; color:var(--ink-dim);">${entries || '—'}</td>`;
+                `<td style="padding:4px 8px; color:var(--ink-dim);">${H3E(entries || "") || '\u2014'}</td>`;
             tbody.appendChild(tr);
         }
     } catch (e) {
@@ -282,8 +279,7 @@ loadWhaleBoard();
 <script>
     function getPin() {
         return window.prompt(
-            "Enter your room:office PIN to authorize this trade.\n" +
-            "(This is the destructive-actions PIN, separate from your home PIN.)"
+            "Enter your office PIN to record this order."
         );
     }
 

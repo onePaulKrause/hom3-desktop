@@ -1,12 +1,12 @@
 """
-First Mate launcher (home3h) — launches the bundled cyber-head module as a
+First Mate launcher — launches the bundled cyber-head module as a
 separate process. Smooth + SECURE: launches ONLY the known bundled binary,
 never an arbitrary path; one-way (HOME launches the head; the head is a
 display surface that doesn't touch HOME's chain/vault/core).
 
-Module boundary (see firstmate/MODULE.md): the head is a self-contained
-Rust/wgpu app. HOME shells out to its launch script; it does not import
-First Mate code into the agent/provenance core. The toggle controls
+Module boundary: the head is a self-contained Rust/wgpu app, not part of
+this copy. HOM3 shells out to its launch script if there is one; it does not
+import First Mate code into the agent/provenance core. The toggle controls
 auto-launch-on-start, DEFAULT OFF (opt-in to the delight, never imposed —
 on-ethos: the sovereign product doesn't decide what launches on your box).
 
@@ -51,14 +51,13 @@ def _launch_script() -> Path | None:
 
 
 # ---------------------------------------------------------------------------
-# Audio-asset preflight (homev1b)
+# Audio-asset preflight
 # ---------------------------------------------------------------------------
 # The audio binaries + models never ship in code zips (large, vendored,
 # SHA-256-verified at every invocation by the Rust side). A fresh tree needs
-# them placed once. Launching without them used to fail in a child console
-# the operator never sees; now the dashboard gets a structured, human answer
-# with the exact fix — and if a prior install is found on disk, the copy
-# command is pre-filled. Sourcing stays operator-explicit and source-agnostic
+# them placed once. Without them the dashboard gets a structured, human
+# answer with the exact fix — and if a prior install is found on disk, the
+# copy command is pre-filled. Sourcing stays operator-explicit and source-agnostic
 # (any mirror, any prior install): the pinned hashes are the trust boundary,
 # never the URL. No vendor lock.
 
@@ -95,13 +94,10 @@ def find_existing_models_root() -> str | None:
     (a whisper binary present = candidate). The Rust side re-verifies hashes
     at every launch, so a copy from any source is safe — wrong bytes refuse
     to run."""
-    home = Path.home()
-    candidates = [
-        home / "Desktop" / "Home" / "llmops" / "firstmate" / "models",
-        home / "Desktop" / "Home-test" / "first-mate-v0.1" / "models",
-    ]
-    for versioned in sorted((home / "Desktop" / "Home-test").glob("*/llmops/firstmate/models"), reverse=True):
-        candidates.append(versioned)
+    # The folders to look in are the ones named in
+    # HOM3_FIRSTMATE_MODELS_FROM (several, separated like PATH); none by
+    # default
+    candidates = [Path(p) for p in os.environ.get("HOM3_FIRSTMATE_MODELS_FROM", "").split(os.pathsep) if p.strip()]
     for c in candidates:
         try:
             if c == _models_dir():
@@ -119,14 +115,14 @@ def audio_preflight() -> dict | None:
 
     Cross-platform note: the model binary names checked below include the
     Windows .exe form; on macOS/Linux the bare-named binaries are accepted
-    too. The native head is BETA (FM_NATIVE_BETA=1); the v1 Lite voice path
+    too. The voice path
     resolves its binaries platform-aware in lite_voice."""
     missing = missing_audio_assets()
     if not missing:
         return None
     found = find_existing_models_root()
     if found:
-        # homev1l privacy: render paths with the home dir generalized so
+        # Privacy: render paths with the home dir generalized so
         # error text never embeds a username (errors get screenshotted,
         # streamed, pasted into chats — they must be shareable by default).
         def _gen(pth) -> str:
@@ -144,7 +140,7 @@ def audio_preflight() -> dict | None:
         )
     else:
         fix = (
-            ".\\scripts\\download_audio_models.ps1 -FromInstall <path-to-existing-models-dir>  "
+            ".\\firstmate\\scripts\\download_audio_models.ps1 -FromInstall <path-to-existing-models-dir>  "
             "# or supply your own source URLs; pinned hashes verify any source"
         )
         message = (
@@ -180,16 +176,12 @@ def device_provision_info() -> dict | None:
 
 
 def launch_head() -> dict:
-    """B-track fork (homev1x): the native 3D render popup is REMOVED — not
-    beta, removed. Lite IS the avatar. The Rust crates remain in-tree (the
-    backend lane stays open for a future native build), but no code path in
-    this fork can spawn a window. Voice, vault, PIN, models: all carried by
-    the Lite path with zero functionality loss."""
-    return {"ok": False, "launched": False, "reason": "btrack_lite_only",
-            "message": ("This build is B-track: the avatar lives in your "
-                        "browser (Lite button / Stream tab). The native 3D "
-                        "window was removed from this fork — fewer deps, "
-                        "fewer bugs, no GPU requirement.")}
+    """The avatar lives in the browser: nothing here can open a window."""
+    return {"ok": False, "launched": False, "reason": "browser_only",
+            "message": ("First Mate's avatar runs in your browser: use the "
+                        "Lite button or the Stream tab.")}
+
+
 def get_autolaunch() -> bool:
     """Auto-launch-on-start. DEFAULT OFF — opt-in only."""
     try:
@@ -214,28 +206,23 @@ def set_autolaunch(on: bool) -> dict:
 
 
 def maybe_autolaunch_on_start() -> None:
-    """B-track: native autolaunch removed with the window. No-op."""
+    """There is no window to launch. No-op."""
     return None
 def status() -> dict:
     return {
         "module_present": module_present(),
         "autolaunch": get_autolaunch(),
-        "note": ("Cosmetic cyber-head (separate native process; signs nothing, "
-                 "touches no chain/vault). Auto-launch defaults OFF — opt-in."),
+        "note": ("Cosmetic avatar in the browser: signs nothing, "
+                 "touches no chain/vault."),
     }
 
 
-# ---- native-capability check (home3r: auto-tier lite vs native) ----
+# ---- native-capability check (auto-tier lite vs native) ----
 
 _capability_cache = {"checked": False, "result": None}
 
 
-NATIVE_BETA_LOCKED = True  # homev1k release posture: Lite/browser avatar
-# is THE avatar for this release; the native GPU head is beta. No probe
-# binary is ever spawned (the "ghost head" was the probe running the render
-# exe, which printed its capability JSON and then still opened its window
-# until the next rebuild — killing the spawn kills the ghost at the root).
-# Re-enable for testing: set env FM_NATIVE_BETA=1 before run.ps1.
+NATIVE_BETA_LOCKED = True  # the browser avatar is the avatar
 
 
 def _native_beta_enabled() -> bool:
@@ -244,9 +231,9 @@ def _native_beta_enabled() -> bool:
 
 
 def native_capability() -> dict:
-    """B-track: no probe binary is ever spawned. Static answer."""
-    return {"native_capable": False, "reason": "btrack: native render removed; "
-            "Lite is the avatar", "backend": None, "device_type": None,
+    """No program is started to find out: a fixed answer."""
+    return {"native_capable": False, "reason": "the avatar runs in the "
+            "browser", "backend": None, "device_type": None,
             "adapter": None}
 def recommended_tier() -> str:
     """'native' if the box can run the shader, else 'lite'. Operator override

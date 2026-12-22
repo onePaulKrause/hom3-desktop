@@ -1,0 +1,351 @@
+/* HOM3 Music: the MUSIC tab and the music dock. ASCII-only.
+ *
+ * Colors come from the theme you are on: the overlay tokens (--h3-ov-*,
+ * set per theme by hom3_overlay_theme.css) with the app's own tokens as
+ * fallbacks. Selectors start at "html body" so the gamer and celestial
+ * theme sheets, which style every button and input, do not reshape the
+ * player's round buttons.
+ */
+html body .h3m-dock, html body .h3m-page {
+  --mu-bg: var(--h3-ov-bg, var(--bg-raised, #121714));
+  --mu-fg: var(--h3-ov-fg, var(--ink, #d7e6dd));
+  --mu-dim: var(--h3-ov-mut, var(--ink-dim, #6f8479));
+  --mu-line: var(--h3-ov-line, var(--border, #1f2b24));
+  --mu-acc: var(--h3-ov-accent, var(--accent, #5cffb3));
+  --mu-key: var(--h3-ov-key, rgba(255, 255, 255, 0.07));
+  --mu-key-act: var(--h3-ov-key-act, rgba(255, 255, 255, 0.14));
+}
+
+/* ------------------------------------------------------------- the dock */
+html body .h3m-dock {
+  position: fixed; z-index: 955;
+  left: 50%; bottom: 14px; transform: translateX(-50%);
+  width: min(440px, calc(100vw - 28px)); box-sizing: border-box;
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto auto;
+  align-items: center; column-gap: 6px;
+  padding: 6px 6px 8px; overflow: hidden;
+  background: var(--mu-bg); color: var(--mu-fg);
+  border: 1px solid var(--mu-line); border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  font-size: 12px; line-height: 1.25;
+}
+html body .h3m-dock[hidden], html body .h3m-dock [hidden],
+html body .h3m-page [hidden] { display: none !important; }
+/* narrower than the dock's lane between First Mate and PWR/FORCE: sit above them */
+@media (max-width: 1180px) {
+  html body .h3m-dock { left: 14px; right: 14px; width: auto; transform: none; bottom: 74px; }
+}
+html.h3-nav-on body .h3m-dock {
+  margin-bottom: calc(var(--h3-nav-h, 56px) + env(safe-area-inset-bottom, 0px));
+}
+html.h3-kbd-open body .h3m-dock { display: none; }
+html body .h3m-dock .h3m-d-art {
+  width: 40px; height: 40px; border-radius: 9px; overflow: hidden;
+  display: grid; place-items: center;
+  background: var(--mu-key); color: var(--mu-acc); text-decoration: none;
+}
+html body .h3m-dock .h3m-d-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+html body .h3m-dock .h3m-d-art svg { width: 22px; height: 22px; fill: currentColor; }
+html body .h3m-dock .h3m-d-meta {
+  min-width: 0; display: flex; flex-direction: column; text-decoration: none; color: inherit;
+}
+html body .h3m-dock .h3m-d-title, html body .h3m-dock .h3m-d-sub {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body .h3m-dock .h3m-d-title { font-weight: 700; color: var(--mu-fg); }
+html body .h3m-dock .h3m-d-sub { color: var(--mu-dim); font-size: 11px; }
+html body .h3m-dock.h3m-err .h3m-d-sub { color: var(--mu-fg); font-weight: 600; }
+html body .h3m-dock button.h3m-d-btn {
+  all: unset; box-sizing: border-box; cursor: pointer;
+  width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--mu-fg);
+}
+html body .h3m-dock button.h3m-d-btn[hidden] { display: none; }
+html body .h3m-dock button.h3m-d-btn:hover { background: var(--mu-key); }
+html body .h3m-dock button.h3m-d-btn:focus-visible { outline: 2px solid var(--mu-acc); outline-offset: 1px; }
+html body .h3m-dock button.h3m-d-play { background: var(--mu-acc); color: var(--mu-bg); }
+html body .h3m-dock button.h3m-d-play:hover { background: var(--mu-acc); filter: brightness(1.08); }
+html body .h3m-dock button.h3m-d-btn svg { width: 20px; height: 20px; fill: currentColor; }
+html body .h3m-dock button.h3m-d-close { color: var(--mu-dim); }
+html body .h3m-dock .h3m-d-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--mu-key);
+}
+html body .h3m-dock .h3m-d-bar[hidden] { display: none; }
+html body .h3m-dock .h3m-d-bar > i { display: block; height: 100%; width: 0; background: var(--mu-acc); }
+html body .h3m-pulse { animation: h3m-pulse 1.4s ease-in-out infinite; }
+@keyframes h3m-pulse { 50% { box-shadow: 0 0 0 6px rgba(127, 127, 127, 0.25); } }
+
+/* --------------------------------------------------------- the MUSIC tab */
+html body .h3m-page { color: var(--mu-fg); padding-bottom: 84px; }   /* clear of First Mate and PWR/FORCE */
+html body .h3m-page * { box-sizing: border-box; }
+html body .h3m-page .h3m-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 2px 2px 10px; }
+html body .h3m-page .h3m-head h2 { margin: 0; font-size: 15px; letter-spacing: 0.12em; }
+html body .h3m-page .h3m-head .h3m-hsub { color: var(--mu-dim); font-size: 12px; }
+html body .h3m-page .h3m-pill {
+  display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 10px;
+  letter-spacing: 0.1em; border: 1px solid var(--mu-acc); color: var(--mu-acc);
+}
+html body .h3m-page .h3m-card-box {
+  background: var(--mu-bg); border: 1px solid var(--mu-line); border-radius: 14px;
+}
+html body .h3m-page .h3m-now {
+  display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: auto 1fr;
+  grid-template-areas: "art meta" "art ctl"; gap: 6px 18px; padding: 16px;
+}
+html body .h3m-page .h3m-art { grid-area: art; }
+html body .h3m-page .h3m-nowmeta { grid-area: meta; min-width: 0; }
+html body .h3m-page .h3m-nowctl { grid-area: ctl; min-width: 0; }
+html body .h3m-page .h3m-art {
+  position: relative; width: 172px; height: 172px; border-radius: 12px; overflow: hidden;
+  background: var(--mu-key); display: grid; place-items: center; color: var(--mu-acc);
+}
+html body .h3m-page .h3m-art > svg { width: 64px; height: 64px; fill: currentColor; opacity: 0.85; }
+html body .h3m-page .h3m-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+html body .h3m-page .h3m-art > canvas { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 56px; pointer-events: none; }
+html body .h3m-page .h3m-live {
+  position: absolute; left: 10px; top: 10px; padding: 3px 8px; border-radius: 999px;
+  background: var(--mu-acc); color: var(--mu-bg); font-size: 10px; font-weight: 700; letter-spacing: 0.12em;
+}
+html body .h3m-page .h3m-live::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; vertical-align: 1px;
+  border-radius: 50%; background: currentColor; animation: h3m-blink 1.6s ease-in-out infinite;
+}
+@keyframes h3m-blink { 50% { opacity: 0.25; } }
+html body .h3m-page .h3m-kicker { font-size: 10px; letter-spacing: 0.14em; color: var(--mu-acc); text-transform: uppercase; }
+html body .h3m-page .h3m-title { font-size: 21px; font-weight: 700; margin: 4px 0 3px; overflow-wrap: anywhere; line-height: 1.2; }
+html body .h3m-page .h3m-sub { color: var(--mu-dim); overflow-wrap: anywhere; }
+html body .h3m-page .h3m-msg { margin-top: 8px; font-size: 12px; color: var(--mu-fg); font-weight: 600; min-height: 1em; }
+html body .h3m-page .h3m-seek {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; gap: 8px; align-items: center;
+  margin-top: 12px; font-size: 11px; color: var(--mu-dim); font-variant-numeric: tabular-nums;
+}
+html body .h3m-page .h3m-seek span:last-child { text-align: right; }
+html body .h3m-page input[type="range"] {
+  all: unset; width: 100%; height: 22px; cursor: pointer; accent-color: var(--mu-acc);
+  -webkit-appearance: auto; appearance: auto;
+}
+html body .h3m-page input[type="range"]:disabled { opacity: 0.35; cursor: default; }
+html body .h3m-page .h3m-controls { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+html body .h3m-page .h3m-gap { flex: 1 1 8px; }
+html body .h3m-page .h3m-vol { display: flex; align-items: center; gap: 6px; min-width: 150px; }
+html body .h3m-page button.h3m-btn {
+  all: unset; box-sizing: border-box; cursor: pointer; flex: none;
+  width: 40px; height: 40px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  border: 1px solid var(--mu-line); background: var(--mu-key); color: var(--mu-fg);
+}
+html body .h3m-page button.h3m-btn svg { width: 20px; height: 20px; fill: currentColor; }
+html body .h3m-page button.h3m-btn:hover { background: var(--mu-key-act); }
+html body .h3m-page button.h3m-btn:disabled { opacity: 0.35; cursor: default; }
+html body .h3m-page button.h3m-btn[aria-pressed="true"] { color: var(--mu-acc); border-color: var(--mu-acc); }
+html body .h3m-page button.h3m-btn.h3m-big { width: 56px; height: 56px; background: var(--mu-acc); color: var(--mu-bg); border-color: transparent; }
+html body .h3m-page button.h3m-btn.h3m-big svg { width: 26px; height: 26px; }
+html body .h3m-page button.h3m-btn.h3m-big:hover { filter: brightness(1.08); background: var(--mu-acc); }
+html body .h3m-page .h3m-badge-n {
+  position: absolute; margin: -22px 0 0 22px; font-size: 9px; font-weight: 700;
+  background: var(--mu-acc); color: var(--mu-bg); border-radius: 6px; padding: 0 3px;
+}
+html body .h3m-page button:focus-visible, html body .h3m-page a:focus-visible,
+html body .h3m-page input:focus-visible, html body .h3m-page select:focus-visible {
+  outline: 2px solid var(--mu-acc); outline-offset: 2px;
+}
+
+/* tabs and panels */
+html body .h3m-page .h3m-tabs { display: flex; gap: 6px; margin: 14px 0 10px; flex-wrap: wrap; }
+html body .h3m-page button.h3m-tab {
+  all: unset; box-sizing: border-box; cursor: pointer; padding: 8px 15px; border-radius: 999px;
+  border: 1px solid var(--mu-line); color: var(--mu-dim); font-size: 12px; letter-spacing: 0.06em;
+}
+html body .h3m-page button.h3m-tab:hover { color: var(--mu-fg); }
+html body .h3m-page button.h3m-tab[aria-selected="true"] { background: var(--mu-acc); color: var(--mu-bg); border-color: transparent; font-weight: 700; }
+html body .h3m-page .h3m-panel { padding: 14px; }
+html body .h3m-page .h3m-panel[hidden] { display: none; }
+html body .h3m-page h3 { margin: 16px 0 8px; font-size: 11px; letter-spacing: 0.14em; color: var(--mu-dim); font-weight: 600; }
+html body .h3m-page h3:first-child { margin-top: 0; }
+html body .h3m-page .h3m-note { font-size: 11px; color: var(--mu-dim); line-height: 1.5; margin-top: 8px; }
+html body .h3m-page .h3m-out { font-size: 12px; margin-top: 6px; min-height: 1em; }
+html body .h3m-page .h3m-out.h3m-bad { color: var(--mu-fg); font-weight: 700; }
+html body .h3m-page .h3m-out.h3m-good { color: var(--mu-acc); }
+html body .h3m-page .h3m-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+html body .h3m-page input.h3m-in, html body .h3m-page select.h3m-in {
+  all: unset; box-sizing: border-box; flex: 1 1 180px; min-width: 0;
+  padding: 9px 11px; border-radius: 9px; font-size: 13px;
+  background: var(--mu-key); color: var(--mu-fg); border: 1px solid var(--mu-line);
+}
+html body .h3m-page select.h3m-in { flex: 0 0 auto; cursor: pointer; }
+html body .h3m-page input.h3m-in::placeholder { color: var(--mu-dim); }
+html body .h3m-page button.h3m-pillbtn, html body .h3m-page label.h3m-pillbtn {
+  all: unset; box-sizing: border-box; cursor: pointer; flex: none;
+  padding: 8px 14px; border-radius: 9px; font-size: 12px; font-weight: 600;
+  background: var(--mu-key); color: var(--mu-fg); border: 1px solid var(--mu-line);
+}
+html body .h3m-page button.h3m-pillbtn:hover, html body .h3m-page label.h3m-pillbtn:hover { background: var(--mu-key-act); }
+html body .h3m-page button.h3m-pillbtn.h3m-main { background: var(--mu-acc); color: var(--mu-bg); border-color: transparent; }
+html body .h3m-page button.h3m-pillbtn:disabled { opacity: 0.4; cursor: default; }
+html body .h3m-page .h3m-link { all: unset; cursor: pointer; color: var(--mu-acc); text-decoration: underline; font-size: 12px; }
+
+/* station cards */
+html body .h3m-page .h3m-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+/* name across the top; tags and the card's buttons share the second line,
+   so a long name never runs under a button */
+html body .h3m-page .h3m-st {
+  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto; gap: 2px 10px; align-items: center;
+  padding: 10px; border-radius: 12px; border: 1px solid var(--mu-line); background: var(--mu-key); cursor: pointer;
+}
+html body .h3m-page .h3m-st > .h3m-badge { grid-column: 1; grid-row: 1 / span 2; }
+html body .h3m-page .h3m-st > b { grid-column: 2 / span 2; grid-row: 1; }
+html body .h3m-page .h3m-st > small { grid-column: 2; grid-row: 2; }
+html body .h3m-page .h3m-st > .h3m-acts { grid-column: 3; grid-row: 2; }
+html body .h3m-page .h3m-st:hover { border-color: var(--mu-acc); }
+html body .h3m-page .h3m-st.h3m-on { border-color: var(--mu-acc); box-shadow: inset 0 0 0 1px var(--mu-acc); }
+html body .h3m-page .h3m-st.h3m-off { opacity: 0.7; cursor: not-allowed; }
+html body .h3m-page .h3m-badge {
+  width: 44px; height: 44px; border-radius: 10px; grid-row: span 2;
+  display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff;
+  background: hsl(var(--h, 160), 42%, 38%); letter-spacing: 0.02em;
+}
+html body .h3m-page .h3m-st b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .h3m-page .h3m-st small { color: var(--mu-dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .h3m-page .h3m-st .h3m-acts { display: flex; gap: 2px; margin-right: -4px; }
+html body .h3m-page .h3m-st button.h3m-mini {
+  all: unset; cursor: pointer; width: 24px; height: 24px; border-radius: 6px;
+  display: grid; place-items: center; color: var(--mu-dim);
+}
+html body .h3m-page .h3m-st button.h3m-mini:hover { color: var(--mu-fg); background: var(--mu-key-act); }
+html body .h3m-page .h3m-st button.h3m-mini[aria-pressed="true"] { color: var(--mu-acc); }
+html body .h3m-page button.h3m-mini svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* song rows */
+html body .h3m-page .h3m-list { display: flex; flex-direction: column; }
+html body .h3m-page .h3m-row {
+  display: grid; grid-template-columns: 38px minmax(0, 1.4fr) minmax(0, 1fr) 52px auto;
+  gap: 10px; align-items: center; padding: 7px 8px; border-radius: 9px; cursor: pointer;
+  border-bottom: 1px solid var(--mu-line);
+}
+html body .h3m-page .h3m-row:hover { background: var(--mu-key); }
+html body .h3m-page .h3m-row.h3m-on { background: var(--mu-key); box-shadow: inset 3px 0 0 var(--mu-acc); }
+html body .h3m-page .h3m-row.h3m-on .h3m-t { color: var(--mu-acc); }
+html body .h3m-page .h3m-thumb {
+  width: 38px; height: 38px; border-radius: 7px; overflow: hidden; display: grid; place-items: center;
+  background: hsl(var(--h, 160), 30%, 40%); color: #fff; font-size: 12px; font-weight: 700;
+}
+html body .h3m-page .h3m-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+html body .h3m-page .h3m-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .h3m-page .h3m-a, html body .h3m-page .h3m-al {
+  color: var(--mu-dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html body .h3m-page .h3m-d { color: var(--mu-dim); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+html body .h3m-page .h3m-row .h3m-acts { display: flex; gap: 2px; }
+html body .h3m-page .h3m-row button.h3m-mini {
+  all: unset; cursor: pointer; width: 28px; height: 28px; border-radius: 6px;
+  display: grid; place-items: center; color: var(--mu-dim);
+}
+html body .h3m-page .h3m-row button.h3m-mini:hover { color: var(--mu-fg); background: var(--mu-key-act); }
+
+/* albums */
+html body .h3m-page .h3m-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+html body .h3m-page .h3m-alb { cursor: pointer; min-width: 0; }
+html body .h3m-page .h3m-cov {
+  aspect-ratio: 1 / 1; width: 100%; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+  background: hsl(var(--h, 160), 34%, 36%); color: #fff; font-size: 26px; font-weight: 800;
+}
+html body .h3m-page .h3m-cov img { width: 100%; height: 100%; object-fit: cover; display: block; }
+html body .h3m-page .h3m-alb:hover .h3m-cov { box-shadow: 0 0 0 2px var(--mu-acc); }
+html body .h3m-page .h3m-alb b, html body .h3m-page .h3m-alb small {
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 5px;
+}
+html body .h3m-page .h3m-alb small { color: var(--mu-dim); margin-top: 1px; font-size: 11px; }
+html body .h3m-page .h3m-albhead { display: flex; gap: 14px; align-items: flex-end; margin-bottom: 10px; }
+html body .h3m-page .h3m-albhead .h3m-cov { width: 120px; flex: none; }
+
+/* drop zone, uploads, folders */
+html body .h3m-page .h3m-drop {
+  margin-top: 10px; padding: 14px; border-radius: 12px; border: 1px dashed var(--mu-line);
+  color: var(--mu-dim); font-size: 12px; text-align: center;
+}
+html body .h3m-page .h3m-drop.h3m-hot { border-color: var(--mu-acc); color: var(--mu-fg); background: var(--mu-key); }
+html body .h3m-page .h3m-fold {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center;
+  padding: 9px 10px; border: 1px solid var(--mu-line); border-radius: 10px; margin-bottom: 6px;
+}
+html body .h3m-page .h3m-fold code { font-size: 12px; overflow-wrap: anywhere; color: var(--mu-fg); background: none; }
+html body .h3m-page .h3m-fold small { color: var(--mu-dim); }
+html body .h3m-page .h3m-empty { padding: 22px 10px; text-align: center; color: var(--mu-dim); line-height: 1.6; }
+html body .h3m-page .h3m-sleepmenu { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+html body .h3m-page .h3m-sleepmenu[hidden] { display: none; }
+html body .h3m-page .h3m-heard { display: flex; flex-direction: column; gap: 4px; }
+html body .h3m-page .h3m-heard div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+  padding: 6px 8px; border-radius: 8px; background: var(--mu-key); font-size: 12px;
+}
+html body .h3m-page .h3m-heard small { color: var(--mu-dim); }
+
+/* playlists and liked songs */
+html body .h3m-page .h3m-cov.h3m-likedcov { background: var(--mu-acc); color: var(--mu-bg); }
+html body .h3m-page .h3m-cov.h3m-likedcov svg { width: 44%; height: 44%; fill: currentColor; }
+html body .h3m-page .h3m-pl-empty { grid-column: 1 / -1; }
+html body .h3m-page .h3m-row.h3m-miss { cursor: default; }
+html body .h3m-page .h3m-row.h3m-miss .h3m-t, html body .h3m-page .h3m-row.h3m-miss .h3m-thumb { opacity: 0.45; }
+html body .h3m-page .h3m-row.h3m-miss .h3m-a { color: var(--mu-fg); opacity: 0.8; }
+html body .h3m-page button.h3m-mini.h3m-liked, html body .h3m-page button.h3m-btn.h3m-liked { color: var(--mu-acc); }
+html body .h3m-page .h3m-row button.h3m-mini:disabled { opacity: 0.3; cursor: default; background: none; }
+html body .h3m-page #h3m-pl-title { font-size: 15px; }
+html body .h3m-page .h3m-pick {
+  position: fixed; z-index: 960; box-sizing: border-box; width: 300px; max-height: min(60vh, 420px); overflow: auto;
+  display: flex; flex-direction: column; gap: 6px; padding: 12px;
+  background: var(--mu-bg); color: var(--mu-fg); border: 1px solid var(--mu-line); border-radius: 12px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4); font-size: 13px;
+}
+html body .h3m-page .h3m-pick > small { color: var(--mu-dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .h3m-page .h3m-picklist { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+html body .h3m-page .h3m-picklist .h3m-note { margin: 0; }
+html body .h3m-page button.h3m-pickrow {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between;
+  align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px;
+}
+html body .h3m-page button.h3m-pickrow span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .h3m-page button.h3m-pickrow small { color: var(--mu-dim); font-variant-numeric: tabular-nums; }
+html body .h3m-page button.h3m-pickrow:hover, html body .h3m-page button.h3m-pickrow:focus-visible { background: var(--mu-key-act); }
+html body .h3m-page .h3m-pick input.h3m-in { flex: 1 1 120px; }
+html body .h3m-page .h3m-row.h3m-plr { grid-template-columns: 38px minmax(0, 1fr) 52px auto; }
+html body .h3m-page .h3m-dm { display: none; }
+
+/* phones */
+@media (max-width: 720px) {
+  html body .h3m-page .h3m-now { grid-template-columns: 92px minmax(0, 1fr); grid-template-areas: "art meta" "ctl ctl"; gap: 8px 12px; padding: 12px; }
+  html body .h3m-page .h3m-art { width: 92px; height: 92px; }
+  html body .h3m-page .h3m-art > svg { width: 40px; height: 40px; }
+  html body .h3m-page .h3m-live { left: 5px; top: 5px; padding: 2px 6px; font-size: 9px; }
+  html body .h3m-page .h3m-title { font-size: 17px; }
+  html body .h3m-page .h3m-vol { flex: 1 1 100%; }
+  html body .h3m-page .h3m-row { grid-template-columns: 38px minmax(0, 1fr) 44px auto; }
+  html body .h3m-page .h3m-row .h3m-al { display: none; }
+  html body .h3m-page .h3m-grid { grid-template-columns: minmax(0, 1fr); }
+  /* song rows carry a heart and the list buttons: the length moves under the title */
+  html body .h3m-page .h3m-row.h3m-song { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; padding: 7px 4px; }
+  html body .h3m-page .h3m-row.h3m-song .h3m-thumb { width: 34px; height: 34px; }
+  html body .h3m-page .h3m-row.h3m-song .h3m-d { display: none; }
+  html body .h3m-page .h3m-row.h3m-song .h3m-dm { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .h3m-page .h3m-live::before, html body .h3m-pulse { animation: none; }
+}
+
+/* station styles to browse, and the lyrics panel */
+html body .h3m-page .h3m-chips { flex-wrap: wrap; gap: 6px; }
+html body .h3m-page .h3m-chips .h3m-chip { padding: 5px 11px; font-size: 11px; font-weight: 500; border-radius: 999px; }
+html body .h3m-page .h3m-lyrics {
+  position: relative; margin-top: 10px; max-height: 58vh; overflow: auto; padding: 4px 2px; scroll-behavior: smooth;
+}
+html body .h3m-page .h3m-ly-line {
+  padding: 5px 8px; border-radius: 7px; font-size: 15px; line-height: 1.45; color: var(--mu-dim); cursor: pointer;
+  overflow-wrap: anywhere; min-height: 1.45em;
+}
+html body .h3m-page .h3m-ly-line:hover { color: var(--mu-fg); }
+html body .h3m-page .h3m-ly-line.h3m-on { color: var(--mu-fg); font-weight: 700; background: var(--mu-key-act); }
+html body .h3m-page pre.h3m-ly-text {
+  margin: 0; padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14px;
+  line-height: 1.6; color: var(--mu-fg); background: none;
+}
+@media (prefers-reduced-motion: reduce) { html body .h3m-page .h3m-lyrics { scroll-behavior: auto; } }

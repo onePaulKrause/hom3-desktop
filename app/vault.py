@@ -1,7 +1,6 @@
 """
 Vault — read-only pubkey wallet tracking + balance cache + hardware-wallet stubs.
 
-Scope for Pass 3 (this delivery):
   WORKING:
     - Bitcoin pubkey/address watching via Blockstream Esplora (free, no API key)
     - Balance cache (last-known balance survives offline)
@@ -9,15 +8,9 @@ Scope for Pass 3 (this delivery):
     - CoinGecko price feed (free tier, cached hourly)
     - wallet/v1 event emission on cache refresh
 
-  PLACEHOLDER (architecture only, NotImplementedError bodies):
-    - Ledger USB connector
-    - Trezor USB connector
-    - Coldcard SD-card connector
-
-  DEFERRED to Pass 4+:
-    - Ethereum / other chains
-    - Hardware wallet protocols
-    - Self-hosted Bitcoin node (replace Esplora)
+  NOT SUPPORTED:
+    - Ledger, Trezor and Coldcard connections
+    - Self-hosted Bitcoin node (in place of Esplora)
 
 Data lives in logbook.db for forensic co-location with the chain that
 records every wallet change.
@@ -53,6 +46,7 @@ Schema:
 from __future__ import annotations
 from app.net import guarded_async_client, guarded_client
 
+import os
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
@@ -94,10 +88,8 @@ CREATE TABLE IF NOT EXISTS logbook.vault_addresses (
     PRIMARY KEY (address, wallet_id)
 );
 CREATE INDEX IF NOT EXISTS logbook.idx_va_wallet ON vault_addresses(wallet_id);
--- home2k idx_va_hmac is created in init_db() AFTER the ALTER that guarantees
--- the addr_hmac column exists -- creating it here in the bulk schema throws
--- "no such column: addr_hmac" on a pre-home2k DB (table exists without the
--- column), which aborted the shared boot init transaction. (home3a fix.)
+-- idx_va_hmac is created in init_db(), after the ALTER that guarantees the
+-- addr_hmac column exists (an older table lacks it).
 
 CREATE TABLE IF NOT EXISTS logbook.vault_balances (
     address       TEXT PRIMARY KEY,
@@ -127,11 +119,10 @@ def _now_ts() -> float:
 def init_db(conn: sqlite3.Connection) -> None:
     """Create vault tables. Idempotent."""
     conn.executescript(SCHEMA)
-    # home2k/home3a: add encrypted-address columns to pre-existing installs,
-    # THEN create the addr_hmac index (only after the column is guaranteed).
-    # Each step is individually guarded so a single failure can't abort the
-    # shared boot-init transaction (the home2k regression: the index was in
-    # the bulk SCHEMA and threw "no such column: addr_hmac" on old DBs).
+    # Add encrypted-address columns to pre-existing installs, THEN create
+    # the addr_hmac index (only after the column is guaranteed). Each step is
+    # individually guarded so a single failure can't abort the shared
+    # boot-init transaction.
     try:
         cols = {r[1] for r in conn.execute(
             "PRAGMA logbook.table_info(vault_addresses)").fetchall()}
@@ -147,7 +138,7 @@ def init_db(conn: sqlite3.Connection) -> None:
 
 
 # ---------------------------------------------------------------------------
-# home2k: address encryption-at-rest. Watched addresses are protected vault
+# Address encryption-at-rest. Watched addresses are protected vault
 # data -- encrypted under a domain-separated key derived from the vault
 # master (same discipline as the media blob key). The plaintext address is
 # NOT stored; address_enc holds the AES-GCM ciphertext and addr_hmac is a
@@ -229,7 +220,7 @@ def create_wallet(
         "watch-only-addresses", "watch-only-xpub", "hardware-stub"
     ):
         raise ValueError(f"unknown wallet_type: {wallet_type}")
-    # home2i: allow every chain the watch-only viewer now supports. This
+    # Allow every chain the watch-only viewer now supports. This
     # gate was bitcoin-only leftover from Pass-4-era code -- it rejected
     # the ethereum/EVM/solana wallets that the validator + balance refresh
     # already handle, causing "chain 'ethereum' not yet supported" on add.
@@ -244,7 +235,7 @@ def create_wallet(
            VALUES (?, ?, ?, ?, ?, ?)""",
         (wallet_id, label, chain, wallet_type, notes, _now_iso()),
     )
-    _emit_wallet_event("create", wallet_id, label, chain, wallet_type)
+    _emit_wallet_event("create", wallet_id, label, chain, wallet_type, conn=conn)
     return {"ok": True, "wallet_id": wallet_id}
 
 
@@ -256,9 +247,9 @@ def add_address(
 ) -> dict[str, Any]:
     """Add a watched PUBLIC address to a wallet.
 
-    home2g: the input is validated through address_validator, which is
+    The input is validated through address_validator, which is
     REJECT-FIRST -- anything shaped like a private key or seed phrase raises
-    PrivateKeyRejected before anything is stored. This is Overwatch's
+    PrivateKeyRejected before anything is stored. This is a
     structural safety property: the field physically cannot take a private
     key. There is no import-private-key path anywhere. The chain is inferred
     from the validated address, not trusted from the caller.
@@ -277,7 +268,7 @@ def add_address(
     ).fetchone()
     if w is None:
         raise ValueError(f"wallet {wallet_id!r} does not exist")
-    # home2k: encrypt the address at rest under the vault key if available.
+    # Encrypt the address at rest under the vault key if available.
     # When encrypted, the `address` column holds the HMAC lookup id (not the
     # plaintext) and `address_enc` holds the ciphertext -- so the plaintext
     # address never lands on disk. Without a key, fall back to plaintext so
@@ -306,7 +297,7 @@ def add_address(
            VALUES (?, ?, 0, 0, ?)""",
         (stored_key, chain, _now_iso()),
     )
-    _emit_wallet_event("add-address", wallet_id, "", chain, "", address=addr)
+    _emit_wallet_event("add-address", wallet_id, "", chain, "", address=addr, conn=conn)
     return {"ok": True, "address": addr, "wallet_id": wallet_id}
 
 
@@ -359,7 +350,7 @@ def list_addresses(
             d = {"address": r[0], "chain": r[1],
                  "balance_sat": r[2] or 0, "tx_count": r[3] or 0,
                  "last_checked": r[4], "last_tx_hash": r[5], "address_enc": r[6]}
-        # home2k: if encrypted, the stored `address` is the HMAC lookup id;
+        # If encrypted, the stored `address` is the HMAC lookup id;
         # decrypt for display, and expose the lookup id separately so the
         # caller can refresh balances against the same key.
         enc = d.get("address_enc")
@@ -385,19 +376,19 @@ async def refresh_address(
     chain: str = "bitcoin",
     conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
-    """Fetch current balance for a watched address. Multi-chain (home2g).
+    """Fetch current balance for a watched address. Multi-chain.
 
     Routes to the chain's known public endpoint (no-surprise-egress):
       - bitcoin:  Blockstream Esplora
       - ethereum: configured EVM RPC (eth_getBalance)
       - solana:   configured Solana RPC (getBalance)
 
-    Per Overwatch: displaying a balance is an outbound call revealing the
+    Displaying a balance is an outbound call revealing the
     address is yours, so it uses a KNOWN endpoint, never an SDK that reaches
     for whatever. Balance lookup is opt-in per refresh; an address can be
     stored + displayed as your own ledger without ever calling out.
 
-    home1q: no connection held across the network await.
+    No connection held across the network await.
     """
     if chain == "bitcoin":
         return await _refresh_btc(address)
@@ -411,7 +402,7 @@ async def refresh_address(
 
 
 async def evm_balances_all_chains(address: str) -> dict:
-    """home2h: check one 0x address across ALL configured EVM chains
+    """Check one 0x address across ALL configured EVM chains
     (Ethereum, Polygon, Arbitrum, Base, Optimism). Returns per-chain
     native balances. Each is a known-endpoint call."""
     import asyncio as _aio
@@ -429,7 +420,7 @@ SOLANA_RPC = "https://api.mainnet-beta.solana.com"
 
 
 def _balance_key(address: str) -> str:
-    """home2k: the key a balance row is stored under for `address`.
+    """The key a balance row is stored under for `address`.
 
     Resolves against what's ACTUALLY on disk: if a row exists whose
     addr_hmac matches this address (encrypted-at-rest), balances key off
@@ -452,7 +443,7 @@ def _balance_key(address: str) -> str:
             pass
     return address
 
-# home2h: EVM L2s share the 0x address format -- one watched address can be
+# EVM L2s share the 0x address format -- one watched address can be
 # checked across all of them. Each maps to a known public RPC + native unit.
 EVM_CHAINS = {
     "ethereum": {"rpc": "https://eth.llamarpc.com",      "unit": "ETH",   "name": "Ethereum"},
@@ -462,9 +453,8 @@ EVM_CHAINS = {
     "optimism": {"rpc": "https://optimism.llamarpc.com", "unit": "ETH",   "name": "Optimism"},
 }
 
-# home2m: USDC token contracts per chain. finmath/x402 revenue lands as USDC
-# (typically on Base), which is an ERC-20 -- native eth_getBalance won't show
-# it. We read the USDC balanceOf so the receiving address's revenue is
+# USDC token contracts per chain. USDC (often on Base) is an ERC-20 -- native eth_getBalance won't show
+# it. We read the USDC balanceOf so the receiving address's balance is
 # viewable. All USDC are 6 decimals.
 USDC_CONTRACTS = {
     "ethereum": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
@@ -515,9 +505,9 @@ async def _refresh_btc(address: str) -> dict[str, Any]:
 
 
 async def _read_usdc(client, rpc: str, chain: str, address: str) -> float | None:
-    """home2m: read the USDC ERC-20 balanceOf for an address on a chain.
-    Returns USDC amount (6-decimals normalized) or None on failure. This is
-    what shows finmath/x402 revenue, which lands as USDC not native token."""
+    """Read the USDC ERC-20 balanceOf for an address on a chain.
+    Returns USDC amount (6-decimals normalized) or None on failure. USDC
+    is a token, not the chain's native coin."""
     contract = USDC_CONTRACTS.get(chain)
     if not contract:
         return None
@@ -539,7 +529,7 @@ async def _read_usdc(client, rpc: str, chain: str, address: str) -> float | None
 
 async def _refresh_evm(address: str, chain: str = "ethereum") -> dict[str, Any]:
     """Native-token + USDC balance via a known public EVM RPC.
-    home2h: chain-aware. home2m: also reads USDC (finmath revenue token)."""
+    Chain-aware; also reads USDC."""
     from app import db as _db
     if httpx is None:
         return {"ok": False, "error": "httpx not installed"}
@@ -573,7 +563,7 @@ async def _refresh_evm(address: str, chain: str = "ethereum") -> dict[str, Any]:
     return out
 
 
-# home2l: public Solana RPCs. The Solana-Labs endpoint
+# Public Solana RPCs. The Solana-Labs endpoint
 # (api.mainnet-beta.solana.com) rate-limits unauthenticated requests hard
 # and frequently 403/429s -- the cause of "Solana doesn't work." Try a few
 # known public RPCs in order; first that answers wins.
@@ -586,7 +576,7 @@ SOLANA_RPCS = [
 
 async def _refresh_solana(address: str) -> dict[str, Any]:
     """SOL balance via a known public Solana RPC (getBalance).
-    home2l: tries multiple public RPCs, checks status, and surfaces RPC
+    Tries multiple public RPCs, checks status, and surfaces RPC
     error payloads clearly instead of crashing on a missing 'result'."""
     from app import db as _db
     if httpx is None:
@@ -637,7 +627,7 @@ async def refresh_wallet(
 ) -> dict[str, Any]:
     """Refresh every address in a wallet. Returns per-address results.
 
-    home1q: reads the address list in a short-lived connection, then
+    Reads the address list in a short-lived connection, then
     awaits each refresh_address WITHOUT holding a connection (each
     refresh_address manages its own). No connection spans an await.
     """
@@ -658,12 +648,10 @@ async def refresh_wallet(
 async def fetch_btc_price(conn: sqlite3.Connection | None = None) -> dict[str, Any]:
     """Return current BTC-USD price. Cached PRICE_CACHE_SECONDS.
 
-    home1q: no longer holds a connection across the network await. The
-    optional `conn` parameter is retained for backward-compat with any
-    caller that still passes one, but it is NOT used to span the await
-    -- cache read and cache write each use their own short-lived
-    connection via db.connect(). This removes the home1m bug-class
-    pattern (connection held across `await client.get(...)`).
+    Holds no connection across the network await. The optional `conn`
+    parameter is retained for backward-compat with any caller that still
+    passes one, but it is NOT used to span the await -- cache read and
+    cache write each use their own short-lived connection via db.connect().
     """
     from app import db as _db
 
@@ -726,34 +714,34 @@ async def fetch_btc_price(conn: sqlite3.Connection | None = None) -> dict[str, A
 
 
 # ---------------------------------------------------------------------------
-# Hardware wallet placeholders — Pass 4 implements
+# Hardware wallets: not supported
 # ---------------------------------------------------------------------------
 
 class HardwareWalletNotImplementedError(NotImplementedError):
-    """Raised by hardware wallet stubs until Pass 4 implements them."""
+    """HOM3 does not connect to hardware wallets."""
 
 
 def ledger_connect() -> Any:
-    """Pass 4: USB HID connection to a Ledger device via ledgerblue."""
+    """Not supported."""
     raise HardwareWalletNotImplementedError(
-        "Ledger support lands in Pass 4. The architecture stub exists "
-        "so the rest of the vault layer is ready when the integration arrives."
+        "HOM3 does not connect to a Ledger. Add the wallet's public "
+        "addresses to the vault instead."
     )
 
 
 def trezor_connect() -> Any:
-    """Pass 4: USB connection via the trezor python library."""
+    """Not supported."""
     raise HardwareWalletNotImplementedError(
-        "Trezor support lands in Pass 4."
+        "HOM3 does not connect to a Trezor. Add the wallet's public "
+        "addresses to the vault instead."
     )
 
 
 def coldcard_connect() -> Any:
-    """Pass 4: SD-card workflow with the ckcc CLI tool."""
+    """Not supported."""
     raise HardwareWalletNotImplementedError(
-        "Coldcard support lands in Pass 4. Note: Coldcard's PSBT-over-SD "
-        "workflow means there's never any USB connection — the integration "
-        "is offline-by-design and aligns naturally with HOME's sovereignty."
+        "HOM3 does not connect to a Coldcard. Add the wallet's public "
+        "addresses to the vault instead."
     )
 
 
@@ -763,9 +751,16 @@ def coldcard_connect() -> Any:
 
 def _emit_wallet_event(
     action: str, wallet_id: str, label: str, chain: str, wallet_type: str,
-    address: str = "", balance_sat: int = 0,
+    address: str = "", balance_sat: int = 0, conn: Any = None,
 ) -> None:
-    """Emit wallet/v1 to the chain. Best-effort."""
+    """Emit wallet/v1 to the chain. Best-effort.
+
+    With `conn` (a row written and not yet committed) the entry is
+    written on that connection (ops_chain.emit_on); on a second one it
+    waited 15 seconds with the app held, then was lost. And an address is
+    named by its lookup id (addr_hmac) wherever the vault keeps addresses
+    encrypted: the entry put the address itself in the logbook, which the
+    encryption exists to keep it out of."""
     try:
         from app import ops_chain
         payload: dict[str, Any] = {"action": action, "chain": chain}
@@ -776,9 +771,16 @@ def _emit_wallet_event(
         if wallet_type:
             payload["wallet_type"] = wallet_type
         if address:
-            payload["address"] = address
+            hid = _addr_hmac(address)
+            if hid is not None:
+                payload["address_id"] = hid
+            else:
+                payload["address"] = address
         if balance_sat:
             payload["balance_sat"] = balance_sat
-        ops_chain.emit("wallet/v1", payload)
+        if conn is not None:
+            ops_chain.emit_on(conn, "wallet/v1", payload)
+        else:
+            ops_chain.emit("wallet/v1", payload)
     except Exception:
         pass

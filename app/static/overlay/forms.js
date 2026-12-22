@@ -1,4 +1,4 @@
-/* HOM3 forms sweep (v5a)
+/* HOM3 forms sweep
  * Runtime enhancement, no template edits. Adds inputmode/enterkeyhint where
  * absent (never overrides explicit attrs), hardens secret-looking fields
  * (autocomplete/spellcheck/autocorrect/autocapitalize off + data-h3-secure),

@@ -53,9 +53,19 @@ def store(
     """Persist a verified envelope to the inbox.
 
     Caller MUST have already verified the signature and the trust check.
-    Returns the inbox row id.  Idempotent on message_id (UNIQUE) — duplicate
+    Returns the inbox row id.  Idempotent on message_id (UNIQUE) -- duplicate
     delivery is silently ignored.
+
+    The body is sealed at rest to this device's own message key when
+    it can be (app/at_rest.py): the row keeps a line that says so, never
+    the text. When it cannot be yet, the next unlock seals it.
     """
+    record = None
+    try:
+        from app import at_rest
+        record = at_rest.make(conn, "inbox", envelope["message_id"], envelope["body"])
+    except Exception:
+        record = None
     try:
         cur = conn.execute(
             """INSERT INTO logbook.comms_inbox
@@ -68,7 +78,7 @@ def store(
                 envelope.get("sender_name", ""),
                 envelope.get("recipient_pubkey"),
                 envelope.get("kind", "message/v1"),
-                envelope["body"],
+                at_rest.TEXT if record is not None else envelope["body"],
                 envelope["ts"],
                 _now_iso(),
                 envelope["signature"],
@@ -81,11 +91,13 @@ def store(
             (envelope["message_id"],),
         ).fetchone()
         return row[0] if row else 0
+    if record is not None:
+        at_rest.put(conn, "inbox", envelope["message_id"], record)
 
     # Best-effort chain emission of message/v1 so receipt is in the chain
     try:
         from app import ops_chain
-        ops_chain.emit("message/v1", {
+        ops_chain.emit_on(conn, "message/v1", {
             "direction": "received",
             "sender_pubkey": envelope["sender_pubkey"].lower(),
             "message_id": envelope["message_id"],
@@ -124,6 +136,13 @@ def list_messages(
                 "received_ts": r[8], "signature": r[9],
                 "is_read": r[10],
             })
+    # A body sealed at rest opens here while this device is unlocked;
+    # otherwise the row says why it does not (app/at_rest.py)
+    try:
+        from app import at_rest
+        at_rest.show_rows(conn, "inbox", out, "message_id", "body")
+    except Exception:
+        pass
     return out
 
 
@@ -152,12 +171,20 @@ def get_message(
     if row is None:
         return None
     if hasattr(row, "keys"):
-        return {k: row[k] for k in row.keys()}
-    return {
-        "id": row[0], "message_id": row[1],
-        "sender_pubkey": row[2], "sender_name": row[3],
-        "recipient_pubkey": row[4], "kind": row[5],
-        "body": row[6], "sender_ts": row[7],
-        "received_ts": row[8], "signature": row[9],
-        "is_read": row[10],
-    }
+        out = {k: row[k] for k in row.keys()}
+    else:
+        out = {
+            "id": row[0], "message_id": row[1],
+            "sender_pubkey": row[2], "sender_name": row[3],
+            "recipient_pubkey": row[4], "kind": row[5],
+            "body": row[6], "sender_ts": row[7],
+            "received_ts": row[8], "signature": row[9],
+            "is_read": row[10],
+        }
+    # Sealed at rest: opened while this device is unlocked (app/at_rest.py)
+    try:
+        from app import at_rest
+        at_rest.show_rows(conn, "inbox", [out], "message_id", "body")
+    except Exception:
+        pass
+    return out

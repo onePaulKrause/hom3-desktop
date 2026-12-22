@@ -1,4 +1,4 @@
-{# home0b — Logbook Shelf.
+{# Logbook Shelf.
    Lives under Vitals on the Dashboard. Shows recent signed events with
    their kind, severity, payload preview, and anchor state.
    HTMX-refreshable: hx-get="/partials/logbook_shelf" hx-trigger="every 30s" #}
@@ -8,10 +8,10 @@
         <div class="logbook-title">
             LOGBOOK
             {% if chain_ready %}
-                <span class="lb-chip lb-ok" title="Device sub-key {{ signer_short }}… loaded, chain emit-capable">● CHAIN LIVE</span>
+                <span class="lb-chip lb-ok" title="Signing key {{ signer_short }}… is open: new entries are signed">● CHAIN LIVE</span>
             {% elif key_provisioned %}
                 <span class="lb-chip lb-warn"
-                      title="Device key on disk but session locked. Enter home PIN to unlock.">
+                      title="This device's signing key is locked. Enter its PIN to unlock it.">
                     🔒 LOCKED
                 </span>
                 <button class="lb-btn" style="margin-left: 8px;"
@@ -25,26 +25,31 @@
                 <span class="lb-chip lb-version" title="Running build: {{ build_id }}">{{ version }}</span>
             {% endif %}
             {% if anchor.last_batch %}
-                <span class="lb-sub">last anchor: batch #{{ anchor.last_batch.id }} ({{ anchor.last_batch.event_count }} events) {{ anchor.last_batch.submitted_ts|default('') }}</span>
+                <span class="lb-sub" title="A batch is made here; the Audit page says whether it reached the calendars and Bitcoin">last batch made: #{{ anchor.last_batch.id }} ({{ anchor.last_batch.event_count }} events) {{ anchor.last_batch.submitted_ts|default('') }}{% if anchor.bitcoin and anchor.bitcoin.not_sent %} &middot; {{ anchor.bitcoin.not_sent }} not sent yet{% endif %}</span>
             {% else %}
                 <span class="lb-sub">no anchors yet</span>
             {% endif %}
             {% if anchor.pending_events > 0 %}
                 <span class="lb-chip lb-info">{{ anchor.pending_events }} pending</span>
             {% endif %}
+            {# What the calendars' proofs tie to Bitcoin (the Audit page has the rest) #}
+            {% if anchor.bitcoin and anchor.bitcoin.batches %}
+                <a class="lb-chip lb-ok" href="/audit" style="text-decoration:none;"
+                   title="Anchor batches whose proof ends at a Bitcoin block, and how many of those blocks HOM3 has checked. The Audit page has the rest.">{{ anchor.bitcoin.in_bitcoin }} of {{ anchor.bitcoin.batches }} in Bitcoin{% if anchor.bitcoin.checked %}, {{ anchor.bitcoin.checked }} checked{% endif %}</a>
+            {% endif %}
         </div>
     </div>
 
     {% if not chain_ready and not key_provisioned %}
         <div class="logbook-ceremony-hint">
-            Run <code>python scripts/setup_keys.py</code> on this device to provision the device sub-key and start the signed chain.
-            Until then, events fall back to legacy log_event chatter only.
+            Create this device's signing key in <a href="/settings#signing-key-settings" style="color:inherit;font-weight:bold;">Settings &gt; SIGNING KEY</a> (24 words on paper) to start the signed chain. At a terminal, <code>python scripts/setup_keys.py</code> does the same and can split the master with Shamir.
+            Until then, what happens goes to the plain event log, unsigned.
         </div>
     {% elif not chain_ready and key_provisioned %}
         <div class="logbook-ceremony-hint" style="background:#101c1a;color:#5cd4ff;border-left-color:#5cd4ff;">
-            Device key present but session locked. Click <b>unlock</b> above and
-            enter your home PIN to start signing. Events emitted while locked
-            fall back to log_event chatter.
+            This device's signing key is locked. Click <b>unlock</b> above and
+            enter its PIN (your office PIN, unless you chose another) to start
+            signing. Until then, what happens goes to the plain event log.
         </div>
     {% endif %}
 
@@ -71,8 +76,12 @@
                 </td>
                 <td class="lb-signer" title="{{ ev.signer }}">{{ ev.signer[:8] }}…</td>
                 <td>
+                    {# The Bitcoin block this entry's batch is in, per the calendars' proof #}
+                    {% if ev.anchor_batch_id and anchor.bitcoin and anchor.bitcoin.heights and anchor.bitcoin.heights.get(ev.anchor_batch_id) %}
+                        <span class="lb-chip lb-ok" title="This entry's anchor batch is in this Bitcoin block, per the calendars' proof">block {{ anchor.bitcoin.heights.get(ev.anchor_batch_id) }}</span>
+                    {% endif %}
                     {% if ev.anchor_batch_id %}
-                        <span class="lb-chip lb-ok">⚓ #{{ ev.anchor_batch_id }}</span>
+                        <span class="lb-chip lb-info" title="This entry is in anchor batch #{{ ev.anchor_batch_id }}. The Audit page says whether that batch reached the calendars and Bitcoin.">batch #{{ ev.anchor_batch_id }}</span>
                     {% else %}
                         <span class="lb-chip lb-pending">○ pending</span>
                     {% endif %}
@@ -148,9 +157,8 @@
 </style>
 
 <script>
-    // home0g: hidden-input modal (replaces window.prompt which showed PIN in plaintext).
-    // Argon2id can take 500ms-2s on slower hardware; the previous UI gave
-    // no feedback and operators thought the app had hung.
+    // Hidden-input modal. Argon2id can take 500ms-2s on slower hardware, so
+    // it shows that it is working.
 
     if (!document.getElementById('hm-unlock-modal')) {
         const modalHtml = `
@@ -163,8 +171,8 @@
                         padding: 24px 28px; min-width: 320px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);">
                 <h2 style="margin: 0 0 6px 0; font-size: 16px; color: #e0e0e0;">UNLOCK CHAIN</h2>
                 <div style="font-size: 11px; color: #8a8a9a; margin-bottom: 14px;">
-                    Enter your Home PIN to unlock the device sub-key.
-                    Argon2id verification takes ~1-2 seconds.
+                    Enter the PIN of your signing key: your office PIN, unless
+                    you chose another. It takes a second or two.
                 </div>
                 <input id="hm-unlock-pin" type="password" autocomplete="off"
                        style="width: 100%; background: #0e0e16; border: 1px solid #2a2a3a;

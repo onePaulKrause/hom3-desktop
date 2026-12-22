@@ -1,13 +1,12 @@
 """
 Bitcoin send (N3) — non-custodial PSBT + external signer. Built to
-Overwatch's N3 review (2026-06-07).
 
 HOME constructs the UNSIGNED transaction from watch-only data, the operator
 signs on their own hardware/external signer (key NEVER on the box), HOME
-broadcasts. HOME holds no key, signs nothing, can lose nothing it doesn't
+broadcasts. HOM3 holds no key, signs nothing, can lose nothing it doesn't
 hold. Consistent with NEVER-CUSTODY.
 
-THE SECURITY MODEL (Overwatch's load-bearing ruling):
+THE SECURITY MODEL:
   HOME — the online box — must be treated as POTENTIALLY COMPROMISED. The
   security of every send rests on the operator verifying recipient + amount
   + fee + change ON THE HARDWARE DEVICE'S OWN SCREEN, which a compromised
@@ -22,7 +21,7 @@ THE SECURITY MODEL (Overwatch's load-bearing ruling):
        its own seed.
   Without (2) the device can't tell legit-change from an attacker output.
 
-PSBT construction uses a vetted BIP174 library (embit) per the ruling — a
+PSBT construction uses a vetted BIP174 library (embit): a
 hand-rolled tx builder is the single riskiest place for a fund-losing bug.
 The fund-affecting LOGIC here (coin selection, fee, change derivation,
 max-fee cap, signed-tx sanity-check) is what's tested; embit does the
@@ -34,7 +33,7 @@ import time
 from dataclasses import dataclass, field
 
 
-# Hard max-fee sanity cap (Overwatch req #3): reject any tx whose fee
+# Hard max-fee sanity cap: reject any tx whose fee
 # exceeds the ceiling without explicit override -- defends against a
 # fee-calc bug or malicious input "burning the funds in fees."
 MAX_FEE_ABSOLUTE_SATS = 1_000_000          # 0.01 BTC absolute ceiling
@@ -47,7 +46,7 @@ class SendError(Exception):
 
 
 class FeeTooHigh(SendError):
-    """The computed fee exceeds the sanity cap (Overwatch req #3)."""
+    """The computed fee exceeds the sanity cap."""
 
 
 @dataclass
@@ -80,7 +79,7 @@ def select_coins(utxos: list[UTXO], target_sats: int,
                  fee_rate_sat_vb: float) -> tuple[list[UTXO], int]:
     """Simple accumulative (largest-first) selection. Returns
     (selected, est_fee_sats). Raises SendError if insufficient funds.
-    Auditable + correct beats optimal for fund-moving v1 (Overwatch)."""
+    Auditable + correct beats optimal for fund-moving v1."""
     ordered = sorted(utxos, key=lambda u: u.value_sats, reverse=True)
     selected: list[UTXO] = []
     total = 0
@@ -198,7 +197,7 @@ def build_send_plan(utxos: list[UTXO], recipient: str, amount_sats: int,
 def build_psbt(plan: SendPlan) -> str:
     """Build the UNSIGNED PSBT (base64) from the plan via embit. The change
     output is path-marked so the hardware signer verifies change-is-mine.
-    HOME holds no key -- this is unsigned only."""
+    HOM3 holds no key -- this is unsigned only."""
     from embit.psbt import PSBT
     from embit.transaction import Transaction, TransactionInput, TransactionOutput
     from embit import script
@@ -258,7 +257,7 @@ def record_send_intent(plan: SendPlan, txid: str | None = None) -> int | None:
             "fee_sats": plan.fee_sats,
             "txid": txid,
             "ts_unix": int(time.time()),
-            "note": "PSBT + external signer; HOME holds no key",
+            "note": "PSBT + external signer; HOM3 holds no key",
         })
     except Exception:
         return None

@@ -54,10 +54,10 @@ async function mbLoad(){
       '<div style="width:100%;aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;font:11px monospace;opacity:.4;">no photo</div>';
     return '<div style="border:1px solid #2e4d3c;border-radius:8px;overflow:hidden;background:#000;">'+img
       + '<div style="padding:6px 8px;font:11px monospace;">'
-      + '<div style="color:#9fc7b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+i.name+'</div>'
-      + '<div style="opacity:.55;">'+i.category+(i.grade? ' · '+i.grade:'')+(i.est_value? ' · '+i.est_value:'')+'</div>'
-      + (i.cert? '<div style="opacity:.55;">cert '+i.cert+(i.grader_lookup? ' · <a target="_blank" style="color:#9fc7b0;" href="'+i.grader_lookup+'">verify at '+i.grader+'</a>':'')+'</div>':'')
-      + '<button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;margin-top:4px;" onclick="mbRm(\''+i.id+'\')">remove</button>'
+      + '<div style="color:#9fc7b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+H3E(i.name)+'</div>'
+      + '<div style="opacity:.55;">'+H3E(i.category)+(i.grade? ' \u00b7 '+H3E(i.grade):'')+(i.est_value? ' \u00b7 '+H3E(i.est_value):'')+'</div>'
+      + (i.cert? '<div style="opacity:.55;">cert '+H3E(i.cert)+(i.grader_lookup? ' \u00b7 <a target="_blank" style="color:#9fc7b0;" href="'+H3U(i.grader_lookup)+'">verify at '+H3E(i.grader)+'</a>':'')+'</div>':'')
+      + '<button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;margin-top:4px;" onclick="mbRm(\''+H3J(i.id)+'\')">remove</button>'
       + '</div></div>';
   }).join('');
 }

@@ -55,12 +55,12 @@
 
   <div style="margin-top:12px;border:1px solid #2e4d3c;border-radius:6px;padding:10px;">
     <h3 style="margin:0;font-size:12px;letter-spacing:.1em;">GAME MODE — where you actually play</h3>
-    <div style="font:12px monospace;opacity:.75;margin-top:4px;">Your game runs where it always runs — HOME doesn't replace it, it surrounds it. Streaming: OBS captures the game + this stage as overlay. Playing with the co-host on top: run the game <b>borderless windowed</b> and keep the Lite corner face above it (fullscreen-exclusive games paint over everything — that's the GPU, not us). The native always-on-top companion (FM_CORNER) graduates from beta with the head. An in-HOME arcade tile for the kids is a fun post-v1 idea — not faked into v1.</div>
+    <div style="font:12px monospace;opacity:.75;margin-top:4px;">Your game runs where it always runs — HOM3 doesn't replace it, it surrounds it. Streaming: OBS captures the game + this stage as overlay. Playing with the co-host on top: run the game <b>borderless windowed</b> and keep the Lite corner face above it (fullscreen-exclusive games paint over everything — that's the GPU, not us).</div>
   </div>
 
   <div style="margin-top:12px;border:1px solid #2e4d3c;border-radius:6px;padding:10px;">
     <h3 style="margin:0;font-size:12px;letter-spacing:.1em;">3 · CLIP IT</h3>
-    <div style="font:12px monospace;opacity:.75;margin-top:4px;">Record your session (OBS or anything) → drop the file in <a href="/media" style="color:#9fc7b0;">Media</a> → play → mark IN / mark OUT / ✂ cut. Every clip carries a sha256 + its source + the exact seconds — a clip that can PROVE what it was cut from. Free for clippers now; bounty rails ride the x402 stack in v2.</div>
+    <div style="font:12px monospace;opacity:.75;margin-top:4px;">Record your session (OBS or anything) → drop the file in <a href="/media" style="color:#9fc7b0;">Media</a> → play → mark IN / mark OUT / ✂ cut. Every clip carries a sha256 + its source + the exact seconds — a clip that can PROVE what it was cut from.</div>
     <div id="clip-shelf" style="font:12px monospace;margin-top:8px;">loading clips…</div>
     <div id="clip-player" style="margin-top:8px;"></div>
   </div>
@@ -105,7 +105,7 @@ async function streamTick(){
   try{
     var d = await (await fetch('/api/stream/chat',{credentials:'same-origin'})).json();
     document.getElementById('st-chat-status').textContent = d.channel ? ((d.connected?'● live: ':'○ connecting: ')+(d.platform||'')+' / '+d.channel) : 'not joined';
-    document.getElementById('st-chat-feed').innerHTML = (d.messages||[]).slice(-8).map(function(m){return '<div><b>'+m.user+':</b> '+m.text.replace(/[<>&]/g,'')+'</div>';}).join('');
+    document.getElementById('st-chat-feed').innerHTML = (d.messages||[]).slice(-8).map(function(m){return '<div><b>'+H3E(m.user)+':</b> '+H3E(m.text.replace(/[<>&]/g,''))+'</div>';}).join('');
   }catch(e){}
   setTimeout(streamTick, 4000);
 }
@@ -125,8 +125,8 @@ async function clipShelf(){
     var el = document.getElementById('clip-shelf');
     if(!clips.length){ el.textContent = 'no clips yet — play anything in Media/Library, mark IN/OUT, ✂ cut'; return; }
     el.innerHTML = '<b>your clips (each carries source + range + sha256):</b><br>' + clips.map(function(f){
-      return '· '+f.name+' <span style="opacity:.5">'+(f.bytes/1048576).toFixed(1)+'MB</span> '
-        + '<button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;" onclick="clipPlay(\''+f.name+'\')">play</button>';
+      return '\u00b7 '+H3E(f.name)+' <span style="opacity:.5">'+(f.bytes/1048576).toFixed(1)+'MB</span> '
+        + '<button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;" onclick="clipPlay(\''+H3J(f.name)+'\')">play</button>';
     }).join('<br>');
   }catch(e){}
 }

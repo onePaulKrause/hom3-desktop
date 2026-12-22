@@ -29,7 +29,7 @@ Sovereignty notes:
     chain witnesses the hash. Treat ingested mail as sensitive content.
   - No outbound except the IMAP fetch to the operator-configured host.
 
-home1z: introduced.
+
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def _secret_name(provider: str, field_: str) -> str:
 def link_email_account(provider: str, *, imap_host: str, smtp_host: str,
                        user: str, password: str,
                        imap_port: int = 993, smtp_port: int = 587) -> dict:
-    """home2u: link an email account (IMAP receive + SMTP send) for a
+    """Link an email account (IMAP receive + SMTP send) for a
     provider. Credentials go in the Vault (AES-at-rest), never plaintext.
     ProtonMail: point hosts at the local ProtonMail Bridge (127.0.0.1) --
     Proton doesn't expose raw SMTP/IMAP; the Bridge does. Standard
@@ -84,7 +84,7 @@ def link_email_account(provider: str, *, imap_host: str, smtp_host: str,
                 secrets_vault.rotate_secret(sid, val)
                 continue
         res = secrets_vault.add_secret(name=name, kind="email_account",
-                                       value=val, note=f"email {provider} (home2u)")
+                                       value=val, note=f"email {provider}")
         if not res.get("ok"):
             return {"ok": False, "error": res.get("error", "vault store failed")}
     return {"ok": True, "provider": provider}
@@ -104,7 +104,7 @@ def email_account_status(provider: str) -> dict:
 
 def send_email(provider: str, to: str, subject: str, body: str,
                attachments: list[dict] | None = None) -> dict:
-    """home2u: real SMTP send via the linked provider. attachments is a list
+    """Real SMTP send via the linked provider. attachments is a list
     of {filename, bytes} (e.g. pulled from the Library). ProtonMail routes
     through the local Bridge SMTP; standard uses the provider SMTP.
     Credentials from the Vault."""
@@ -132,16 +132,29 @@ def send_email(provider: str, to: str, subject: str, body: str,
         if data:
             msg.add_attachment(data, maintype="application", subtype="octet-stream", filename=fn)
     try:
+        # The egress guard decides first (airgap). Then the connection
+        # is encrypted and the server's certificate checked before the
+        # password is given. The one exception is a mail server on this
+        # machine (a local bridge), which is reached as before.
+        from app import egress_guard
+        egress_guard.check_host(str(host), why="email send")
+        local = egress_guard._is_loopback_host(str(host))
         if port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=20) as s:
+            with smtplib.SMTP_SSL(host, port, timeout=20,
+                                  context=None if local else ssl.create_default_context()) as s:
                 s.login(user, pw); s.send_message(msg)
         else:
             with smtplib.SMTP(host, port, timeout=20) as s:
                 s.ehlo()
                 try:
                     s.starttls(context=ssl.create_default_context()); s.ehlo()
-                except Exception:
-                    pass  # local Bridge may not use TLS on loopback
+                except Exception as tls_exc:
+                    if not local:
+                        return {"ok": False, "error": (
+                            "nothing was sent and the password was not given: the mail server "
+                            "did not offer an encrypted connection with a certificate that "
+                            f"checks out ({type(tls_exc).__name__}: {tls_exc})")[:300]}
+                    # a local bridge may not use TLS on loopback
                 s.login(user, pw); s.send_message(msg)
         return {"ok": True}
     except Exception as e:
@@ -189,7 +202,7 @@ def connection_status() -> dict:
     return {
         "configured": creds is not None,
         "host": creds[0] if creds else None,
-        "note": ("Read-only IMAP. HOME never deletes, marks, or sends mail. "
+        "note": ("Read-only IMAP. HOM3 never deletes, marks, or sends mail. "
                  "Ingested mail is stored in the Library behind the PIN gate "
                  "and witnessed by hash on the chain."),
     }
@@ -216,7 +229,7 @@ def connect_imap(host: str, user: str, password: str) -> str:
                 secrets_vault.rotate_secret(sid, val)
                 continue
         res = secrets_vault.add_secret(name=name, kind="email_imap",
-                                       value=val, note="Tier-3 email ingest (home1z)")
+                                       value=val, note="email ingest")
         if not res.get("ok"):
             return res.get("error", "vault store failed")
     return ""
@@ -244,7 +257,17 @@ def ingest_emails(config: EmailIngestConfig) -> EmailIngestResult:
     from app import library as _lib
 
     try:
-        conn = imaplib.IMAP4_SSL(host)
+        # The egress guard first (airgap), then the server's
+        # certificate is checked: imaplib checks nothing unless it is
+        # handed a context. A mail server on this machine is reached as
+        # before.
+        import ssl
+        from app import egress_guard
+        egress_guard.check_host(str(host), why="email ingest")
+        if egress_guard._is_loopback_host(str(host)):
+            conn = imaplib.IMAP4_SSL(host)
+        else:
+            conn = imaplib.IMAP4_SSL(host, ssl_context=ssl.create_default_context())
     except Exception as e:
         return EmailIngestResult(ok=False, error=f"IMAP connect failed: {type(e).__name__}: {e}")
 

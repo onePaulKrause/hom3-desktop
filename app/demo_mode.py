@@ -1,5 +1,5 @@
 """
-v21-demo -- Demo mode enforcement.
+Demo mode enforcement.
 
 When DEMO_MODE=1 is set in env at startup, this module's restrictions take
 effect. The demo process is a hardened, read-only window onto the data the
@@ -33,7 +33,7 @@ def is_demo() -> bool:
     return val in ("1", "true", "yes", "on")
 
 
-# v21-demo-a: demo branding (shown only when DEMO_MODE is on)
+# Demo branding (shown only when DEMO_MODE is on)
 DEMO_PRODUCT_NAME = "TradeOps"
 DEMO_PRODUCT_PARENT = "Foundry"
 DEMO_PAGE_TITLE = "TradeOps Demo by Foundry"

@@ -111,13 +111,11 @@ another program owns.
   whether it's a verified trusted peer or an unknown stranger (shown as
   data only -- nothing an unknown node sends can act on your HOM3).
 
-## Optional: messages over mesh (experimental)
+## Messages do not go by radio
 
-If you enable it, HOM3 can carry sealed messages over the same mesh. It's off
-by default and marked experimental. Mesh delivery is best-effort -- there's no
-delivery confirmation, and while message *content* is sealed, the fact that
-you sent something (timing and size) is visible to anyone listening, the same
-as any radio. Turn it on only when you understand that.
+HOM3 sends presence over the mesh, not messages: a sealed message is too long
+for a LoRa radio's airtime. Messages travel over your network, through a
+gateway, or on a USB stick (Comms).
 
 ## If something's wrong
 

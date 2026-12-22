@@ -1,4 +1,4 @@
-"""Platform capability report (homev1t). Tells the user the TRUTH about
+"""Platform capability report. Tells the user the TRUTH about
 what works on their exact OS — no silent no-ops, no false greens. Drives
 the Settings "Platform" panel and is the honesty backbone of cross-platform
 packaging.
@@ -58,10 +58,6 @@ def report() -> dict:
     # egress + airgap + backup — cross-platform
     caps.append({"feature": "SENTRY egress / Security audits / Airgap / Recovery blob",
                  "status": "full", "note": "psutil + cryptography — all OSes"})
-    # native head
-    caps.append({"feature": "Native GPU head (First Mate render)",
-                 "status": "beta", "note": "BETA all platforms (FM_NATIVE_BETA=1); "
-                 "Lite is the v1 avatar"})
     # radio receive
     caps.append({"feature": "Radio (receive) / Clipping / Witness",
                  "status": "full", "note": "browser + chain — all OSes"})
@@ -70,4 +66,4 @@ def report() -> dict:
             "capabilities": caps,
             "summary": "Core, Lite voice UI, security tooling, media, arcade, "
                        "and provenance are cross-platform. Voice needs per-OS "
-                       "whisper/piper binaries; native GPU head is beta everywhere."}
+                       "whisper/piper binaries."}

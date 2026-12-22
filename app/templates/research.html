@@ -86,7 +86,7 @@
         <div id="news-list" class="research-news-list"></div>
     </section>
 
-    <!-- v17: DEX foundation panels ------------------------------------- -->
+    <!-- DEX foundation panels ------------------------------------- -->
 
     <section class="tile span-12">
         <div class="tile-head">
@@ -132,7 +132,7 @@
         <div id="spread-result">click ▸ ANALYZE to compute</div>
     </section>
 
-    <!-- v18: Polymarket trending -->
+    <!-- Polymarket trending -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>POLYMARKET TRENDING</h2>
@@ -144,7 +144,7 @@
         <div id="polymarket-trending">click ▸ REFRESH to load</div>
     </section>
 
-    <!-- v18: Whale tracker -->
+    <!-- Whale tracker -->
     <section class="tile span-6">
         <div class="tile-head">
             <h2>POLYMARKET WHALES</h2>
@@ -156,7 +156,7 @@
         <div id="whales-list">click ▸ REFRESH to load</div>
     </section>
 
-    <!-- v18: DEX volume tracker -->
+    <!-- DEX volume tracker -->
     <section class="tile span-12">
         <div class="tile-head">
             <h2>DEX VOLUME TRACKER</h2>
@@ -215,8 +215,8 @@ async function loadStock() {
                     Vol: ${formatNumber(qr.volume)}
                 </div>
                 <div style="margin-top:8px;">
-                    <button class="strategy-toggle-btn" onclick="quickWatchStock('${esc(qr.symbol)}', ${qr.regular_price ?? 0})">▸ WATCH (price up 5%)</button>
-                    <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="quickWatchStockMove('${esc(qr.symbol)}')">▸ WATCH (any 5% move)</button>
+                    <button class="strategy-toggle-btn" onclick="quickWatchStock('${H3J(qr.symbol)}', ${(qr.regular_price == null ? null : H3J(qr.regular_price)) ?? 0})">\u25b8 WATCH (price up 5%)</button>
+                    <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="quickWatchStockMove('${H3J(qr.symbol)}')">\u25b8 WATCH (any 5% move)</button>
                 </div>
             </div>`;
 
@@ -277,8 +277,8 @@ async function loadCrypto() {
                     Mkt Cap: ${formatMoney(qr.market_cap_usd)} · Vol 24h: ${formatMoney(qr.volume_24h_usd)}
                 </div>
                 <div style="margin-top:8px;">
-                    <button class="strategy-toggle-btn" onclick="quickWatchCrypto('${esc(qr.coin_id)}', ${qr.price_usd ?? 0})">▸ WATCH (price up 10%)</button>
-                    <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="quickWatchCryptoMove('${esc(qr.coin_id)}')">▸ WATCH (any 10% 24h)</button>
+                    <button class="strategy-toggle-btn" onclick="quickWatchCrypto('${H3J(qr.coin_id)}', ${(qr.price_usd == null ? null : H3J(qr.price_usd)) ?? 0})">\u25b8 WATCH (price up 10%)</button>
+                    <button class="strategy-toggle-btn" style="margin-left:4px;" onclick="quickWatchCryptoMove('${H3J(qr.coin_id)}')">\u25b8 WATCH (any 10% 24h)</button>
                 </div>
             </div>`;
         if (cr.ok && cr.prices_usd && cr.prices_usd.length) {
@@ -303,8 +303,8 @@ async function loadCryptoTop() {
                 <thead><tr><th>#</th><th>Symbol</th><th>Name</th><th>Price</th><th>24h %</th><th>Mkt Cap</th></tr></thead>
                 <tbody>
                 ${data.coins.map(c => `
-                    <tr onclick="document.getElementById('crypto-coin').value='${esc(c.id)}'; loadCrypto();" style="cursor:pointer;">
-                        <td>${c.rank}</td>
+                    <tr onclick="document.getElementById('crypto-coin').value='${H3J(c.id)}'; loadCrypto();" style="cursor:pointer;">
+                        <td>${H3E(c.rank)}</td>
                         <td><strong>${esc(c.symbol)}</strong></td>
                         <td>${esc(c.name)}</td>
                         <td>$${formatNumber(c.price_usd)}</td>
@@ -400,7 +400,7 @@ async function loadNews() {
         if (!data.items.length) { listEl.innerHTML = '<div class="empty">no items</div>'; return; }
         listEl.innerHTML = data.items.map(it => `
             <div class="news-item">
-                <a href="${esc(it.link)}" target="_blank" class="news-title">${esc(it.title)}</a>
+                <a href="${H3U(it.link)}" target="_blank" class="news-title">${esc(it.title)}</a>
                 <div class="news-date">${esc(it.date || '')}</div>
                 <div class="news-desc">${esc(it.desc || '')}</div>
             </div>
@@ -440,7 +440,7 @@ function renderLineChart(container, timestamps, values, label, color) {
     const endDate   = new Date(xmax * 1000).toISOString().substring(0, 10);
 
     container.innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:${H}px;">
+        <svg viewBox="0 0 ${H3E(W)} ${H}" style="width:100%; height:${H}px;">
             <line x1="${PAD}" y1="${H - PAD}" x2="${W - PAD}" y2="${H - PAD}" stroke="#2A3744" stroke-width="0.5"/>
             <line x1="${PAD}" y1="${PAD}" x2="${PAD}" y2="${H - PAD}" stroke="#2A3744" stroke-width="0.5"/>
             <polyline points="${points}" fill="none" stroke="${color}" stroke-width="1.5"/>
@@ -451,11 +451,11 @@ function renderLineChart(container, timestamps, values, label, color) {
 }
 
 // ============================================================================
-// FORMATTERS -- moved to /static/app.js as v19
+// FORMATTERS are in /static/app.js
 // ============================================================================
 
 // ============================================================================
-// v17: DEX panels (pools, gas, spread)
+// DEX panels (pools, gas, spread)
 // ============================================================================
 
 async function loadDexPools() {
@@ -493,9 +493,9 @@ async function loadDexPools() {
                     <td>${esc(p.name || '')}</td>
                     <td>${esc(p.token0_symbol)}/${esc(p.token1_symbol)}</td>
                     <td>${(p.fee_tier / 10000).toFixed(2)}%</td>
-                    <td>${priceStr}</td>
-                    <td>${liqShort}</td>
-                    <td>${p.tick !== undefined ? p.tick : '--'}</td>
+                    <td>${H3E(priceStr)}</td>
+                    <td>${H3E(liqShort)}</td>
+                    <td>${p.tick !== undefined ? H3E(p.tick) : '--'}</td>
                     <td>${status}</td>
                   </tr>
                 `;
@@ -553,7 +553,7 @@ async function loadGasOracle() {
         el.innerHTML = `
             <div style="font-size: 11px; color: var(--ink-dim); margin-bottom: 8px;">
               ETH price: <strong style="color:var(--ink)">$${eth_usd.toFixed(2)}</strong>
-              · swap = ${data.typical_swap_gas} gas · arb = ${data.typical_arb_gas} gas
+              \u00b7 swap = ${H3E(data.typical_swap_gas)} gas \u00b7 arb = ${H3E(data.typical_arb_gas)} gas
             </div>
             <table class="research-table">
               <thead><tr>
@@ -615,7 +615,7 @@ async function loadSpread() {
 }
 
 // ============================================================================
-// v18: POLYMARKET TRENDING
+// POLYMARKET TRENDING
 // ============================================================================
 
 async function loadPolymarketTrending() {
@@ -631,7 +631,7 @@ async function loadPolymarketTrending() {
         const cacheNote = data.cached ? ' <span class="dim">(cached)</span>' : '';
         el.innerHTML = `
             <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
-              ${data.trending.length} markets shown · ${data.total_markets_evaluated || ''} evaluated${cacheNote}
+              ${data.trending.length} markets shown \u00b7 ${H3E(data.total_markets_evaluated || "") || ''} evaluated${cacheNote}
             </div>
             <table class="research-table">
               <thead><tr>
@@ -646,7 +646,7 @@ async function loadPolymarketTrending() {
                 return `
                   <tr>
                     <td><strong>${m.trending_score.toFixed(0)}</strong></td>
-                    <td><a href="${esc(m.url)}" target="_blank" style="color:var(--ink); text-decoration:none;">${esc(m.question.substring(0,80))}</a></td>
+                    <td><a href="${H3U(m.url)}" target="_blank" style="color:var(--ink); text-decoration:none;">${esc(m.question.substring(0,80))}</a></td>
                     <td>${(m.yes_price * 100).toFixed(1)}¢</td>
                     <td>${(m.no_price * 100).toFixed(1)}¢</td>
                     <td class="${moveClass}">${m.move_pct_1h >= 0 ? '+' : ''}${m.move_pct_1h.toFixed(1)}%</td>
@@ -665,7 +665,7 @@ async function loadPolymarketTrending() {
 }
 
 // ============================================================================
-// v18: WHALE TRACKER
+// WHALE TRACKER
 // ============================================================================
 
 async function loadWhales() {
@@ -684,14 +684,14 @@ async function loadWhales() {
                  <div style="font-size:11px; color:var(--accent); font-weight:600; margin-bottom:6px;">⚡ MULTI-WHALE CONVERGENCE</div>
                  ${data.collab_signals.map(c => `
                    <div style="padding:6px 8px; background:rgba(252,238,82,0.06); border-left:2px solid var(--accent); margin-bottom:4px; font-size:11px;">
-                     <strong>${c.trader_count} traders</strong> on ${esc(c.side)}: ${esc(c.question.substring(0,80))}
+                     <strong>${H3E(c.trader_count)} traders</strong> on ${esc(c.side)}: ${esc(c.question.substring(0,80))}
                    </div>
                  `).join('')}
                </div>`
             : '';
         el.innerHTML = `
             <div style="font-size:11px; color:var(--ink-dim); margin-bottom:8px;">
-              top ${data.top_traders.length} of ${data.trader_count} tracked${cacheNote}
+              top ${data.top_traders.length} of ${H3E(data.trader_count)} tracked${cacheNote}
             </div>
             ${collabHtml}
             <table class="research-table">
@@ -701,8 +701,8 @@ async function loadWhales() {
                 const pnlClass = t.pnl_30d > 0 ? 'pos' : t.pnl_30d < 0 ? 'neg' : '';
                 return `
                   <tr>
-                    <td>${i + 1}</td>
-                    <td><a href="${esc(t.explorer_url)}" target="_blank" style="color:var(--ink); font-family:monospace; font-size:10px;">${esc(t.name)}</a></td>
+                    <td>${H3E(i) + 1}</td>
+                    <td><a href="${H3U(t.explorer_url)}" target="_blank" style="color:var(--ink); font-family:monospace; font-size:10px;">${esc(t.name)}</a></td>
                     <td class="${pnlClass}"><strong>${formatMoney(t.pnl_30d)}</strong></td>
                     <td>${formatMoney(t.volume_30d)}</td>
                   </tr>
@@ -717,7 +717,7 @@ async function loadWhales() {
 }
 
 // ============================================================================
-// v18: DEX VOLUME TRACKER
+// DEX VOLUME TRACKER
 // ============================================================================
 
 async function loadDexVolume() {
@@ -748,7 +748,7 @@ async function loadDexVolume() {
                 const cl = (v) => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
                 return `
                   <tr>
-                    <td>${i + 1}</td>
+                    <td>${H3E(i) + 1}</td>
                     <td><strong>${esc(d.name)}</strong></td>
                     <td><span style="font-size:10px; color:var(--ink-faint);">${(d.chains || []).slice(0,3).map(esc).join(', ')}</span></td>
                     <td>${formatMoney(d.vol_24h)}</td>
@@ -776,7 +776,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('crypto-coin').addEventListener('keydown', e => { if (e.key === 'Enter') loadCrypto(); });
 });
 
-// v20b: quick-watch helpers
+// Quick-watch helpers
 async function _quickWatchPost(kind, label, target, op, value, params) {
     const fd = new FormData();
     fd.append('kind', kind);

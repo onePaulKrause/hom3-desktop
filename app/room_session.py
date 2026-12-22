@@ -1,5 +1,5 @@
 """
-Per-room entry gate (home3d) — generalizes the library/office session
+Per-room entry gate — generalizes the library/office session
 pattern to ANY room scope.
 
 When a room has a PIN set (Settings -> Per-Room PIN, scope room:<room>),
@@ -25,12 +25,9 @@ from datetime import datetime, timedelta, timezone
 
 from app.office_session import _hmac as _base_hmac, DEFAULT_LIFETIME_HOURS
 
-# homev2g: room cookies are PER-BOOT. The MAC key persists on disk (one
-# rotation point), so an 8-hour cookie was outliving server restarts and
-# the office door never asked again — "no PIN on start." Mixing a boot
-# nonce into the room MAC makes every room cookie die with the process:
-# every launch is a locked launch. (Office/library session machinery
-# elsewhere is untouched.)
+# Room cookies are PER-BOOT. The MAC key persists on disk (one
+# rotation point); a boot nonce mixed into the room MAC makes every room
+# cookie die with the process, so every launch is a locked launch.
 import secrets as _secrets
 _BOOT_NONCE = _secrets.token_bytes(16)
 
@@ -40,12 +37,11 @@ def _hmac(data: bytes) -> str:
 
 
 # Rooms that can be gated (must match the Per-Room PIN scopes).
-# home3d: 'settings' is included — Settings is gated at the master level
+# 'settings' is included — Settings is gated at the master level
 # (like the chain), via room:settings.
 GATEABLE_ROOMS = ("office", "library", "vault", "comms", "media", "paul", "settings")
-# homev2e: "office" registered — it was missing, so (a) the overlay unlock
-# 404'd "unknown room" and (b) room_entry_allowed returned True for it,
-# letting F5 walk straight to the dashboard. One missing word, two bugs.
+# "office" is the front door: the overlay unlock and room_entry_allowed
+# both look it up here.
 
 
 def _cookie_name(room: str) -> str:
@@ -100,15 +96,20 @@ def verify_cookie(room: str, cookie_value: str) -> bool:
 
 def room_is_gated(room: str) -> bool:
     """True if this room has a PIN set (so entry requires unlock).
-    home3d: 'settings' is gated whenever the HOME master PIN exists -- it's
-    a master-level gate (like the chain), not a separate room PIN."""
+    'settings' is gated whenever the HOME master PIN exists -- it's
+    a master-level gate (like the chain), not a separate room PIN.
+
+    When the check itself cannot be made (a busy or unreadable
+    database), the room reads as locked. A browser that unlocked the room
+    this boot still holds its cookie and gets in; nobody else does until the
+    check works."""
     try:
         from app import db, pin
         scope = "home" if room == "settings" else f"room:{room}"
         with db.connect() as conn:
-            return pin.is_set(conn, scope)
+            return bool(pin.is_set(conn, scope))
     except Exception:
-        return False
+        return True
 
 
 def room_entry_allowed(room: str, request) -> bool:
@@ -118,7 +119,7 @@ def room_entry_allowed(room: str, request) -> bool:
     if room not in GATEABLE_ROOMS:
         return True
     if not room_is_gated(room):
-        return True  # no PIN set -> open
+        return True  # no PIN set -> open (a check that fails is not "no PIN")
     cookie = request.cookies.get(_cookie_name(room))
     return bool(cookie and verify_cookie(room, cookie))
 

@@ -1,4 +1,4 @@
-# unregister_scheme.ps1 — remove the home:// URI scheme registration (R4).
+﻿# unregister_scheme.ps1 — remove the home:// URI scheme registration (R4).
 # Reversibility: the OS-touch is fully undoable, per-user, no residue.
 
 $ErrorActionPreference = "Stop"

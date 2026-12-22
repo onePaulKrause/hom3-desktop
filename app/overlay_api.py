@@ -1,4 +1,4 @@
-"""HOM3 overlay capability endpoint (v5a).
+"""HOM3 overlay capability endpoint.
 
 GET /api/caps -> device capability hint for the overlay loader.
 
@@ -6,11 +6,10 @@ Precedence on the Deck: hom3init/udev writes /etc/hom3/caps.json (or
 /run/hom3/caps.json for volatile state) and this endpoint serves it
 verbatim with source="hom3os". Off-Deck, a HOM3Deck UA token yields a
 minimal deck hint; otherwise {"source": "none"} and the client heuristics
-stand. The OS-side writer is specced as its own shipment next hom3os
-session (operator Q10).
+stand.
 
 Privacy invariants: response is Cache-Control: no-store (no cached
-detection, per Overwatch ruling), nothing is logged, nothing is stored,
+detection), nothing is logged, nothing is stored,
 no cookies are read or set. The user agent is inspected in-memory only.
 """
 

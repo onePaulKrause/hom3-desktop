@@ -1,5 +1,5 @@
 """
-media_routes (v4j): the merged MEDIA surface -- one tab, two verbs.
+media_routes: the merged MEDIA surface -- one tab, two verbs.
 
 STREAM and CREATE stop being separate tabs. The fragment leads with a
 big two-word fork (STREAM / CREATE); the option is the whole screen, no

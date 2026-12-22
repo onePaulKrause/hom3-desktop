@@ -1,7 +1,6 @@
 """
-helm_nav_routes: nav-station endpoints for the Helm dashboard (v3w).
+helm_nav_routes: nav-station endpoints for the Helm dashboard.
 
-Registered automatically by the v3w wire step (app/helm_nav_wire.py).
 Serves the nav panel's JSON and handles anchor-watch, route, station,
 and panel-layout settings.
 

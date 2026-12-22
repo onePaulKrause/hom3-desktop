@@ -1,5 +1,5 @@
 """
-charthouse_routes (v4j): HOM3 sovereign memory console. JSON API plus a
+charthouse_routes: HOM3 sovereign memory console. JSON API plus a
 self-contained fragment mounted at the top of the Vault page (existing
 vault tools remain below). Registered by the apply hook. ASCII-only.
 """

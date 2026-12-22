@@ -1,0 +1,117 @@
+/* HOM3 CREATOR page. ASCII-only.
+ *
+ * The page wears the MUSIC tab's look (hom3_music.css, loaded on every page:
+ * its h3m-* classes and its --mu-* colors, which follow the theme you are
+ * on). This adds only what CREATOR has of its own: the release header, the
+ * file rows, the stamp's facts and the viewer.
+ */
+html body .h3c-page .h3c-box { padding: 14px; margin-top: 10px; }
+html body .h3c-page .h3c-h { margin: 18px 2px 8px; }
+html body .h3c-page .h3c-empty { grid-column: 1 / -1; }
+html body .h3c-page .h3m-cov { position: relative; }
+html body .h3c-page .h3c-seal {
+  position: absolute; left: 8px; bottom: 8px; padding: 2px 7px; border-radius: 999px;
+  background: var(--mu-acc); color: var(--mu-bg); font-size: 9px; font-weight: 800; letter-spacing: 0.12em;
+}
+
+/* the release's header: cover, words, play */
+html body .h3c-page .h3c-top {
+  display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 18px; align-items: start;
+}
+html body .h3c-page .h3c-cover {
+  width: 172px; height: 172px; border-radius: 12px; overflow: hidden; display: grid; place-items: center;
+  background: hsl(var(--h, 160), 34%, 36%); color: #fff; font-size: 40px; font-weight: 800; position: relative;
+}
+html body .h3c-page .h3c-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+html body .h3c-page .h3c-meta { min-width: 0; }
+html body .h3c-page .h3c-notes {
+  margin-top: 8px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 9.5em; overflow: auto; color: var(--mu-fg);
+}
+html body .h3c-page .h3c-playbar { margin-top: 12px; }
+html body .h3c-page textarea.h3c-ta {
+  display: block; width: 100%; margin: 8px 0; resize: vertical; min-height: 84px; box-sizing: border-box;
+  padding: 9px 11px; border-radius: 9px; font: inherit; font-size: 13px; line-height: 1.45; white-space: pre-wrap;
+  background: var(--mu-key); color: var(--mu-fg); border: 1px solid var(--mu-line); box-shadow: none; outline: none;
+}
+html body .h3c-page textarea.h3c-ta::placeholder { color: var(--mu-dim); }
+html body .h3c-page textarea.h3c-ta:focus-visible { outline: 2px solid var(--mu-acc); outline-offset: 2px; }
+
+/* files */
+html body .h3c-page .h3m-row.h3c-file { grid-template-columns: 38px minmax(0, 1fr) auto; cursor: default; }
+html body .h3c-page .h3c-kind { font-size: 9px; letter-spacing: 0.06em; }
+html body .h3c-page .h3c-fmeta { min-width: 0; }
+html body .h3c-page .h3c-fmeta .h3m-t { white-space: normal; overflow-wrap: anywhere; }
+html body .h3c-page .h3c-fsub { white-space: normal; }
+html body .h3c-page code.h3c-sha, html body .h3c-page code.h3c-key {
+  font-size: 11px; background: none; color: var(--mu-fg); overflow-wrap: anywhere; word-break: break-all;
+}
+html body .h3c-page .h3c-warn { font-size: 11px; color: var(--mu-fg); font-weight: 600; margin-top: 2px; }
+html body .h3c-page .h3c-fstate { font-size: 11px; margin-top: 2px; }
+html body .h3c-page .h3c-fstate.h3c-ok { color: var(--mu-acc); }
+html body .h3c-page .h3c-fstate.h3c-bad { color: var(--mu-fg); font-weight: 700; }
+html body .h3c-page a.h3c-alink {
+  cursor: pointer; width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center;
+  color: var(--mu-dim); text-decoration: none;
+}
+html body .h3c-page a.h3c-alink:hover { color: var(--mu-fg); background: var(--mu-key-act); }
+html body .h3c-page a.h3c-alink svg { width: 16px; height: 16px; fill: currentColor; }
+html body .h3c-page .h3m-row button.h3m-mini svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* the viewer (a video, a picture, a text) */
+html body .h3c-page .h3c-viewer { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--mu-line); }
+html body .h3c-page .h3c-viewer .h3m-bar { justify-content: space-between; margin-bottom: 8px; }
+html body .h3c-page .h3c-viewer b { min-width: 0; overflow-wrap: anywhere; }
+html body .h3c-page .h3c-media { display: block; max-width: 100%; max-height: 70vh; border-radius: 10px; background: #000; }
+html body .h3c-page pre.h3c-text {
+  margin: 0; padding: 12px; border-radius: 10px; background: var(--mu-key); color: var(--mu-fg);
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; max-height: 60vh; overflow: auto;
+}
+
+/* the stamp */
+html body .h3c-page .h3c-lead { margin-top: 0; }
+html body .h3c-page .h3c-facts { display: flex; flex-direction: column; gap: 2px; }
+html body .h3c-page .h3c-fact {
+  display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 7px 4px;
+  border-bottom: 1px solid var(--mu-line); font-size: 12px; line-height: 1.45;
+}
+html body .h3c-page .h3c-fact .h3c-k { color: var(--mu-dim); letter-spacing: 0.04em; }
+html body .h3c-page .h3c-fact .h3c-v { min-width: 0; overflow-wrap: anywhere; }
+html body .h3c-page .h3c-fact.h3c-ok .h3c-k::before,
+html body .h3c-page .h3c-fact.h3c-bad .h3c-k::before,
+html body .h3c-page .h3c-fact.h3c-wait .h3c-k::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; vertical-align: 1px;
+  background: var(--mu-acc);
+}
+html body .h3c-page .h3c-fact.h3c-bad .h3c-k::before { background: transparent; box-shadow: inset 0 0 0 2px var(--mu-fg); }
+html body .h3c-page .h3c-fact.h3c-bad .h3c-v { font-weight: 700; }
+html body .h3c-page .h3c-fact.h3c-wait .h3c-k::before { background: transparent; box-shadow: inset 0 0 0 2px var(--mu-acc); }
+html body .h3c-page .h3c-copy { font-size: 11px; }
+html body .h3c-page a.h3m-pillbtn {
+  box-sizing: border-box; cursor: pointer; flex: none; display: inline-block; text-decoration: none;
+  padding: 8px 14px; border-radius: 9px; font-size: 12px; font-weight: 600;
+  background: var(--mu-key); color: var(--mu-fg); border: 1px solid var(--mu-line);
+}
+html body .h3c-page a.h3m-pillbtn.h3m-main { background: var(--mu-acc); color: var(--mu-bg); border-color: transparent; }
+html body .h3c-page a.h3m-pillbtn:focus-visible { outline: 2px solid var(--mu-acc); outline-offset: 2px; }
+html body .h3c-page a.h3c-btnlink[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+html body .h3c-page .h3c-danger { margin-top: 14px; }
+html body .h3c-page .h3m-pill:empty { display: none; }
+
+/* a kit that does not check out */
+html body .h3c-page .h3c-gotbad {
+  margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--mu-fg);
+  font-size: 12px; line-height: 1.5; color: var(--mu-fg); overflow-wrap: anywhere;
+}
+html body .h3c-page .h3c-gotbad ul { margin: 6px 0 4px 18px; padding: 0; }
+html body .h3c-page .h3c-gotbad .h3m-note { margin: 4px 0 0; }
+html body .h3c-page .h3c-fact .h3m-pillbtn { padding: 4px 10px; font-size: 11px; margin-left: 4px; }
+
+/* phones */
+@media (max-width: 720px) {
+  html body .h3c-page .h3c-top { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+  html body .h3c-page .h3c-cover { width: 96px; height: 96px; font-size: 24px; }
+  html body .h3c-page .h3c-fact { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  html body .h3c-page .h3m-row.h3c-file { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; padding: 7px 4px; }
+  html body .h3c-page .h3m-row.h3c-file .h3m-thumb { width: 34px; height: 34px; }
+}

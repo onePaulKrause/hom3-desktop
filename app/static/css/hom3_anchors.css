@@ -1,0 +1,49 @@
+/* HOM3 logbook: the BITCOIN ANCHORS panel on the Audit page.
+   The Audit page sets its own dark colours; this inherits them and adds
+   only structure, so it reads in every theme. ASCII-only. */
+.h3a-box { margin: 18px 0; padding: 14px 16px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 6px;
+  font-size: 12px; line-height: 1.5; }
+.h3a-h { margin: 0 0 10px; font-size: 13px; letter-spacing: 2px; }
+.h3a-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.h3a-chip { padding: 3px 10px; border: 1px solid rgba(128, 128, 128, .4); border-radius: 12px; white-space: nowrap; }
+.h3a-chip.h3a-ok { border-color: #5a9; color: #6cb89c; }
+.h3a-chip.h3a-warn { border-color: #c93; color: #d9a84a; }
+.h3a-note, .h3a-dim { opacity: .75; }
+.h3a-note { margin: 8px 0; max-width: 980px; }
+.h3a-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.h3a-btn { padding: 6px 12px; border: 1px solid #5a9; border-radius: 4px; background: transparent; color: inherit;
+  font: inherit; cursor: pointer; }
+.h3a-btn:hover:not(:disabled) { background: rgba(90, 170, 153, .18); }
+.h3a-btn:disabled { opacity: .45; cursor: default; }
+.h3a-btn.h3a-quiet { border-color: rgba(128, 128, 128, .5); }
+.h3a-out { min-height: 18px; margin: 6px 0; word-break: break-word; }
+.h3a-out.h3a-bad { color: #e08a8a; }
+.h3a-sources { margin: 8px 0 12px; }
+.h3a-sources .h3a-btn { margin-left: 8px; padding: 2px 8px; }
+.h3a-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.h3a-form[hidden] { display: none; }
+.h3a-in { flex: 1 1 240px; min-width: 0; padding: 6px 8px; border: 1px solid rgba(128, 128, 128, .5); border-radius: 4px;
+  background: transparent; color: inherit; font: inherit; }
+.h3a-form .h3a-dim { flex: 1 1 100%; }
+.h3a-table { width: 100%; border-collapse: collapse; }
+.h3a-table th { text-align: left; font-weight: normal; opacity: .7; padding: 4px 8px; border-bottom: 1px solid rgba(128, 128, 128, .35);
+  text-transform: uppercase; letter-spacing: 1px; font-size: 10px; }
+.h3a-table td { padding: 6px 8px; border-bottom: 1px solid rgba(128, 128, 128, .18); vertical-align: top; }
+.h3a-s-checked .h3a-state, .h3a-s-bitcoin .h3a-state { color: #6cb89c; }
+.h3a-s-queued .h3a-state, .h3a-s-unsent .h3a-state { color: #d9a84a; }
+.h3a-act { text-align: right; white-space: nowrap; }
+.h3a-act .h3a-btn { padding: 3px 9px; margin-left: 6px; }
+.h3a-detail td { background: rgba(128, 128, 128, .08); }
+.h3a-text { margin-bottom: 6px; max-width: 980px; }
+.h3a-fact { margin: 2px 0; overflow-wrap: anywhere; }
+.h3a-fact code { font-size: 11px; }
+.h3a-proofs { margin: 6px 0; }
+.h3a-proof { padding: 2px 0; }
+.h3a-p-bitcoin b { color: #6cb89c; }
+.h3a-p-cut b, .h3a-p-refused b, .h3a-p-unsent b, .h3a-p-bad b, .h3a-p-gone b { color: #d9a84a; }
+.h3a-link { color: #6cb89c; }
+@media (max-width: 700px) {
+  .h3a-table th:nth-child(2), .h3a-table td:nth-child(2), .h3a-table th:nth-child(3), .h3a-table td:nth-child(3) { display: none; }
+  .h3a-detail td { display: table-cell; }
+  .h3a-act { white-space: normal; }
+}

@@ -18,7 +18,7 @@
 
 <section id="sec-sec-2" class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
   <div style="display:flex;justify-content:space-between;align-items:center;">
-    <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">LIVE CONNECTIONS — everything HOME is talking to</h3>
+    <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">LIVE CONNECTIONS — everything HOM3 is talking to</h3>
     <div id="sec-airgap-box" style="border:2px solid #b54040;border-radius:8px;padding:8px 14px;display:flex;align-items:center;gap:12px;background:rgba(120,30,30,0.12);">
       <label style="font:bold 15px monospace;cursor:pointer;color:#ff5c5c;letter-spacing:.06em;display:flex;align-items:center;gap:8px;">
         <input type="checkbox" id="sec-airgap" onchange="secAirgap(this.checked)" style="width:18px;height:18px;cursor:pointer;"> AIRGAP
@@ -28,7 +28,22 @@
   </div>
   <div id="sec-declared" style="font:12px monospace;margin-top:8px;"></div>
   <div id="sec-live" style="font:11px monospace;margin-top:8px;max-height:220px;overflow:auto;"></div>
-  <div style="font:11px monospace;opacity:.6;margin-top:6px;">Kill controls stop HOME's own connections (chat leave, airgap). OS-level WiFi/mesh is your hardware watcher's territory — shown here, not seized here. Radio streams play in YOUR browser, not through HOME's server: disclosed, not hidden.</div>
+  <div style="font:11px monospace;opacity:.6;margin-top:6px;">Airgap stops HOM3's own outbound: its server refuses every connection that is not to this machine and looks up no names to decide (only localhost and 127.x / ::1 pass), and its pages are held to this machine by their content policy. It does not stop the programs HOM3 starts (a PlainSpeak command, transcription, voice, a portal window opened before airgap), other apps, or your browser on other sites. A hard airgap is your firewall's job, HOM3OS's, and the radio switch on HOM3's own board. Kill controls stop HOM3's own connections (chat leave, airgap). OS-level WiFi/mesh is your hardware watcher's territory -- shown here, not seized here. Radio streams play in YOUR browser, not through HOM3's server: disclosed, not hidden.</div>
+</section>
+<section id="sec-sec-witness" class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
+  <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">OUTSIDE WITNESS -- each logbook entry's head, signed and sent where HOM3 cannot change it</h3>
+  <div id="wit2-status" style="font:12px monospace;margin-top:8px;">loading...</div>
+  <div style="font:12px monospace;margin-top:8px;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;max-width:760px;">
+    <label style="grid-column:1 / 3;"><input type="checkbox" id="wit2-sy-on"> collector (syslog over TLS, RFC 5425)</label>
+    <span>host</span><input id="wit2-sy-host" placeholder="the collector's name or IP address" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 6px;">
+    <span>port</span><input id="wit2-sy-port" value="6514" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 6px;">
+    <span>certificate pin</span><input id="wit2-sy-pin" placeholder="the SHA-256 the collector printed (64 hex)" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 6px;">
+    <span>or CA file</span><input id="wit2-sy-ca" placeholder="a CA certificate file (.pem), instead of a pin" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 6px;">
+    <label style="grid-column:1 / 3;"><input type="checkbox" id="wit2-fo-on"> folder (a USB stick)</label>
+    <span>folder</span><input id="wit2-fo-path" placeholder="a folder that exists, e.g. on a USB stick" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:3px 6px;">
+  </div>
+  <div style="margin-top:8px;"><button class="lb-btn" style="padding:3px 10px;cursor:pointer;font-size:11px;" onclick="wit2Save()">save witness settings</button> <button class="lb-btn" style="padding:3px 10px;cursor:pointer;font-size:11px;" onclick="wit2Send()">send what waits now</button> <span id="wit2-msg" style="font:11px monospace;opacity:.85;"></span></div>
+  <div style="font:11px monospace;opacity:.6;margin-top:6px;">Each entry the logbook writes gets a head: its place in the chain, its hash, the hash before it, its time and kind, signed with your device key. HOM3 sends every head to a collector you name (syslog over TLS; whoever runs the collector keeps its log) and/or adds it to a file in a folder (a USB stick). If entries are later changed, deleted or signed again, scripts/verify_witness.py shows it against the collector's log. Heads wait in logbook.db while a witness is down and go in order when it is back. While a witness that is on is down, the actions on the fail-closed list are refused (key, PIN, backup, restore, export and witness changes, agent actions, PlainSpeak changes, opening a gate); everything else goes on. Power down, kill, force-kill, lock and airgap never wait. A head shows an entry existed with that hash, not that it is true; a folder you control is not a witness against you.</div>
 </section>
 <section id="sec-sec-3" class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
   <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -43,7 +58,7 @@
 
 <section id="sec-sec-4" class="span-12" style="margin-top:12px;border:1px solid #2e4d3c;border-radius:8px;padding:12px 16px;">
   <h3 style="margin:0;font-size:13px;letter-spacing:.08em;">RECOVERY BLOB — one passphrase, one file, a new machine</h3>
-  <div style="font:11px monospace;opacity:.65;margin-top:4px;">Encrypted (scrypt + AES-GCM) export of config, chains, and device card. Models and media payloads excluded by design — stated, not hidden. Restore STAGES files; it never clobbers a live system.</div>
+  <div style="font:11px monospace;opacity:.65;margin-top:4px;">Encrypted (Argon2id + AES-256-GCM) copy of HOM3's records, settings and locked keys. Models, pictures, sound, video and .env are not in it. Restore STAGES files; it never clobbers a live system.</div>
   <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;font:12px monospace;">
     <input id="bk-pass" type="password" placeholder="blob passphrase (8+ chars)" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:4px 8px;">
     <button class="lb-btn" style="padding:4px 12px;cursor:pointer;" onclick="bkCreate()">create & download</button>
@@ -69,18 +84,18 @@ async function secRefresh(){
     _airgapPill(!!d.airgap);
     document.getElementById('sec-tools').innerHTML = d.tools.map(function(t){
       var det = JSON.stringify(t.detail, null, 1).replace(/[<>&]/g,'').slice(0, 900);
-      return '<details style="border-bottom:1px solid rgba(46,77,60,.4);padding:4px 0;"><summary style="cursor:pointer;">'+badge(t.ok)+' <b>'+t.tool+'</b></summary><pre style="white-space:pre-wrap;opacity:.8;margin:4px 0 6px 14px;">'+det+'</pre></details>';
+      return '<details style="border-bottom:1px solid rgba(46,77,60,.4);padding:4px 0;"><summary style="cursor:pointer;">'+badge(t.ok)+' <b>'+H3E(t.tool)+'</b></summary><pre style="white-space:pre-wrap;opacity:.8;margin:4px 0 6px 14px;">'+H3E(det)+'</pre></details>';
     }).join('');
-    document.getElementById('sec-declared').innerHTML = '<b>declared egress (what HOME is configured to reach):</b><br>' +
+    document.getElementById('sec-declared').innerHTML = '<b>declared egress (what HOM3 is configured to reach):</b><br>' +
       d.declared_egress.map(function(e){
-        return '· '+e.name+' → '+e.where+' '+(e.local? '<span style="color:#5a9;">[on-device]</span>':'<span style="color:#d4c879;">[off-device]</span>')+' — '+e.why
+        return '\u00b7 '+H3E(e.name)+' \u2192 '+H3E(e.where)+' '+(e.local? '<span style="color:#5a9;">[on-device]</span>':'<span style="color:#d4c879;">[off-device]</span>')+' \u2014 '+H3E(e.why)
           + (e.name.indexOf('chat:')===0? ' <button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;" onclick="secKillChat()">kill</button>':'');
       }).join('<br>');
     var live = d.live.connections||[];
     document.getElementById('sec-live').innerHTML = '<b>live sockets (this process tree, right now):</b><br>' +
       (live.length? live.map(function(c){
-        return '· '+c.proc+' ['+c.pid+'] '+c.laddr+' → '+c.raddr+' ('+c.status+') '+(c.loopback? '<span style="color:#5a9;">loopback</span>':'<span style="color:#d4c879;">external</span>');
-      }).join('<br>') : (d.live.error? 'unavailable: '+d.live.error : 'no outbound sockets'));
+        return '\u00b7 '+H3E(c.proc)+' ['+H3E(c.pid)+'] '+H3E(c.laddr)+' \u2192 '+H3E(c.raddr)+' ('+H3E(c.status)+') '+(c.loopback? '<span style="color:#5a9;">loopback</span>':'<span style="color:#d4c879;">external</span>');
+      }).join('<br>') : (d.live.error? 'unavailable: '+H3E(d.live.error) : 'no outbound sockets'));
   }catch(e){ document.getElementById('sec-tools').textContent='error: '+e.message; }
 }
 async function secBaseline(){
@@ -93,7 +108,7 @@ function _airgapPill(on){
   var box = document.getElementById('sec-airgap-box');
   if(!pill) return;
   if(on){
-    pill.textContent = 'ON — off-device egress blocked';
+    pill.textContent = 'ON - HOM3 blocks its own outbound (see below)';
     pill.style.background = '#3a1212'; pill.style.color = '#ff7d7d';
     if(box){ box.style.borderColor = '#ff5c5c'; box.style.background = 'rgba(160,30,30,0.22)'; }
   } else {
@@ -153,8 +168,8 @@ async function witList(){
     var fs = (d.files||[]);
     if(!fs.length){ el.textContent='no media yet'; return; }
     el.innerHTML = fs.slice(0,20).map(function(f){
-      return '· '+f.name+' '+(f.sha256? '<span style="opacity:.5">'+f.sha256.slice(0,12)+'…</span>':'')
-        + ' <button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;" onclick="witSign(\''+f.name+'\',this)">witness</button>';
+      return '\u00b7 '+H3E(f.name)+' '+(f.sha256? '<span style="opacity:.5">'+H3E(f.sha256.slice(0,12))+'\u2026</span>':'')
+        + ' <button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;" onclick="witSign(\''+H3J(f.name)+'\',this)">witness</button>';
     }).join('<br>');
   }catch(e){}
 }
@@ -175,29 +190,30 @@ async function sentryScan(){
     if(d.flags && d.flags.length){
       fl.innerHTML = '<div style="color:#d4c879;"><b>⚠ '+d.flags.length+' cross-reference flag(s) — device access + live external traffic:</b></div>'
         + d.flags.map(function(f){
-          return '<div style="color:#d4c879;">· '+f.app+' — '+f.category+(f.active_now? ' <b>[IN USE NOW]</b>':' ('+f.days_ago+'d ago)')+' → talking to '+f.talking_to.join(', ')+'</div>';
+          return '<div style="color:#d4c879;">\u00b7 '+H3E(f.app)+' \u2014 '+H3E(f.category)+(f.active_now? ' <b>[IN USE NOW]</b>':' ('+H3E(f.days_ago)+'d ago)')+' \u2192 talking to '+H3E(f.talking_to.join(', '))+'</div>';
         }).join('');
     } else {
       fl.innerHTML = '<span style="color:#5a9;">✓ no device-access + phone-home overlaps found</span>';
     }
     var cu = d.consent||{};
-    if(cu.supported===false){ document.getElementById('sentry-consent').innerHTML='<i>'+(cu.note||'')+'</i>'; }
+    if(cu.supported===false){ document.getElementById('sentry-consent').innerHTML='<i>'+(H3E(cu.note || "")||'')+'</i>'; }
     else {
       var u = cu.usage||[];
       document.getElementById('sentry-consent').innerHTML = '<b>device access ('+u.length+' records):</b><br>' +
         (u.length? u.slice(0,40).map(function(x){
           return '· ['+x.category+'] '+x.app+(x.active_now? ' <b style="color:#d4c879;">IN USE NOW</b>':' — '+x.days_ago+'d ago');
-        }).join('<br>') : 'none recorded');
+        }).map(H3E).join('<br>') : 'none recorded');
     }
     var eg = d.egress||{};
     document.getElementById('sentry-egress').innerHTML = eg.ok ?
       '<b>processes with external connections ('+(eg.processes||[]).length+'):</b><br>' +
         (eg.processes||[]).slice(0,40).map(function(p){
           return '· '+p.proc+' ['+p.pid+'] → '+p.remotes.join(', ');
-        }).join('<br>') + (eg.access_denied_count? '<br><i>'+eg.access_denied_count+' connections from processes this session cannot read (run elevated for the full picture)</i>':'')
-      : '<i>'+(eg.error||'egress view unavailable')+'</i>';
+        }).map(H3E).join('<br>') + (eg.access_denied_count? '<br><i>'+H3E(eg.access_denied_count)+' connections from processes this session cannot read (run elevated for the full picture)</i>':'')
+      : '<i>'+(H3E(eg.error || "")||'egress view unavailable')+'</i>';
   }catch(e){ fl.textContent='scan error: '+e.message; }
 }
 </script>
 </div>
+<script src="/static/js/hom3_witness.js"></script>
 {% endblock %}

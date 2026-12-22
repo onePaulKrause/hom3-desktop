@@ -1,11 +1,11 @@
 """
-home1f: explicit DB migration framework.
+Explicit DB migration framework.
 
 Sovereignty principle: schema migrations are operator-attested, not
 automatic-on-connect. Auto-migration on connect is convenient but
 dangerous — it runs against live data with no chance for the operator
-to snapshot first, and a bug in the migration logic (like the source_ref
-index ordering bug from home1e) can break the install on upgrade.
+to snapshot first, and a mistake in the migration logic can break the
+install on upgrade.
 
 Design:
   - Each DB has a SCHEMA_VERSION constant in the module that owns it.
@@ -20,8 +20,7 @@ Design:
     snapshots first, then applies migrations in order, then bumps
     user_version. Idempotent and explicit.
 
-Constellation alignment: First Mate is on the same pattern. PRAGMA
-user_version is portable across SQLite versions and survives DB exports.
+PRAGMA user_version is portable across SQLite versions and survives DB exports.
 """
 from __future__ import annotations
 

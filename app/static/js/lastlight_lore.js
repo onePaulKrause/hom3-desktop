@@ -1,4 +1,4 @@
-/* HOM3 v4o -- THE SHORE BIBLE, in the room. A tabbed Lore Archive
+/* THE SHORE BIBLE, in the room. A tabbed Lore Archive
    below the Depth Codex: Cosmology / Ages / Factions / Legends /
    Chronicles / Volumes / The Three Roads. Stage-aware (the current
    zone's chronicle is marked HERE via the journey API); volumes open
@@ -206,8 +206,7 @@
               "Chronicles", "Volumes", "The Three Roads"];
   var curZone = "driftwake";
 
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) {
-    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
 
   function tabBody(i) {
     if (i === 0) {
@@ -225,7 +224,7 @@
       return '<div class="lb-timeline">' +
         LORE.ages.map(function (a, n) {
           return '<div class="lb-age"><span class="lb-agedot">' +
-            (n + 1) + '</span><div><div class="lb-name">' +
+            (H3E(n) + 1) + '</span><div><div class="lb-name">' +
             esc(a[0]) + '</div><div class="lb-body">' + esc(a[1]) +
             '</div></div></div>';
         }).join("") + '</div>';
@@ -233,8 +232,8 @@
     if (i === 2) {
       return LORE.factions.map(function (f) {
         return '<div class="lb-card"><div class="lb-name">' +
-          esc(f[0]) + ' <span class="lb-force lb-' + f[1] + '">' +
-          f[1] + '</span></div>' +
+          esc(f[0]) + ' <span class="lb-force lb-' + H3E(f[1]) + '">' +
+          H3E(f[1]) + '</span></div>' +
           '<div class="lb-body"><b>goal:</b> ' + esc(f[2]) +
           '</div><div class="lb-body"><b>tension:</b> ' + esc(f[3]) +
           '</div><div class="lb-body"><b>stake:</b> ' + esc(f[4]) +
@@ -268,7 +267,7 @@
     }
     if (i === 5) {
       return LORE.volumes.map(function (v, n) {
-        return '<div class="lb-vol" data-vol="' + n + '">' +
+        return '<div class="lb-vol" data-vol="' + H3E(n) + '">' +
           '<button type="button" class="lb-volbtn">' +
           '<span class="lb-volzone">' + esc(v[0].replace("_", " ")) +
           '</span> ' + esc(v[1]) + '</button>' +
@@ -288,7 +287,7 @@
   function render(active) {
     var head = TABS.map(function (t, i) {
       return '<button type="button" class="lb-tab' +
-        (i === active ? " on" : "") + '" data-tab="' + i + '">' +
+        (i === active ? " on" : "") + '" data-tab="' + H3E(i) + '">' +
         esc(t) + '</button>';
     }).join("");
     var box = document.getElementById("lb-inner");

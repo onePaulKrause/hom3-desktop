@@ -1,4 +1,4 @@
-"""Memorabilia registry (homev1q). Physical collections, sovereignly
+"""Memorabilia registry. Physical collections, sovereignly
 cataloged: Pokemon cards, baseball cards, graded slabs, anything. Each item
 is a record in data/memorabilia.json — category, grader + cert number
 (Beckett/PSA/CGC: stored and LINKED OUT to the grader's own lookup, never

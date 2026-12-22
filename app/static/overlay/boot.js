@@ -1,7 +1,7 @@
-/* HOM3 overlay boot (v5a)
+/* HOM3 overlay boot
  * Runs blocking in <head>. Sets capability classes on <html> before first
  * paint so overlay CSS can key off them with no flash.
- * Storage policy (Overwatch ruling): NO cookies, NO cached detection.
+ * Storage policy: NO cookies, NO cached detection.
  * Detection is re-derived live on every load. The only localStorage writes
  * are explicit user choices (?caps= override, settings sheet).
  */

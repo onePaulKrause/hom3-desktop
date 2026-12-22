@@ -1,18 +1,17 @@
 """
 charchain: LastLight sovereign character identity + progression.
 
-DROP 1 -- the smallest surface that proves the mechanic (per Overwatch
-LastLight ruling). What this module is, and is NOT:
+What this module is, and is NOT:
 
-  * A character is created ONCE per member (v6c kin fix: the operator
+  * A character is created ONCE per member (the operator
     and each Legacy-forged kin hold one character each on this
     instance's chain; genesis carries an optional "member" field --
-    absent means the operator, preserving every pre-v6c chain as-is). At genesis the core mints an
+    absent means the operator, preserving every older chain as-is). At genesis the core mints an
     Ed25519 "birth keypair", the birth key self-signs a birth certificate
     (birth_sig), and then the DEVICE SESSION SIGNER (your sovereign key,
     available only while the office is unlocked -- the confirm gate) signs
     a charchain/v1 GENESIS event onto the Logbook. The birth private key is
-    used once and discarded: Drop 1 roots ownership in YOUR device chain.
+    used once and discarded: ownership is rooted in YOUR device chain.
     Per-character co-signing key custody is a deliberate later-drop
     hardening, not an omission.
 
@@ -21,11 +20,11 @@ LastLight ruling). What this module is, and is NOT:
     references the character's PUBLIC identity. Character state is folded
     back out of the chain -- the chain IS the save.
 
-  * Tamper-evidence (gate A3) reuses the Logbook's own signature/prev-hash
+  * Tamper-evidence reuses the Logbook's own signature/prev-hash
     chain verification, plus a birth_sig check. Tamper-EVIDENT and
     verifiable -- never "tamper-proof".
 
-SAF3 / A7: this module exposes only PUBLIC identity + folded public state.
+This module exposes only PUBLIC identity + folded public state.
 It never returns a private key (none is persisted) and the ONLY write path
 is through ops_chain.emit under the confirm gate. The browser game never
 signs and never touches the keystore.
@@ -44,10 +43,10 @@ from typing import Any
 
 KIND = "charchain/v1"
 
-# Progression event types recognized by the Drop 1 fold. Unknown types are
+# Progression event types recognized by the fold. Unknown types are
 # preserved on-chain (append-only, never rejected) but do not mutate derived
 # state until a later drop teaches the fold to read them -- this is the
-# forward-migration property (gate A2): new content cannot wipe old chain.
+# forward-migration property: new content cannot wipe old chain.
 ALLOWED_EVENTS = ("level_cleared", "gear_acquired", "checkpoint",
                   "quest_started", "quest_completed", "achievement_unlocked",
                   "gear_equipped", "gear_unequipped",
@@ -366,7 +365,7 @@ def reconstruct(member: str | None = None) -> CharacterState:
     """Fold current character state out of the Logbook. Read-only; works
     whether the office is locked or unlocked (it is a DB read, no signing).
     member: "" = operator, a Legacy member pubkey = that kin's character,
-    None = whoever kin_session says is playing (v6c)."""
+    None = whoever kin_session says is playing."""
     if member is None:
         from app import kin_session
         member = kin_session.active()
@@ -390,7 +389,7 @@ def _require_unlocked():
 
 
 def create_character(name: str, member: str | None = None) -> CharacterState:
-    """Mint ONE Ed25519-bound character PER MEMBER (v6c) and write its
+    """Mint ONE Ed25519-bound character PER MEMBER and write its
     signed genesis to the Logbook under the confirm gate."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -895,7 +894,7 @@ def chronicle(limit: int = 200) -> dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------
-# Verification -- gate A3 (tamper-evident, not tamper-proof)
+# Verification (tamper-evident, not tamper-proof)
 # ----------------------------------------------------------------------------
 def verify() -> dict[str, Any]:
     """Verify the character chain: the Logbook's own signature/prev-hash
@@ -951,7 +950,7 @@ def verify() -> dict[str, Any]:
 
 def status() -> dict[str, Any]:
     """Full public snapshot for the room: folded state + verification.
-    PUBLIC ONLY (SAF3/A7)."""
+    PUBLIC ONLY."""
     from app import ops_chain, kin_session
     st = reconstruct()
     out = st.public()

@@ -26,8 +26,7 @@ DATA_DIR = Path("data")
 DB_PATH = DATA_DIR / "ops.db"           # main operational DB
 ENV_PATH = Path(".env")                 # master key + config
 
-# v15: additional DB files attached to ops.db
-# v23a: logbook added (Sprint 1)
+# Additional DB files attached to ops.db
 DB_FILES = {
     "ops":     DATA_DIR / "ops.db",
     "arena":   DATA_DIR / "arena.db",
@@ -41,8 +40,8 @@ AUTO_DIR = BACKUP_ROOT / "auto"
 MANUAL_DIR = BACKUP_ROOT / "manual"
 PRE_RESTORE_DIR = BACKUP_ROOT / "pre_restore"
 
-AUTO_KEEP = 30  # how many auto-snapshot SETS (each set = 4 db files + .env) to retain
-AUTO_INTERVAL_SECONDS = 24 * 3600   # v15: also take a snapshot every 24h while running
+AUTO_KEEP = 30  # how many auto-snapshot SETS (each set = the db files + .env) to retain
+AUTO_INTERVAL_SECONDS = 24 * 3600   # Also take a snapshot every 24h while running
 
 
 def _ensure_dirs() -> None:
@@ -82,8 +81,7 @@ def _prune_auto() -> None:
     """Keep only the most recent AUTO_KEEP auto-snapshot directories."""
     if not AUTO_DIR.exists():
         return
-    # v15: snapshots are now directories. Old single-file snapshots from v14
-    # and earlier are still respected (just left alone).
+    # Snapshots are directories. Older single-file snapshots are left alone.
     snap_dirs = sorted(
         [p for p in AUTO_DIR.iterdir() if p.is_dir() and p.name.startswith("snap-")],
         key=lambda p: p.stat().st_mtime,
@@ -98,7 +96,7 @@ def _prune_auto() -> None:
 
 
 def _take_snapshot_to(target_dir: Path) -> dict:
-    """v15: snapshot all 4 DB files + .env into a single timestamped dir.
+    """Snapshot the DB files + .env into a single timestamped dir.
     Returns summary dict."""
     target_dir.mkdir(parents=True, exist_ok=True)
     files_copied = []
@@ -137,7 +135,7 @@ def take_auto_snapshot() -> str | None:
     result = _take_snapshot_to(snap_dir)
     _prune_auto()
     if result["files"]:
-        # v23a (Sprint 1, snapshot/v1): emit signed Logbook event.
+        # snapshot/v1: emit signed Logbook event.
         # ops_chain.emit is best-effort; never raises.
         try:
             from app import ops_chain
@@ -164,7 +162,7 @@ def take_manual_snapshot(label: str = "") -> dict:
     result = _take_snapshot_to(snap_dir)
     if not result["files"]:
         return {"ok": False, "error": "snapshot copy failed"}
-    # v23a (Sprint 1, snapshot/v1): emit signed Logbook event.
+    # snapshot/v1: emit signed Logbook event.
     try:
         from app import ops_chain
         ops_chain.emit("snapshot/v1", {
@@ -186,7 +184,7 @@ def take_manual_snapshot(label: str = "") -> dict:
 
 
 def mirror_to_external(external_path: str) -> dict:
-    """v15: copy all manual snapshots to an external path (e.g. external HDD).
+    """Copy all manual snapshots to an external path (e.g. external HDD).
     The user clicks 'MIRROR TO EXTERNAL' on the dashboard with their drive
     plugged in. Idempotent: skips snapshots already present at destination."""
     if not external_path or not external_path.strip():
@@ -239,7 +237,7 @@ def mirror_to_external(external_path: str) -> dict:
 
 def list_backups() -> dict[str, list[dict]]:
     """Return all available backups grouped by tier, newest first.
-    v15: snapshots are directories (snap-*); also lists v14-style single .db files."""
+    Snapshots are directories (snap-*); also lists older single .db files."""
     _ensure_dirs()
     out = {"manual": [], "auto": [], "pre_restore": []}
     for tier, folder in (
@@ -249,7 +247,7 @@ def list_backups() -> dict[str, list[dict]]:
     ):
         if not folder.exists():
             continue
-        # v15 snapshot directories
+        # Snapshot directories
         for d in folder.iterdir():
             if d.is_dir() and d.name.startswith("snap-"):
                 stat = d.stat()
@@ -265,7 +263,7 @@ def list_backups() -> dict[str, list[dict]]:
                     "modified_unix": stat.st_mtime,
                 })
             elif d.is_file() and d.name.startswith("ops-") and d.suffix == ".db":
-                # v14 legacy single-file backups
+                # Older single-file backups
                 stat = d.stat()
                 out[tier].append({
                     "filename": d.name,
@@ -283,7 +281,7 @@ def list_backups() -> dict[str, list[dict]]:
 
 def restore_from(filename: str, tier: str) -> dict:
     """Restore a chosen backup. Snapshots the current state to pre_restore/ first.
-    v15: handles both snapshot-directories and v14 single-file backups."""
+    Handles both snapshot directories and older single-file backups."""
     _ensure_dirs()
     if tier not in ("manual", "auto", "pre_restore"):
         return {"ok": False, "error": f"unknown tier: {tier}"}
@@ -299,7 +297,7 @@ def restore_from(filename: str, tier: str) -> dict:
     _take_snapshot_to(save_dir)
 
     if src.is_dir():
-        # v15 snapshot directory: restore each .db file + .env
+        # Snapshot directory: restore each .db file + .env
         try:
             for name, db_path in DB_FILES.items():
                 src_file = src / db_path.name
@@ -318,7 +316,7 @@ def restore_from(filename: str, tier: str) -> dict:
         except Exception as exc:
             return {"ok": False, "error": f"restore failed: {exc}"}
     else:
-        # v14 legacy single-file restore (only ops.db)
+        # Older single-file restore (only ops.db)
         try:
             src_conn = sqlite3.connect(str(src))
             dst_conn = sqlite3.connect(str(DB_PATH))
@@ -342,7 +340,7 @@ def restore_from(filename: str, tier: str) -> dict:
     }
 def delete_backup(filename: str, tier: str) -> dict:
     """Allow deleting old manual backups (auto are auto-pruned).
-    v15: handles both directory snapshots and v14 single-file backups."""
+    Handles both snapshot directories and older single-file backups."""
     if tier not in ("manual", "auto", "pre_restore"):
         return {"ok": False, "error": f"unknown tier: {tier}"}
     if ".." in filename or "/" in filename or "\\" in filename:
@@ -366,7 +364,7 @@ def status() -> dict:
     """Summary stats for the dashboard."""
     _ensure_dirs()
     backups = list_backups()
-    # v15: total bytes across all 4 DB files
+    # Total bytes across all 4 DB files
     sizes = {}
     total = 0
     for name, p in DB_FILES.items():

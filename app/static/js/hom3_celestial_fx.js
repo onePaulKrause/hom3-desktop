@@ -1,4 +1,4 @@
-/* HOM3 v4p -- CELESTIAL fx. Three duties, all reversible:
+/* CELESTIAL fx. Three duties, all reversible:
    1. STARFIELD: the screensaver's stars as the living background --
       persistent field with twinkle, slow drift, occasional shooting
       stars. Pauses when hidden; static under reduced motion.

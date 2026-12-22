@@ -1,9 +1,13 @@
 """
-Security middleware for LLM Ops Console.
+Security middleware for HOM3.
 
-This is defense-in-depth on top of uvicorn binding to 127.0.0.1. Even if
-someone binds to 0.0.0.0 or an attacker exploits a router to proxy requests,
-these checks catch it.
+This is defense-in-depth on top of uvicorn binding to 127.0.0.1, which is
+what keeps other machines out. Said plainly: the Host check stops a
+web page in a browser on this machine that points its own name at
+127.0.0.1 (DNS rebinding) -- the browser sends that name, and it is
+refused. A program that writes its own Host header can name localhost,
+so against programs, and against a router or proxy someone else runs,
+the 127.0.0.1 binding and the OS firewall are the controls, not this.
 
 Layers (in order):
   1. Host binding -- localhost/127.0.0.1 only (rejects external hostnames)
@@ -13,6 +17,7 @@ Layers (in order):
 """
 from __future__ import annotations
 
+import re
 import time
 from collections import defaultdict, deque
 
@@ -39,6 +44,26 @@ RATE_LIMITS = {
 
 # Bodies larger than this get rejected (prevents accidental DoS via huge paste)
 MAX_BODY_BYTES = 1_000_000  # 1 MB
+
+# The two doors a sealed message comes in by: the gateway other HOM3
+# devices POST to, and the import of a bundle carried in by hand. A sealed
+# message is its body in base64 with its keys and two signatures around
+# it, so the 1 MB of body Comms has always carried is up to 1.41 MB on
+# the wire. Under the 1 MB limit above, a sealed message with more than
+# about 740 KB of body (a video clip) would be refused by the device it
+# is for, every time. These two paths take up to SEALED_DOOR_BYTES;
+# app/sealed_comms.py then holds the body itself to 1 MB. Every other
+# path keeps MAX_BODY_BYTES.
+SEALED_DOORS = ("/api/comms/gateway/receive", "/api/comms/sneakernet/import")
+SEALED_DOOR_BYTES = 1_500_000
+
+# The doors a file comes in by. Each reads what it is sent itself and has its
+# own limit where it needs one; every other path keeps MAX_BODY_BYTES.
+FILE_DOORS = re.compile(
+    r"/api/library/(ingest|import_bundle|[^/]+/replace_content)"
+    r"|/api/media(/.*)?|/media/save|/api/lite/turn"
+    r"|/api/music/upload|/api/creator/upload(/.*)?"
+    r"|/api/security/restore")
 
 # Dangerous HTTP methods we never want
 BLOCKED_METHODS = {"TRACE", "CONNECT", "OPTIONS"}
@@ -84,7 +109,7 @@ def _matching_limit(path: str) -> tuple[int, int] | None:
 
 class SecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # v16: mark UI activity for adaptive heartbeat. Skip background partials
+        # Mark UI activity for adaptive heartbeat. Skip background partials
         # (those auto-refresh every 30s and would defeat idle detection).
         path = request.url.path
         is_background = (
@@ -106,39 +131,40 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 status_code=405,
             )
 
-        # 2. Host header check -- strip port, compare against allowed set
-        host_header = request.headers.get("host", "").lower()
-        host_without_port = host_header.split(":")[0] if host_header else ""
-        # Handle IPv6 brackets
-        if host_without_port and not (
-            host_without_port in ALLOWED_HOSTS
-            or host_header.startswith("[::1]")
-        ):
+        # 2. Host header check -- strip port, compare against allowed set.
+        #    A request that names no host is refused too (a browser
+        #    always sends one), and after the name only a port may follow
+        host_header = request.headers.get("host", "").strip().lower()
+        if host_header.startswith("["):
+            host_name, _, after = host_header.partition("]")
+            host_name += "]"
+            host_port = after[1:] if after.startswith(":") else ("" if not after else "-")
+        else:
+            host_name, _, host_port = host_header.partition(":")
+        if not (host_name in ALLOWED_HOSTS and (host_port == "" or (host_port.isascii() and host_port.isdigit()))):
             return JSONResponse(
                 {"error": "host not allowed; this console is localhost-only"},
                 status_code=403,
             )
 
-        # 3. Body size cap -- only enforceable via Content-Length. homev1h:
-        #    media ingest and voice turns are EXEMPT (operator call: ingest
-        #    is never size-restricted; the upload handler streams chunks
-        #    straight to disk so RAM never holds the file either). The 1MB
-        #    cap still guards every other endpoint.
-        _uncapped = ("/api/library/ingest", "/api/library/{artifact_id}/replace_content", "/api/lite/turn", "/api/media")  # homev1n: includes the LEGACY ingest routes — the middleware cap was 413ing movies before the 128GB route code ever ran
+        # 3. Body size cap -- only enforceable via Content-Length. The doors
+        #    a file comes in by (FILE_DOORS) are exempt.
         cl = request.headers.get("content-length")
-        if (cl and cl.isdigit() and int(cl) > MAX_BODY_BYTES
-                and not any(request.url.path.startswith(x) for x in _uncapped)):
+        _cap = SEALED_DOOR_BYTES if request.url.path in SEALED_DOORS else MAX_BODY_BYTES
+        if (cl and cl.isdigit() and int(cl) > _cap
+                and FILE_DOORS.fullmatch(request.url.path) is None):
             return JSONResponse(
-                {"error": f"request body exceeds {MAX_BODY_BYTES} bytes"},
+                {"error": f"request body exceeds {_cap} bytes"},
                 status_code=413,
             )
 
         # 4. Rate limiting for POST/PUT/DELETE on /api/* endpoints
         if request.method in {"POST", "PUT", "DELETE"}:
-            # homev1k: media ingest + voice turns are legitimate heavy
+            # Media ingest + voice turns are legitimate heavy
             # traffic (a 3-hour movie, a 12-hour session) — never throttled.
             # Brute-force protection on everything else stands untouched.
-            if request.url.path.startswith(("/api/library/ingest", "/api/library/{artifact_id}/replace_content", "/api/lite/turn", "/api/media")):
+            if request.url.path.startswith(("/api/library/ingest", "/api/lite/turn", "/api/media")) \
+                    or request.url.path.endswith("/replace_content"):
                 return await call_next(request)
             limit = _matching_limit(request.url.path)
             if limit is not None:
@@ -164,7 +190,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             _airgap = sec_tools.airgap_on()
         except Exception:
             _airgap = False
-        if _airgap:
+        # A route that sends a tighter policy of its own (a Library
+        # artifact) keeps it
+        if _airgap and "content-security-policy" not in response.headers:
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
                 "connect-src 'self' http://127.0.0.1:* http://localhost:*; "
@@ -173,7 +201,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
                 "style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self'")
         response.headers["X-Content-Type-Options"] = "nosniff"
-        # home1n: SAMEORIGIN, not DENY. DENY blocks the iframe used by
+        # SAMEORIGIN, not DENY. DENY blocks the iframe used by
         # the Library PDF viewer (/library/{id}/content loaded into
         # <iframe src=...>). SAMEORIGIN still prevents external sites
         # from framing our pages (clickjacking protection intact) but
@@ -183,5 +211,5 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         # iframe protection is the least of our concerns.
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(self), camera=()"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(self), camera=(self)"
         return response

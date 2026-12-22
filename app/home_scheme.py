@@ -41,7 +41,7 @@ def open_home_url(home_url: str) -> int:
         port = None
 
     if not port:
-        print("HOME does not appear to be running.")
+        print("HOM3 does not appear to be running.")
         print("Start it first (scripts\\run.ps1), then click the link again.")
         print(f"(Address was: {addr.canonical})")
         return 1
@@ -50,7 +50,7 @@ def open_home_url(home_url: str) -> int:
     url = f"http://127.0.0.1:{port}/home/open?addr={quote(addr.canonical, safe='')}"
     try:
         webbrowser.open(url)
-        print(f"Opening {addr.canonical} in HOME (port {port})")
+        print(f"Opening {addr.canonical} in HOM3 (port {port})")
         return 0
     except Exception as e:
         print(f"Could not open browser: {e}", file=sys.stderr)

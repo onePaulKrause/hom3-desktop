@@ -22,7 +22,8 @@ Coin type:
 
 Shamir mode (operator picks at ceremony time, per addendum decision 3):
     'slip39' — SLIP-39 (Trezor spec). Shares are word mnemonics.
-               Quorum reconstruction produces the master secret directly.
+               They split the entropy behind the BIP39 words, so a quorum
+               gives back the words, and the same keys.
                Recommended for inheritance UX.
 
     'bip39_entropy' — Generate BIP39 mnemonic, Shamir-split the raw
@@ -30,7 +31,7 @@ Shamir mode (operator picks at ceremony time, per addendum decision 3):
                       hex blobs, not word lists. Use this if you have
                       existing 3-of-5 hex shares from a prior ceremony.
 
-The ceremony runs on the operator's H2 (or any device being provisioned).
+The ceremony runs on the operator's own machine (or any device being provisioned).
 It MUST be run in a console environment (not over HTTP) — the BIP39
 words and Shamir shares are read aloud from the screen and transcribed
 to paper. They never leave device memory through any other channel.
@@ -56,8 +57,7 @@ from app.keystore import KeyStore
 HOME_COIN_TYPE = 0x484F4D45  # 1,213,742,917
 
 # Purpose codes used in the third path component.
-# Locked positions per Overwatch's PIN architecture clarification + First
-# Mate Architect v0.2 cross-process coordination notes (2026-05-22):
+# The positions are fixed:
 #
 #   m/HOME'/<device_index>'/<purpose>'
 #
@@ -67,14 +67,23 @@ HOME_COIN_TYPE = 0x484F4D45  # 1,213,742,917
 #                                    (parlor / mobile avatar; signs through
 #                                    operator's root via delegate/v1)
 #   purpose 3  PURPOSE_MESH        — LoRa mesh transport authentication key
-#                                    (Sprint 4 lights up actual peering)
 #
 # Higher purpose codes reserved for future rooms/agents per the
 # "device sub-tree, numbered slots" convention.
 PURPOSE_SIGNING = 0       # the Ed25519 chain-signing key for this device
 PURPOSE_ENCRYPTION = 1    # future: per-device encryption key
 PURPOSE_FIRST_MATE = 2    # reserved: First Mate delegate (cross-agent)
-PURPOSE_MESH = 3          # reserved: LoRa mesh transport key (Sprint 4)
+PURPOSE_MESH = 3          # reserved: LoRa mesh transport key
+PURPOSE_SIGNING_PQ = 4    # The device's ML-DSA-87 signing key (app/pq_sign.py)
+
+# Two more numbers are in use, so nothing else takes them
+# (app/root_sign.py). Neither is a device key. 5 is only a name: the
+# device's certificate from its home's root is kept as device-<i>-5-v1.cert.
+# 6 is derived only at the root's own index (m/HOME'/2147483647'/6'): the
+# root's SLH-DSA-SHA2-256s key. The root's Ed25519 and ML-DSA-87 keys are
+# at that index under 0 and 4.
+PURPOSE_ROOT_CERTIFICATE = 5
+PURPOSE_ROOT_SLH_DSA = 6
 
 # Set of currently-implemented purpose codes
 ACTIVE_PURPOSES: tuple[int, ...] = (PURPOSE_SIGNING,)
@@ -143,6 +152,12 @@ def _generate_bip39_mnemonic(word_count: int = 24) -> str:
     return Bip39MnemonicGenerator().FromWordsNumber(words_enum).ToStr()
 
 
+def generate_master_mnemonic(word_count: int = 24) -> str:
+    """Public entry for the in-app ceremony. Same generator the
+    console ceremony uses."""
+    return _generate_bip39_mnemonic(word_count)
+
+
 def _seed_from_mnemonic(mnemonic: str, passphrase: str = "") -> bytes:
     """BIP39 mnemonic → 64-byte seed via PBKDF2."""
     try:
@@ -189,20 +204,14 @@ def _derive_ed25519_from_seed(
 # ---------------------------------------------------------------------------
 
 def _slip39_split(
-    mnemonic: str, threshold: int, share_count: int, passphrase: str = ""
+    mnemonic: str, threshold: int, share_count: int
 ) -> list[str]:
-    """SLIP-39 split. Each share is itself a word mnemonic.
+    """SLIP-39 split of the master. Each share is itself a word mnemonic.
 
-    Requires shamir-mnemonic. Note: SLIP-39 doesn't split a BIP39 mnemonic
-    directly — it operates on the seed. The standard practice when "BIP39 +
-    Shamir" is the policy is: derive the seed from the BIP39 mnemonic,
-    then SLIP-39 split the seed bytes. Recovery is: collect threshold
-    shares, reconstruct the seed, then re-derive directly (the BIP39
-    mnemonic is no longer needed for recovery once shares are in hand).
-
-    This means in slip39 mode, the BIP39 mnemonic is essentially a one-time
-    convenience — the operator could also write it on paper as a single
-    backup. The 3-of-5 shares are the inheritance-grade artifacts.
+    Requires shamir-mnemonic. What is split is the entropy behind the BIP39
+    words (32 bytes for 24 words), so a quorum of shares gives back the
+    words, and from them the same seed and the same keys (seed_from_shares).
+    scripts/setup_keys.py --reshare makes new shares from the 24 words.
     """
     try:
         from shamir_mnemonic import generate_mnemonics
@@ -211,16 +220,12 @@ def _slip39_split(
             "shamir-mnemonic not installed. pip install shamir-mnemonic"
         ) from exc
 
-    # Generate seed from BIP39, split that
-    seed = _seed_from_mnemonic(mnemonic, passphrase)
-    # SLIP-39 spec: master_secret must be 128 or 256 bits. Take first 32 bytes.
-    master_secret = seed[:32]
     group_threshold = 1
     groups = [(threshold, share_count)]  # single group, T-of-N
     shares_groups = generate_mnemonics(
         group_threshold=group_threshold,
         groups=groups,
-        master_secret=master_secret,
+        master_secret=_entropy_from_mnemonic(mnemonic),
         passphrase=b"",
         iteration_exponent=1,
     )
@@ -296,6 +301,89 @@ def _shamir_combine_entropy(shares_hex: list[str]) -> bytes:
         ys = [s[1 + i] for s in shares]
         out.append(_gf256_lagrange(xs, ys, 0))
     return bytes(out)
+
+
+def seed_from_shares(
+    shares: list[str], shamir_mode: Literal["slip39", "bip39_entropy"]
+) -> bytes:
+    """The BIP39 seed behind a quorum of shares: the seed the words give."""
+    if shamir_mode == "slip39":
+        entropy = _slip39_combine(shares)
+    elif shamir_mode == "bip39_entropy":
+        entropy = _shamir_combine_entropy(shares)
+    else:
+        raise ValueError(f"unknown shamir_mode: {shamir_mode}")
+    try:
+        from bip_utils import Bip39MnemonicEncoder
+    except ImportError as exc:
+        raise RuntimeError("bip-utils not installed") from exc
+    return _seed_from_mnemonic(Bip39MnemonicEncoder().Encode(entropy).ToStr())
+
+
+def pubkey_from_shares(
+    shares: list[str],
+    shamir_mode: Literal["slip39", "bip39_entropy"],
+    device_index: int = 0,
+) -> str:
+    """The signing key a quorum of shares would rebuild. Writes nothing."""
+    seed = seed_from_shares(shares, shamir_mode)
+    return _derive_ed25519_from_seed(seed, device_index, PURPOSE_SIGNING)[1].hex()
+
+
+def pubkey_from_mnemonic(mnemonic: str, device_index: int = 0) -> str:
+    """The signing key the master words would rebuild. Writes nothing."""
+    seed = _seed_from_mnemonic(mnemonic)
+    return _derive_ed25519_from_seed(seed, device_index, PURPOSE_SIGNING)[1].hex()
+
+
+def make_shares(
+    mnemonic: str,
+    shamir_mode: Literal["slip39", "bip39_entropy"],
+    threshold: int,
+    share_count: int,
+) -> list[str]:
+    """Split the master words into shares, and prove that they work: the
+    first and the last quorum must each give back the seed of the words."""
+    if shamir_mode == "slip39":
+        shares = _slip39_split(mnemonic, threshold, share_count)
+    elif shamir_mode == "bip39_entropy":
+        shares = _shamir_split_entropy(
+            _entropy_from_mnemonic(mnemonic), threshold, share_count
+        )
+    else:
+        raise ValueError(f"unknown shamir_mode: {shamir_mode}")
+    seed = _seed_from_mnemonic(mnemonic)
+    for quorum in (shares[:threshold], shares[-threshold:]):
+        if not py_secrets.compare_digest(seed_from_shares(quorum, shamir_mode), seed):
+            raise RuntimeError("the shares do not give back the master words; nothing was written")
+    return shares
+
+
+def show_shares(
+    shares: list[str],
+    shamir_mode: Literal["slip39", "bip39_entropy"],
+    threshold: int,
+) -> None:
+    """Show the shares once, for paper."""
+    _clear_terminal()
+    _print("=" * 70)
+    _print("SHAMIR SHARES — write each on its own paper")
+    _print(f"({threshold} of {len(shares)} required for recovery)")
+    _print("=" * 70)
+    for i, share in enumerate(shares, 1):
+        _print()
+        _print(f"--- SHARE {i} of {len(shares)} ---")
+        if shamir_mode == "slip39":
+            for j, w in enumerate(share.split(), 1):
+                _print(f"  {j:2d}. {w}")
+        else:
+            _print(f"  {share}")
+    _print()
+    _print("Distribute to your custody locations per inheritance")
+    _print("discipline. PAPER-ONLY. Verify each share is legible")
+    _print("before sealing. NEVER transmit a share through any channel.")
+    _print()
+    _read_line("Press ENTER when shares are transcribed and sealed: ")
 
 
 # GF(256) arithmetic for Shamir over bytes -----------------------------------
@@ -385,6 +473,11 @@ def _print(msg: str = "") -> None:
     print(msg, flush=True)
 
 
+def _file_name(ks_name: str) -> str:
+    """The keystore's file for a key: device/0/0/v1 -> device-0-0-v1."""
+    return keystore_mod._name_to_filename(ks_name)
+
+
 def _clear_terminal() -> None:
     """Best-effort terminal clear. Doesn't guarantee scrollback flush.
     Operator should run the ceremony in a fresh terminal session and
@@ -394,6 +487,22 @@ def _clear_terminal() -> None:
         _os.system("cls")
     else:
         _os.system("clear")
+
+
+def _store_device_keys(ks, seed: bytes, device_index: int, priv_bytes: bytes,
+                       pub_bytes: bytes, home_pin: str) -> dict:
+    """Store the device's Ed25519 signing key and, from the same
+    master, its ML-DSA-87 signing key (app/pq_sign.py), both under the
+    PIN. The second key is derived before anything is written, so a
+    failure there leaves the device as it was. Where the cryptography
+    package cannot do ML-DSA the device key is Ed25519 only, and the
+    result says so. Returns how the key signs: {"post_quantum", "text",
+    "fingerprint" or "why"}."""
+    from app import pq_sign as _pq_sign
+    second = _pq_sign.prepare_device_key(seed, device_index, pub_bytes,
+                                         _derive_ed25519_from_seed)
+    ks.store(ks_name_for_device(device_index, PURPOSE_SIGNING), priv_bytes, home_pin)
+    return _pq_sign.commit_device_key(ks, second, device_index, home_pin)
 
 
 def run_ceremony(
@@ -408,7 +517,7 @@ def run_ceremony(
 ) -> CeremonyResult:
     """Run the first-install BIP39 + device-key ceremony.
 
-    PATCH (2026-05-21): PIN setup happens DURING the ceremony, not after.
+    PIN setup happens DURING the ceremony, not after.
     The device sub-key has nowhere safe to live until the PIN exists, so
     we set the PIN here, derive the at-rest encryption key, and write the
     device-key.enc + device-salt.bin atomically.
@@ -423,7 +532,7 @@ def run_ceremony(
     ks: KeyStore = keystore_mod.get_keystore(backend=ks_backend)
 
     _print("=" * 70)
-    _print("HOME — FIRST-INSTALL KEY CEREMONY")
+    _print("HOM3 — FIRST-INSTALL KEY CEREMONY")
     _print("=" * 70)
     _print()
     _print(f"Device index:    {device_index}")
@@ -450,26 +559,26 @@ def run_ceremony(
         _print("Aborted.")
         raise SystemExit(1)
 
-    # 0) PIN setup FIRST (Overwatch patch §2 — ordering critical)
+    # 0) PIN setup FIRST
     if home_pin is None:
         _print()
         _print("=" * 70)
-        _print("STEP 0 — SET YOUR HOME PIN")
+        _print("STEP 0 — SET YOUR PIN")
         _print("=" * 70)
         _print()
         _print("This PIN encrypts your device sub-key at rest using AES-256-GCM.")
-        _print("It must be at least 4 characters. Long > complex (a four-word")
+        _print("It must be at least 6 characters. Long > complex (a four-word")
         _print("passphrase is stronger than 'P@ssw0rd!').")
         _print()
         _print("You'll need this PIN every time the app launches.")
         _print("Forgot PIN? Recover with your master mnemonic or Shamir shares.")
         _print()
         for attempt in range(3):
-            p1 = _read_pin("Enter home PIN: ")
-            if len(p1) < 4:
-                _print("  PIN too short (minimum 4 characters)")
+            p1 = _read_pin("Enter PIN: ")
+            if len(p1) < 6:
+                _print("  PIN too short (minimum 6 characters)")
                 continue
-            p2 = _read_pin("Confirm home PIN: ")
+            p2 = _read_pin("Confirm PIN: ")
             if p1 != p2:
                 _print("  PINs don't match, try again")
                 continue
@@ -522,40 +631,14 @@ def run_ceremony(
 
         # 4) Optional Shamir
         shares: list[str] = []
-        if shamir_mode == "slip39":
+        if shamir_mode != "none":
             _print()
-            _print("Generating SLIP-39 shares...")
-            shares = _slip39_split(
-                mnemonic, shamir_threshold, shamir_share_count
+            _print("Generating SLIP-39 shares..." if shamir_mode == "slip39"
+                   else "Generating BIP39-entropy Shamir shares (hex format)...")
+            shares = make_shares(
+                mnemonic, shamir_mode, shamir_threshold, shamir_share_count
             )
-        elif shamir_mode == "bip39_entropy":
-            _print()
-            _print("Generating BIP39-entropy Shamir shares (hex format)...")
-            entropy = _entropy_from_mnemonic(mnemonic)
-            shares = _shamir_split_entropy(
-                entropy, shamir_threshold, shamir_share_count
-            )
-
-        if shares:
-            _clear_terminal()
-            _print("=" * 70)
-            _print(f"SHAMIR SHARES — write each on its own paper")
-            _print(f"({shamir_threshold} of {shamir_share_count} required for recovery)")
-            _print("=" * 70)
-            for i, share in enumerate(shares, 1):
-                _print()
-                _print(f"--- SHARE {i} of {len(shares)} ---")
-                if shamir_mode == "slip39":
-                    for j, w in enumerate(share.split(), 1):
-                        _print(f"  {j:2d}. {w}")
-                else:
-                    _print(f"  {share}")
-            _print()
-            _print("Distribute to your custody locations per inheritance")
-            _print("discipline. PAPER-ONLY. Verify each share is legible")
-            _print("before sealing. NEVER transmit a share through any channel.")
-            _print()
-            _read_line("Press ENTER when shares are transcribed and sealed: ")
+            show_shares(shares, shamir_mode, shamir_threshold)
 
         # 5) Derive device sub-key from master mnemonic
         seed = _seed_from_mnemonic(mnemonic)
@@ -563,11 +646,13 @@ def run_ceremony(
             seed, device_index, PURPOSE_SIGNING
         )
 
-        # 6) PIN-encrypted at-rest storage (Overwatch patch §2)
+        # 6) PIN-encrypted at-rest storage
         #    Argon2id(home_pin, device_salt) → AES-256-GCM key
         #    Encrypted blob goes to data/<name>.enc, salt to data/<name>.salt
+        # And the ML-DSA-87 key from the same master, under the same
+        # PIN, where the package can make one (_store_device_keys)
         ks_name = ks_name_for_device(device_index, PURPOSE_SIGNING)
-        ks.store(ks_name, priv_bytes, home_pin)
+        _pq_info = _store_device_keys(ks, seed, device_index, priv_bytes, pub_bytes, home_pin)
 
         # 7) Wipe in-memory copies — best-effort
         seed_ba = bytearray(seed)
@@ -590,21 +675,34 @@ def run_ceremony(
         _print("=" * 70)
         _print()
         _print(f"Device pubkey:   {pub_bytes.hex()}")
-        _print(f"Stored at:       data/{ks_name}.enc")
-        _print(f"Salt at:         data/{ks_name}.salt")
+        _print("Signatures:      " + _pq_info["text"])
+        if _pq_info.get("fingerprint"):
+            _print("Identity:        " + _pq_info["fingerprint"])
+        if _pq_info.get("why"):
+            _print("                 " + _pq_info["why"])
+        if _pq_info.get("post_quantum"):
+            _print(f"Second key at:   data/{_file_name(ks_name_for_device(device_index, PURPOSE_SIGNING_PQ))}.enc"
+                   " (ML-DSA-87; same PIN, same 24 words)")
+        if _pq_info.get("root"):
+            # The root made from the same 24 words has certified this key
+            _print("Home root:       " + _pq_info["root"])
+            _print("                 (" + _pq_info["root_text"] + ": your 24 words certify this key)")
+        _print(f"Stored at:       data/{_file_name(ks_name)}.enc")
+        _print(f"Salt at:         data/{_file_name(ks_name)}.salt")
         _print(f"KeyStore:        {ks.backend_name()}")
         _print()
         _print("ARCHITECTURE NOTE:")
         _print("  Your device sub-key is encrypted with AES-256-GCM.")
-        _print("  The encryption key is derived from your home PIN via")
+        _print("  The encryption key is derived from your PIN via")
         _print("  Argon2id. No OS vendor holds any part of your key material.")
-        _print("  The .enc and .salt files are safe to back up — without")
-        _print("  your PIN they reveal nothing.")
+        _print("  Keep copies of the .enc and .salt files private: whoever has")
+        _print("  them can try PINs against them, so a long PIN matters.")
         _print()
         _print("NEXT STEPS:")
         _print("  1. Close this terminal window (clears scrollback)")
         _print("  2. Seal your paper backups in their custody locations")
-        _print("  3. Run setup_pin.py --scope room:office to set the office PIN")
+        _print("  3. Start HOM3. Its first page sets the office PIN; use the same")
+        _print("     PIN there and the door opens this key too")
         _print()
 
         return CeremonyResult(
@@ -641,33 +739,19 @@ def recover_from_shamir_shares(
     the device sub-key, store it encrypted with the provided PIN.
 
     Used when:
-      - Setting up a new device (e.g. Overwatch's Linux box, Ty's Mac)
+      - Setting up a new device (e.g. a Linux box, a Mac)
       - Recovering after device loss
       - Operator forgot their PIN (need master to reset)
     """
     ks: KeyStore = keystore_mod.get_keystore(backend=ks_backend)
 
-    if shamir_mode == "slip39":
-        master_secret = _slip39_combine(shares)
-        seed = master_secret
-        if len(seed) < 32:
-            raise ValueError("recovered master secret too short")
-    elif shamir_mode == "bip39_entropy":
-        entropy = _shamir_combine_entropy(shares)
-        try:
-            from bip_utils import Bip39MnemonicEncoder
-        except ImportError as exc:
-            raise RuntimeError("bip-utils not installed") from exc
-        mnemonic = Bip39MnemonicEncoder().Encode(entropy).ToStr()
-        seed = _seed_from_mnemonic(mnemonic)
-    else:
-        raise ValueError(f"unknown shamir_mode: {shamir_mode}")
+    seed = seed_from_shares(shares, shamir_mode)
 
     priv_bytes, pub_bytes, path = _derive_ed25519_from_seed(
         seed, device_index, PURPOSE_SIGNING
     )
     ks_name = ks_name_for_device(device_index, PURPOSE_SIGNING)
-    ks.store(ks_name, priv_bytes, home_pin)
+    _store_device_keys(ks, seed, device_index, priv_bytes, pub_bytes, home_pin)   # Both keys
 
     # Wipe
     seed_ba = bytearray(seed)
@@ -696,10 +780,8 @@ def recover_from_master_mnemonic(
 ) -> CeremonyResult:
     """Reconstruct device sub-key directly from the 24-word master mnemonic.
 
-    home0h hotfix: previously the only recovery path required Shamir shares.
-    But the system's design always intended master-mnemonic recovery as the
-    primary path — Shamir is for SPLITTING the master across trustees, not
-    for being the only way back in.
+    This is the primary recovery path. Shamir is for SPLITTING the master
+    across trustees, not the only way back in.
 
     Use this when:
       - Operator has the master paper but no Shamir shares
@@ -740,9 +822,10 @@ def recover_from_master_mnemonic(
         seed, device_index, PURPOSE_SIGNING
     )
 
-    # Store encrypted with PIN
+    # Store encrypted with PIN (with the ML-DSA-87 key from the same
+    # master; see _store_device_keys)
     ks_name = ks_name_for_device(device_index, PURPOSE_SIGNING)
-    ks.store(ks_name, priv_bytes, home_pin)
+    _store_device_keys(ks, seed, device_index, priv_bytes, pub_bytes, home_pin)
 
     # Wipe seed from memory
     seed_ba = bytearray(seed)
@@ -784,6 +867,22 @@ def load_device_private_key(
     if not ks.exists(name):
         raise RuntimeError(
             f"no device sub-key found for {name}. "
-            f"Run scripts/setup_keys.py to provision this device."
+            f"Create it on the Setup page (step 2b) or in Settings, "
+            f"or run scripts/setup_keys.py at a terminal."
         )
-    return ks.retrieve(name, home_pin)
+    priv = ks.retrieve(name, home_pin)
+    if purpose == PURPOSE_SIGNING:
+        # Open the device's ML-DSA-87 key with the same PIN, for the
+        # signers made from this key (app/pq_sign.py). A device that has
+        # one and cannot use it gets no key at all (PQError): it must not
+        # sign entries with one signature where two are due.
+        from app import pq_sign as _pq_sign
+        _pq_sign.remember_device(ks, home_pin, device_index, priv)
+    return priv
+
+# The console ceremony above remains the full
+# form (incl. Shamir) and keeps the words off every channel but the screen.
+# HOM3OS has no terminal, so a master-mnemonic-only ceremony also runs in-app
+# on the setup page (app/setup_keys_routes.py): loopback-only, PIN-verified,
+# one-shot, words shown once with no-store, four words typed back from paper
+# BEFORE the key is written. Shamir splitting stays console-only.

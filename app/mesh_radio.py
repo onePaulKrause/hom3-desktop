@@ -1,7 +1,7 @@
 """
-mesh_radio -- LoRa mesh CONTROL PLANE (hom3v6e / hom3meshlive1).
+mesh_radio -- LoRa mesh CONTROL PLANE.
 
-This is the caller layer the landed transport was missing. It owns NO wire
+This is the caller layer above the transport. It owns NO wire
 bytes and NO crypto; it schedules announce()/poll() on the injected
 transport and enforces the operate-time gates. Every invariant lives in the
 transport already (mesh.MeshtasticSerialTransport); this module refuses
@@ -15,8 +15,8 @@ S4  poll_loop: drain transport.poll() -> ingest_presence_announcement
     (verification stays upstream). Verified peers marked via peers.
 S5  verify_radio_config: region unset -> refuse; MQTT on -> refuse;
     firmware out of declared range -> warn only. HOM3 writes no radio config.
-S7  Phase B flip path: set_message_carrying(on) guarded by the SAME
-    prerequisites; carries existing mesh/v1 fragments, no new crypto.
+S7  set_message_carrying(on): turning it on is refused, and the
+    answer says why (LORA_MESSAGES_WHY); turning it off always works.
 
 Vendor-neutral: this module speaks only the mesh.MeshTransport Protocol.
 Nothing Meshtastic-specific appears here.
@@ -28,12 +28,11 @@ import os
 import time
 from typing import Any
 
-# ---- declared support range (D3; the vendoring script records the real
-# tag + firmware line, these are the compatibility envelope the connect flow
-# WARNS against, never refuses on). --------------------------------------
-# Bench-verified against 2.7.26 (Heltec V3, 2026-07-19). The 2.x line shares
+# ---- declared support range: the connect flow WARNS outside it, it never
+# refuses. ---------------------------------------------------------------
+# Checked against 2.7.26 (Heltec V3). The 2.x line shares
 # framing, portnums and the config handshake, so the whole line is supported;
-# anything outside it WARNS (never refuses) per S5.
+# anything outside it WARNS (never refuses).
 SUPPORTED_FIRMWARE_PREFIXES = ("2.",)
 
 # Meshtastic LoRa region enum: 0 == UNSET. We only need "is it set".
@@ -275,30 +274,33 @@ def message_carrying_prerequisites(transport) -> ConfigVerdict:
     return verify_radio_config(_link_info(transport))
 
 
+# Why messages do not go by LoRa. Measured: a sealed
+# message with a two-letter body is 9,545 bytes as the gateway carries it
+# (an ML-KEM-1024 ciphertext, a P-384 point, an Ed25519 and an ML-DSA-87
+# signature, in base64), 54 frames of FRAGMENT_PAYLOAD_BYTES (180). At this
+# module's own estimate of 0.5 s of airtime a frame that is 27 s of the
+# 30 s an hour this radio may send; a 1,000-character one is over the hour.
+# The frames go unacknowledged and nothing resends one, so a lost frame
+# loses the message; and the radio loop on the other side takes presence
+# lines only, so nothing there puts frames back into an inbox.
+LORA_MESSAGES_WHY = (
+    "Messages do not go by LoRa. A short sealed message is about 9,500 bytes: 54 radio frames, about 27 s "
+    "of the 30 s an hour this radio may send (a longer one is over the hour). Frames go unacknowledged and "
+    "nothing resends one, so one lost frame loses the message, and the device it is for takes presence "
+    "lines only from its radio. Messages go by Direct, WiFi mesh (the LAN door) or a USB bundle.")
+
+
 def set_message_carrying(transport, on: bool,
                          operator_confirmed: bool = False) -> dict[str, Any]:
-    """S7. Flip is_message_carrying_enabled() -- experimental, default OFF.
-    Turning ON requires operator_confirmed AND green prerequisites. Turning
-    OFF is always allowed (fail-safe). No new crypto/caps/fields: this only
-    arms the EXISTING mesh/v1 pipeline (mesh_message.send_message), which
-    still fragments + announces the existing sealed ciphertext.
+    """S7. Messages over LoRa: turning it on is refused, and the answer
+    says why (LORA_MESSAGES_WHY). Turning it off is always allowed.
     """
     from app import mesh_message
     if not on:
         mesh_message.enable_message_carrying(False)
         return {"ok": True, "message_carrying": False}
-    if not operator_confirmed:
-        return {"ok": False, "error": "experimental -- requires explicit "
-                "operator confirmation to arm mesh message delivery"}
-    verdict = message_carrying_prerequisites(transport)
-    if not verdict.ok:
-        return {"ok": False, "error": verdict.reason,
-                "warnings": verdict.warnings}
-    mesh_message.enable_message_carrying(True)
-    return {"ok": True, "message_carrying": True,
-            "note": "mesh delivery is best-effort and UNCONFIRMED (ack-less); "
-                    "content is sealed, traffic analysis is not defended",
-            "warnings": verdict.warnings}
+    mesh_message.enable_message_carrying(False)
+    return {"ok": False, "message_carrying": False, "error": LORA_MESSAGES_WHY}
 
 
 # ---- introspection for the status card ---------------------------------
@@ -386,10 +388,11 @@ def status() -> dict[str, Any]:
         return {"ok": True, "vendored": vendored, "connected": False,
                 "broadcast_enabled": mesh.is_broadcast_enabled(),
                 "message_carrying": mesh_message.is_message_carrying_enabled(),
+                "message_carrying_why": LORA_MESSAGES_WHY,
                 "airtime": airtime_status(),
                 "note": ("radio support installed" if vendored else
-                         "radio support not installed on this node -- run "
-                         "scripts/vendor_meshtastic_protobufs to enable")}
+                         "radio support needs the pyserial package, which "
+                         "is not installed on this node")}
     connected = False
     try:
         connected = bool(t.is_open() or t.is_available())
@@ -405,16 +408,17 @@ def status() -> dict[str, Any]:
             "config_warnings": verdict.warnings,
             "broadcast_enabled": mesh.is_broadcast_enabled(),
             "message_carrying": mesh_message.is_message_carrying_enabled(),
+            "message_carrying_why": LORA_MESSAGES_WHY,
             "airtime": airtime_status()}
 
 
 def _lean_stack_present() -> bool:
-    """True iff pyserial AND the vendored protobufs import. Pure probe, opens
-    nothing. This is what decides whether the panel shows the operate surface
-    (S6 omit-if-inert)."""
+    """True iff pyserial imports (it is all the radio link needs; the
+    device's messages are HOM3's own code, app/meshtastic_wire.py). Pure
+    probe, opens nothing. This is what decides whether the panel shows the
+    operate surface (S6 omit-if-inert)."""
     try:
         import serial  # noqa: F401
-        from app.mesh_vendor.meshtastic import mesh_pb2, portnums_pb2  # noqa: F401
         return True
     except Exception:
         return False

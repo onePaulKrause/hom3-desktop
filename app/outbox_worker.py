@@ -1,5 +1,5 @@
 """
-outbox_worker -- the thing that actually delivers queued messages (v6i).
+outbox_worker -- the thing that actually delivers queued messages.
 
 The outbox module has always had the full retry machinery: due_for_attempt(),
 mark_sent(), mark_attempt_failed(), and the documented backoff schedule
@@ -18,7 +18,7 @@ retries on schedule once the egress door is open. That is correct behavior --
 the queue survives the closed door instead of dropping.
 
 SATELLITE: full envelopes cannot ride Iridium SBD (340-byte MO limit vs a
-message body up to 1MB). So SBD is NOT wired as an envelope transport. What
+message body up to 1MB). So SBD does not carry envelopes. What
 it can carry is a compact BEACON -- "message <id> is queued for <recipient>"
 -- which is exactly the "smallest event headers, never bodies" design. That
 is offered as an explicit operator action (see beacon_for), never automatic:
@@ -43,6 +43,11 @@ async def _deliver_one(item: dict[str, Any]) -> tuple[bool, str]:
         envelope = json.loads(item["envelope_json"])
     except Exception as e:
         return False, "unreadable envelope: %s" % str(e)[:120]
+    if isinstance(envelope, dict) and envelope.get("what") == "HOM3 at rest":
+        # Sealed at rest (app/at_rest.py); a retry from the Comms page,
+        # while this device is unlocked, puts it back first
+        return False, ("the envelope is sealed at rest: retry it from the Comms page while this device "
+                       "is unlocked")
     try:
         async with net.guarded_async_client(timeout=TIMEOUT_SECONDS) as client:
             r = await client.post(url, json=envelope)
@@ -117,6 +122,17 @@ def beacon_for(item: dict[str, Any]) -> bytes:
         env = json.loads(item.get("envelope_json") or "{}")
     except Exception:
         env = {}
+    # A sealed message (app/sealed_comms.py) names its sender, its
+    # receiver and its time in its statement; the beacon says the same
+    # three things for it as for any other message
+    if not isinstance(env, dict):
+        env = {}
+    _stmt = env.get("statement")
+    if isinstance(_stmt, dict):
+        _to, _frm = _stmt.get("to"), _stmt.get("from")
+        env = {"recipient_pubkey": _to.get("ed25519") if isinstance(_to, dict) else "",
+               "sender_pubkey": _frm.get("ed25519") if isinstance(_frm, dict) else "",
+               "ts": _stmt.get("ts")}
     payload = {
         "k": BEACON_KIND,
         "mid": str(item.get("message_id", ""))[:32],

@@ -1,16 +1,13 @@
 """
 Social publish pipeline — draft → queue → (gated) publish, chain-witnessed.
 
-Architecture (per the existing media.html design intent, which already
-referenced Buffer/Ayrshare/native):
+Architecture:
 
-  - A PublishProvider abstraction. The primary concrete provider is
+  - A PublishProvider abstraction. The provider that posts is
     Ayrshare: one API key posts to X, LinkedIn, Instagram, Threads,
-    Facebook, TikTok, etc. Ayrshare handles the per-platform OAuth
-    review burden on their side, so the operator connects ONE
-    credential instead of registering six developer apps.
-  - Native per-platform providers are stubbed for future direct-API
-    use (if the operator ever wants to bypass the aggregator).
+    Facebook, TikTok, etc.
+  - Direct mode keeps a platform's own token in the vault; HOM3 does
+    not post with it in this version and says so.
 
   - Drafts are enqueued into the social_queue table. Each queued post
     gets a status. Nothing posts automatically.
@@ -19,15 +16,13 @@ referenced Buffer/Ayrshare/native):
       1. A provider must be connected (credential in Vault)
       2. SOCIAL_LIVE_POSTING_ENABLED must be True
     Both must hold. The live-posting flag defaults OFF and flipping it
-    is itself a HIGH_STAKES chain event. The UI notes it requires an
-    Overwatch security pass before going live.
+    is itself a HIGH_STAKES chain event.
 
   - Every queued/published post emits a social_post/v1 chain event,
     so the operator's publishing activity is timestamped and
     provenance-tracked (ties into the IP / proof-package story:
     "this content was published by me at time T").
 
-home1p: introduced. Posting remains gated pending Overwatch pass.
 """
 from __future__ import annotations
 from app.net import guarded_async_client, guarded_client
@@ -72,32 +67,28 @@ _AYRSHARE_KEY_NAME = "ayrshare_api_key"
 
 # The live-posting master gate. Default OFF. Stored as an ops setting,
 # flipped only via explicit operator action that emits a HIGH_STAKES
-# chain event. Requires Overwatch security pass before enabling.
+# chain event.
 _LIVE_POSTING_SETTING_KEY = "social_live_posting_enabled"
 
-# home1t (Overwatch Ayrshare hardening):
-# Item 6 -- per-platform rate limit. Default 1 post / 30s per platform.
+# Per-platform rate limit. Default 1 post / 30s per platform.
 # In-memory last-post timestamps keyed by platform.
 _RATE_LIMIT_SECONDS_DEFAULT = 30
 _RATE_LIMIT_SETTING_KEY = "social_rate_limit_seconds"
 _LAST_POST_AT: dict[str, float] = {}  # platform -> unix ts of last live post
 
-# Item 2 -- outbound allowlist. The ONLY external host this module may
+# Outbound allowlist. The ONLY external host this module may
 # contact. Any provider endpoint must be on this list; documented so an
 # audit can confirm no telemetry/analytics calls are made.
 OUTBOUND_ALLOWLIST = (
     "api.ayrshare.com",          # swappable aggregator (one option, not default)
-    # home3f: direct-platform API hosts (the sovereign default path).
+    # direct-platform API hosts (the sovereign default path).
     "api.twitter.com",
     "api.linkedin.com",
     "graph.instagram.com",
 )
 
-# Item 4 -- post-publication verification records social_post_verified/v1
-# once independent confirmation (via the platform, not Ayrshare's own
-# reporting) is available. v0.1 records the verification-pending state
-# and the verification attempt; full platform-API polling is per-platform
-# and lands incrementally (Instagram first per Overwatch).
+# After a post, HOM3 records social_post_verified/v1 when the provider
+# reported a platform post id, and verify_pending when it did not.
 STATUS_VERIFY_PENDING = "verify_pending"
 STATUS_VERIFIED = "verified"
 
@@ -105,7 +96,7 @@ STATUS_VERIFIED = "verified"
 # Queue statuses
 STATUS_QUEUED = "queued"               # in queue, not yet processed
 STATUS_BLOCKED_NO_PROVIDER = "blocked_no_provider"
-STATUS_BLOCKED_GATE_OFF = "blocked_pending_overwatch"  # gate not opened
+STATUS_BLOCKED_GATE_OFF = "blocked_gate_closed"  # gate not opened
 STATUS_POSTED = "posted"
 STATUS_FAILED = "failed"
 STATUS_SCHEDULED = "scheduled"         # queued with future scheduled_for
@@ -216,7 +207,7 @@ class AyrshareProvider(PublishProvider):
                 error="httpx unavailable",
             )
 
-        # Item 2: outbound allowlist enforcement. Structural guarantee
+        # Outbound allowlist enforcement. Structural guarantee
         # that this module contacts ONLY the documented Ayrshare host --
         # no telemetry, no analytics, no other endpoint. If the URL is
         # ever changed to a non-allowlisted host, this refuses.
@@ -254,13 +245,12 @@ class AyrshareProvider(PublishProvider):
 def get_provider() -> "PublishProvider":
     """Return the ACTIVE social provider based on operator config.
 
-    home3f (Overwatch social re-architecture): the sovereign DEFAULT is
-    direct-per-platform (HOME holds each platform's post-only OAuth token in
-    the vault and posts straight to the platform -- this IS the aggregation,
-    done by HOME with no third party). An optional SWAPPABLE aggregator
+    The sovereign DEFAULT is
+    direct-per-platform (HOM3 keeps each platform's post-only OAuth token in
+    the vault; it does not post with it in this version). An optional SWAPPABLE aggregator
     (Ayrshare or a self-hosted open-source one) is available by config for
-    users who prefer one integration. The Ayrshare lock-in is removed: it's
-    now one swappable adapter, never the hardcoded default.
+    users who prefer one integration. Ayrshare is
+    one swappable adapter, never the hardcoded default.
 
     Selection (operator config key 'social_provider_mode'):
       'direct'      -> DirectMultiProvider (DEFAULT -- sovereign, no middleman)
@@ -323,14 +313,12 @@ def _configured_aggregator() -> "PublishProvider | None":
 
 # ---- Direct-platform adapters (the sovereign DEFAULT) --------------------
 # Each holds that platform's POST-ONLY OAuth token in the vault and posts
-# straight to the platform. HOME aggregates across the operator's own
+# straight to the platform. HOM3 aggregates across the operator's own
 # connected accounts -- no third party sees the content, no cost, no lock-in.
-# Per Overwatch condition 1: minimal post-only scope, vault-encrypted,
+# Minimal post-only scope, vault-encrypted,
 # per-platform; a SERVICE credential, never a fund key.
 #
-# Live posting (the real per-platform API + OAuth round-trip) validates on
-# the operator's box with real accounts; the seam, scope enforcement, gate,
-# and witness are tested in-sandbox.
+# HOM3 does not post with these tokens in this version: publish() says so.
 
 # Per-platform post-only OAuth token vault names + documented API hosts.
 _DIRECT_PLATFORMS = {
@@ -344,10 +332,8 @@ _DIRECT_PLATFORMS = {
 
 
 class DirectPlatformAdapter(PublishProvider):
-    """A single direct-to-platform adapter. Posts via the platform's own API
-    with HOME's post-only token. The platform's API response IS the
-    authoritative confirmation (Overwatch condition 3: no aggregator-might-
-    lie layer for the direct path)."""
+    """A platform's own token, kept in the vault. HOM3 does not post with it
+    in this version: publish() returns that as its error."""
     def __init__(self, platform: str):
         self.platform = platform
         self.name = f"direct:{platform}"
@@ -374,19 +360,14 @@ class DirectPlatformAdapter(PublishProvider):
         if host not in OUTBOUND_ALLOWLIST:
             return PublishResult(ok=False, provider=self.name,
                                  error=f"platform host {host!r} not in allowlist")
-        # The live POST to the platform API runs on the operator's box with
-        # the real token; here the seam + connection + allowlist are enforced.
         return PublishResult(ok=False, provider=self.name,
-                             error="direct platform publish validates live on the "
-                                   "operator's box with the real OAuth token")
+                             error=f"HOM3 does not post to {self._cfg.get('label', self.platform)} directly "
+                                   "in this version. Connect Ayrshare in Settings > SOCIAL ACCOUNTS")
 
 
 class DirectMultiProvider(PublishProvider):
-    """The sovereign DEFAULT: fans a post out to ALL connected direct-platform
-    adapters. HOME does the aggregation across the operator's own accounts --
-    connect X + LinkedIn + Instagram and one post goes to all of them, with
-    no third party in the path. Each platform's own API response is the
-    authoritative per-platform confirmation."""
+    """The DEFAULT mode: the connected platforms' own tokens. Nothing is sent
+    in this mode in this version (see DirectPlatformAdapter)."""
     name = "direct"
 
     def adapters(self) -> list[DirectPlatformAdapter]:
@@ -404,10 +385,9 @@ class DirectMultiProvider(PublishProvider):
         connected = [p for p in targets if DirectPlatformAdapter(p).is_connected()]
         if not connected:
             return PublishResult(ok=False, provider=self.name,
-                                 error="no requested platforms connected directly — "
-                                       "connect them in Settings (post-only OAuth)")
-        # Fan out: each adapter posts to its own platform. Per-platform
-        # results aggregate; the live round-trips run on the operator's box.
+                                 error="nothing is connected for these platforms. "
+                                       "Connect Ayrshare in Settings > SOCIAL ACCOUNTS")
+        # Fan out: one adapter per platform.
         results = []
         for p in connected:
             results.append(await DirectPlatformAdapter(p).publish(text, [p], media_urls))
@@ -418,11 +398,8 @@ class DirectMultiProvider(PublishProvider):
 
 
 class SelfHostedAggregatorProvider(PublishProvider):
-    """Most-sovereign aggregator tier (Overwatch condition 5): a self-hosted
-    open-source aggregator (Postiz/Mixpost) the operator runs themselves —
-    multi-channel convenience WITHOUT a third party seeing content, because
-    the operator hosts it. Talks to the operator's configured self-host URL
-    (must be LAN/localhost, like the local gen backend)."""
+    """The address of an aggregator the operator hosts (for example Postiz or
+    Mixpost), kept in the vault. HOM3 does not post to it in this version."""
     name = "selfhosted-aggregator"
 
     def _base_url(self) -> str | None:
@@ -441,8 +418,8 @@ class SelfHostedAggregatorProvider(PublishProvider):
             return PublishResult(ok=False, provider=self.name,
                                  error="self-hosted aggregator URL not configured")
         return PublishResult(ok=False, provider=self.name,
-                             error="self-hosted aggregator publish validates live on "
-                                   "the operator's box against their hosted instance")
+                             error="HOM3 does not post to a self-hosted aggregator in this "
+                                   "version. Connect Ayrshare in Settings > SOCIAL ACCOUNTS")
 
 
 # ----------------------------------------------------------------------
@@ -454,8 +431,7 @@ def is_live_posting_enabled() -> bool:
 
     Even with a provider connected, posts do NOT go live unless this is
     True. Flipping it requires an explicit operator action (see
-    set_live_posting) which emits a HIGH_STAKES chain event and, per
-    operator policy, an Overwatch security pass.
+    set_live_posting) which emits a HIGH_STAKES chain event.
     """
     try:
         with db.connect() as conn:
@@ -479,7 +455,7 @@ def set_live_posting(enabled: bool, operator_confirmed: bool = False) -> dict:
     this is the explicit-action requirement. Emits a chain event
     recording the change either way.
 
-    NOTE: This does not itself check for an Overwatch pass — that's a
+    NOTE: This does not itself check for a review pass — that's a
     human/process gate the operator manages. But the UI and this
     docstring make clear it's required before flipping to True.
     """
@@ -512,7 +488,7 @@ def set_live_posting(enabled: bool, operator_confirmed: bool = False) -> dict:
             "action": "live_posting_enabled" if enabled else "live_posting_disabled",
             "enabled": enabled,
             "changed_at_unix_seconds": int(time.time()),
-            "note": "requires Overwatch security pass per operator policy",
+            "note": "opened or closed by the operator",
         })
     except Exception:
         pass
@@ -553,9 +529,8 @@ def connection_status() -> dict:
         "live_posting_enabled": gate_open,
         "platforms": platforms,
         "note": (
-            "Posting is gated. Provider must be connected AND live-posting "
-            "enabled (requires Overwatch pass). Until both, posts queue "
-            "but do not go live."
+            "Posting is gated. A provider must be connected AND the live "
+            "gate open. Until both, posts queue but do not go live."
         ),
     }
 
@@ -564,7 +539,7 @@ def _platform_status_label(provider_connected: bool, gate_open: bool) -> str:
     if not provider_connected:
         return "not connected"
     if not gate_open:
-        return "connected · posting gated (pending Overwatch)"
+        return "connected - live gate closed"
     return "live"
 
 
@@ -601,7 +576,7 @@ def connect_ayrshare(api_key: str) -> dict:
             name=_AYRSHARE_KEY_NAME,
             kind="api_key",
             value=api_key.strip(),
-            note="Ayrshare social publishing aggregator key (home1p)",
+            note="Ayrshare social publishing aggregator key",
         )
         if not add_result.get("ok"):
             return {
@@ -690,7 +665,7 @@ def queue_post(
 
 
 def _rate_limit_seconds() -> int:
-    """Item 6: configurable per-platform rate limit. Default 30s."""
+    """Per-platform rate limit. Default 30s."""
     try:
         with db.connect() as conn:
             row = conn.execute(
@@ -706,7 +681,7 @@ def _rate_limit_seconds() -> int:
 
 
 def _check_rate_limit(platforms: list[str], now: float | None = None) -> str | None:
-    """Item 6: return an error string if any target platform was posted
+    """Return an error string if any target platform was posted
     to within the rate-limit window; else None. Per-platform."""
     now = now if now is not None else time.time()
     window = _rate_limit_seconds()
@@ -728,7 +703,7 @@ def _record_post_times(platforms: list[str], now: float | None = None) -> None:
 
 
 def emergency_close_gate() -> dict:
-    """Item 7: kill-switch. Immediately closes the live-posting gate and
+    """Kill switch. Immediately closes the live-posting gate and
     emits a HIGH_STAKES social_gate/v1. Reachable from the dashboard's
     primary surface. Does NOT require the operator_confirmed handshake --
     closing is always safe; only opening needs confirmation."""
@@ -760,17 +735,9 @@ def emergency_close_gate() -> dict:
 
 
 async def verify_publication(queue_id: str) -> dict:
-    """Item 4: independent post-publication verification.
-
-    Confirms a post actually went live by checking the TARGET PLATFORM
-    (not Ayrshare's own reporting), then records social_post_verified/v1.
-
-    v0.1: records the verification attempt + provider-reported post IDs
-    and marks verify_pending -> verified when a platform post id is
-    present in the provider response. Full per-platform public-API
-    polling (Instagram first) lands incrementally; the seam + chain
-    record exist now so verification is part of the pipeline from day
-    one rather than bolted on later.
+    """Post-publication check. Records the attempt and the post ids the
+    provider reported, and marks the post verified when a platform post id
+    is among them. It asks the provider's answer, not the platform itself.
     """
     with db.connect() as conn:
         init_db(conn)
@@ -788,9 +755,8 @@ async def verify_publication(queue_id: str) -> dict:
     except Exception:
         provider_resp = {}
 
-    # A real platform post id in the provider response is our v0.1 signal
-    # that the post exists on-platform. (Independent public-API polling
-    # is the stronger check that lands per-platform; this is the seam.)
+    # A platform post id in the provider's answer is the sign that the post
+    # exists there.
     post_ids = provider_resp.get("postIds") or provider_resp.get("postId") or {}
     verified = bool(post_ids)
 
@@ -830,7 +796,7 @@ async def publish_queued(queue_id: str) -> dict:
     If either condition fails, updates the queue row's status to the
     appropriate blocked state and returns without posting. This is the
     critical safety property: no post goes live until the operator and
-    Overwatch deliberately open the gate.
+    It takes a deliberate step to open the gate.
     """
     with db.connect() as conn:
         init_db(conn)
@@ -862,13 +828,12 @@ async def publish_queued(queue_id: str) -> dict:
             "ok": False,
             "status": STATUS_BLOCKED_GATE_OFF,
             "error": (
-                "live posting is disabled (pending Overwatch security pass); "
-                "post remains queued. Enable via the social settings gate "
-                "after Overwatch sign-off."
+                "live posting is off; the post stays queued. Open the live "
+                "gate on the Media page to publish."
             ),
         }
 
-    # --- GATE 3: per-platform rate limit (Overwatch item 6) ---
+    # --- GATE 3: per-platform rate limit ---
     rl_error = _check_rate_limit(platforms)
     if rl_error is not None:
         return {
@@ -911,7 +876,7 @@ async def publish_queued(queue_id: str) -> dict:
     except Exception:
         pass
 
-    # Item 4: kick off post-publication verification on success.
+    # Kick off the post-publication check on success.
     verify_result = None
     if result.ok:
         try:
@@ -943,7 +908,7 @@ def _update_status(queue_id: str, status: str) -> None:
 
 
 def due_scheduled_posts(now: float | None = None) -> list[dict]:
-    """home1z: return queued posts whose scheduled_for time has arrived.
+    """Return queued posts whose scheduled_for time has arrived.
 
     The scheduling worker (or a manual 'run due' action) calls this to
     find posts ready to publish. Still subject to the two gates in
@@ -967,7 +932,7 @@ def due_scheduled_posts(now: float | None = None) -> list[dict]:
 
 
 async def run_due_scheduled(now: float | None = None) -> dict:
-    """home1z: publish all due scheduled posts (each still gated). Returns
+    """Publish all due scheduled posts (each still gated). Returns
     a summary. Safe to call repeatedly (idempotent on already-published).
 
     This is the worker entrypoint. It can be driven by a background tick
@@ -990,14 +955,11 @@ async def run_due_scheduled(now: float | None = None) -> dict:
 
 def auto_draft(topic: str, platforms: list[str], project_id: str | None = None,
                scheduled_for: int | None = None) -> dict:
-    """home1z: auto-draft foundation. Generates a simple draft for a topic
+    """auto-draft foundation. Generates a simple draft for a topic
     and QUEUES it (chain-witnessed), still gated for live posting.
 
-    This is the foundation the AUTOMATION WORKFLOWS placeholders in
-    media.html referenced. It deliberately produces a plain, safe draft
-    (topic + hashtags) rather than invoking an LLM here -- richer
-    generation can layer on later via the existing compose path. The
-    point of this push is the QUEUE+SCHEDULE plumbing, not copy quality.
+    It makes a plain, safe draft (topic + hashtags) and asks no model; the
+    composer on the Media page writes with one.
     """
     if not topic or not topic.strip():
         return {"ok": False, "error": "topic required"}
@@ -1030,6 +992,8 @@ def list_queue(status_filter: str | None = None, limit: int = 100) -> list[dict]
                 d = dict(r)
                 d["platforms"] = json.loads(d["platforms"])
                 d["draft_preview"] = d["draft_text"][:120]
+                if str(d["status"]).startswith("blocked_pending_"):   # an older name for it
+                    d["status"] = STATUS_BLOCKED_GATE_OFF
                 result.append(d)
             return result
     except Exception:

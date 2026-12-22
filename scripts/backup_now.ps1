@@ -1,8 +1,10 @@
-# backup_now.ps1 — operator-initiated full backup with manifest.
+﻿# backup_now.ps1 — operator-initiated full backup with manifest.
 #
-# Snapshots every persistent file in data/ (.db, .enc, .salt) and .env
-# into data/backups/manual/snap-<version>-<timestamp>/  with a manifest
-# file recording SHA-256 of every file plus version + timestamp.
+# Copies the files in data/ (.db, .enc, .salt), the vault key in data/keys/
+# and .env into data/backups/manual/snap-<version>-<timestamp>/  with a
+# manifest recording the SHA-256 of every file plus version + timestamp.
+# Media, library files and other folders in data/ are not in it: copy the
+# whole data folder while HOM3 is stopped to keep everything.
 #
 # Usage:
 #   .\scripts\backup_now.ps1
@@ -36,7 +38,7 @@ New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
 
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "  HOME — manual backup" -ForegroundColor Cyan
+Write-Host "  HOM3 - manual backup" -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Version:      $version"
@@ -49,6 +51,14 @@ $filesToBackup = @()
 
 if (Test-Path $dataDir) {
     Get-ChildItem $dataDir -File -ErrorAction SilentlyContinue | ForEach-Object {
+        $filesToBackup += $_.FullName
+    }
+}
+
+# The vault key: without it the vault's secrets cannot be opened again
+$keysDir = Join-Path $dataDir "keys"
+if (Test-Path $keysDir) {
+    Get-ChildItem $keysDir -File -ErrorAction SilentlyContinue | ForEach-Object {
         $filesToBackup += $_.FullName
     }
 }
@@ -74,6 +84,10 @@ $manifest = [ordered]@{
 Write-Host "Copying:" -ForegroundColor Yellow
 foreach ($src in $filesToBackup) {
     $name = Split-Path -Leaf $src
+    if ((Split-Path -Parent $src) -eq $keysDir) {
+        $name = "keys\" + $name
+        New-Item -ItemType Directory -Force -Path (Join-Path $backupDir "keys") | Out-Null
+    }
     $dst = Join-Path $backupDir $name
     Copy-Item $src $dst -Force
 

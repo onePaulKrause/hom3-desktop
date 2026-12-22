@@ -1,11 +1,11 @@
 """
-Stars — bright-star + constellation viewer compute (home3l).
+Stars — bright-star + constellation viewer compute.
 
 "Here's what's above me right now." Computes alt-az for a bundled, FROZEN
 bright-star catalog from the operator's local location, returning
-POSITIONS-ONLY (the home2a/2c discipline — never the raw location out).
+POSITIONS-ONLY (never the raw location out).
 
-Overwatch-confirmed (2026-06-09), the conditions held:
+The conditions held:
   - the star catalog is BUNDLED/FROZEN (data/starcat_v1.json), not fetched
     (a remote fetch would be egress; this is committed offline data).
   - positions-only out (computed alt-az, never the raw location).
@@ -61,10 +61,7 @@ def compute_stars(when: datetime | None = None) -> dict:
     try:
         from skyfield.api import load_file, wgs84
         from skyfield.api import load as sf_load
-        # home3o fix: Star is in skyfield.starlib, NOT skyfield.api (importing
-        # it from .api raised ModuleNotFoundError on the operator's box even
-        # though skyfield + the ephemeris were present — that was the
-        # "module not found" Stars error).
+        # Star is in skyfield.starlib, NOT skyfield.api
         from skyfield.starlib import Star
         from app import celestial
         ts = sf_load.timescale(builtin=True)
@@ -73,7 +70,7 @@ def compute_stars(when: datetime | None = None) -> dict:
         eph_path = celestial.ephemeris_path()
         if not eph_path.exists():
             return {"available": False, "reason": "skyfield_or_ephemeris_unavailable", "stars": []}
-        eph = load_file(str(eph_path))
+        eph = celestial.ephemeris()           # Opened once, shared (was opened per call)
         earth = eph["earth"]
         observer = earth + wgs84.latlon(loc.lat_deg, loc.lon_deg)
 
@@ -81,9 +78,9 @@ def compute_stars(when: datetime | None = None) -> dict:
         for s in cat["stars"]:
             star = Star(ra_hours=s["ra_hours"], dec_degrees=s["dec_deg"])
             alt, az, _ = observer.at(t).observe(star).apparent().altaz()
-            # home3q fix: skyfield returns numpy types (float64, numpy.bool_)
-            # which FastAPI's JSON encoder can't serialize ("numpy.bool object
-            # is not iterable"). Coerce to native Python float/bool here.
+            # skyfield returns numpy types (float64, numpy.bool_), which
+            # FastAPI's JSON encoder can't serialize. Coerce to native Python
+            # float/bool here.
             alt_deg = float(alt.degrees)
             az_deg = float(az.degrees)
             out.append({
@@ -106,7 +103,7 @@ def compute_stars(when: datetime | None = None) -> dict:
                 "fix": ("the 'skyfield' Python package isn't installed in this "
                         "environment. Install it with the venv pip — on Windows "
                         ".\\.venv\\Scripts\\pip install skyfield, on macOS/Linux "
-                        ".venv/bin/pip install skyfield (then restart HOME). "
+                        ".venv/bin/pip install skyfield (then restart HOM3). "
                         "The ephemeris file is present; only the package is missing."),
                 "detail": str(e), "stars": []}
     except Exception as e:

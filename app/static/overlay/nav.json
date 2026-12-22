@@ -1,5 +1,5 @@
 {
-  "_note": "Operator edit point. Verify hrefs against v4h routes before ship-out; ids and icons are stable, labels and hrefs are yours.",
+  "_note": "Edit point: ids and icons are stable, labels and hrefs are yours.",
   "items": [
     { "id": "home",    "label": "Home",    "href": "/",        "match": "/",        "icon": "home" },
     { "id": "helm",    "label": "Helm",    "href": "/helm",    "match": "/helm",    "icon": "helm" },

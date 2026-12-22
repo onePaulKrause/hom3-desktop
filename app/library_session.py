@@ -1,7 +1,7 @@
 """
 Room: Library session cookie.
 
-home1e: peer to office_session.py. The Library room can optionally be
+Peer to office_session.py. The Library room can optionally be
 gated behind its own PIN (`scripts/setup_pin.py --scope room:library`).
 
 Once that PIN is set, browsing /library or hitting any /api/library/*

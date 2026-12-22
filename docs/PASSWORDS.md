@@ -1,300 +1,234 @@
-HOM3 -- Password & Key Reference v2
+HOM3 -- Password & Key Reference
 ================================
 
-CRITICAL DOCUMENT: Print this. Sign and date the bottom. Seal one copy
-in each of your custody locations alongside the Shamir shares. Keep one
-master copy in your primary safe with the BIP39 mnemonic paper.
+Print this. It says what each secret in HOM3 is, where it lives, what it
+locks, and what to do when one is lost. It contains none of your secrets.
+Those go on separate paper, and the last page has room to note where you
+keep each one.
 
-This document does NOT contain any of your secrets. It explains what
-each secret is, where it lives, and what it locks. The secrets
-themselves go on separate paper at the ceremony.
+Commands below run in a terminal in the HOM3 folder. They use HOM3's own
+Python: write  .\.venv\Scripts\python.exe  on Windows, or
+./.venv/bin/python  on macOS and Linux, where a command says  python .
 
-NOTE ON QUICK PROVISION: if you set up with the default quick-provision
-path, your device key was generated fresh and Layers 0 and 0b (master
-mnemonic + Shamir shares) may not exist yet on your install. This
-document describes the full architecture; you can graduate to the full
-ceremony any time.
-
-================================================================
-LAYER 0 -- THE BIP39 MASTER MNEMONIC (24 words, paper-only)
-================================================================
-
-WHAT IT IS
-  24 English words from the BIP39 wordlist. Represents 256 bits of
-  entropy. The seed of everything in HOM3.
-
-WHERE IT LIVES
-  On paper only, in your primary safe. Never on any computer screen
-  again after the ceremony. The ceremony script overwrites it in
-  memory before exit and tells you to close the terminal to clear
-  scrollback.
-
-WHAT IT LOCKS / UNLOCKS
-  - Every device sub-key for every HOM3 node you'll ever own
-  - All future encryption keys derived from it
-  - PIN reset (the master mnemonic is the escape hatch if you forget
-    a PIN)
-
-LOSS CONSEQUENCES
-  If you lose this AND your Shamir shares: every encrypted asset in
-  HOM3 becomes unrecoverable. Plan accordingly.
-
-ROTATION
-  This should never need rotation under normal use. If you suspect
-  compromise, you generate a new mnemonic and migrate every encrypted
-  asset to the new chain. A multi-day operation.
+IN SHORT
+  - Your 24 WORDS rebuild your signing key. Paper only.
+  - Your OFFICE PIN opens HOM3 and unlocks the keys on this machine.
+  - The two are not interchangeable. Lose the PIN and the words can reset
+    it, but what the vault key locks stays closed: the secrets in the
+    vault, and pictures, sound and video in the Library. Lose the words and
+    HOM3 keeps working, but you cannot rebuild the key elsewhere: replace
+    it in Settings > SIGNING KEY and write down the new words.
 
 ================================================================
-LAYER 0b -- SLIP-39 SHAMIR SHARES (5 sets of 20 words, paper-only)
+1. THE 24 WORDS (paper only)
 ================================================================
 
 WHAT THEY ARE
-  Five share-mnemonics. Any 3 of the 5 mathematically reconstruct
-  your master mnemonic. 2 or fewer reveal NOTHING (this is a
-  cryptographic guarantee, not just "hard to crack").
+  24 English words from the BIP39 list, shown once when the signing key is
+  made, on HOM3's first page or at a terminal. HOM3 asks for four of them
+  back before it writes anything, and never stores them.
 
-WHERE THEY LIVE
-  Separate physical locations. Suggested:
-    - Share 1: primary safe at home
-    - Share 2: bank safety deposit box
-    - Share 3: trusted family member's safe (different city)
-    - Share 4: attorney / inheritance planner
-    - Share 5: secondary safe / second trusted location
+WHAT THEY REBUILD
+  This device's signing key in full: both signatures (Ed25519 and
+  ML-DSA-87), the message key other devices seal to, and the certificate
+  that ties them together.
 
-WHAT THEY UNLOCK
-  Same as the master mnemonic -- possession of 3 shares = possession
-  of the master. This is the inheritance and disaster-recovery path.
+WHAT THEY DO NOT REBUILD
+  Your data, and the secrets in your vault. Those need a backup and a PIN.
 
-LOSS CONSEQUENCES
-  Losing 1 or 2 shares: no impact on security or recoverability.
-  Losing 3+ shares AND the master: unrecoverable. Same as Layer 0.
+IF SOMEONE ELSE SEES THEM
+  They can make your signing key. Replace it: Settings > SIGNING KEY >
+  "replace signing key...". You get 24 new words.
 
-ROTATION
-  If a share is suspected compromised but the master is safe, you can
-  generate a new 3-of-5 split from the master and burn the old shares.
-  If 3 shares are stolen, your master is fully compromised -- you must
-  generate a new master and migrate everything.
+IF YOU LOSE THEM
+  Nothing stops working. Replace the key the same way while you still can,
+  so that you have words again.
 
 ================================================================
-LAYER 1 -- DEVICE SUB-KEY (PIN-encrypted, OS-vendor-independent)
+2. SHAMIR SHARES (optional, paper only, made at a terminal)
+================================================================
+
+WHAT THEY ARE
+  The 24 words split into five shares of 33 words each. Any three of the
+  five give back your 24 words' key. Two or fewer reveal nothing.
+
+HOW TO MAKE THEM
+  With a new key:         python scripts/setup_keys.py
+  From words you have:    python scripts/setup_keys.py --reshare
+  HOM3 checks that the shares give back your key before it shows them.
+  After --reshare, destroy the set it replaces.
+
+WHERE TO KEEP THEM
+  In separate places, for example: your safe, a bank deposit box, a
+  relative in another city, an attorney, a second trusted place.
+
+IF YOU LOSE SOME
+  One or two: nothing is lost, and --reshare makes a fresh set.
+  Three or more fall into the wrong hands: treat the 24 words as seen.
+
+================================================================
+3. THE SIGNING KEY (files on this machine, locked by a PIN)
 ================================================================
 
 WHAT IT IS
-  An Ed25519 keypair derived from your master mnemonic at the BIP32
-  path: m / 0x484F4D45' / 0' / 0'  ('HOME' / device-0 / signing)
+  The key that signs every logbook entry. It is made from the 24 words at
+  the path m / 0x484F4D45' / 0' / 0'  ('HOME' / device 0 / signing).
 
 WHERE IT LIVES
-  Encrypted at rest by HOM3 itself, using Argon2id key derivation from
-  your PIN, with AES-256-GCM authenticated encryption. Stored as a
-  single self-describing file at data/device-0-0-v1.enc (with the
-  salt next to it at data/device-0-0-v1.salt).
-
-  Cross-platform by design: identical bytes unlock on Windows, macOS,
-  Linux, and future ARM targets. No OS vendor (Microsoft, Apple, any
-  Linux distro) holds any part of the key material. The encrypted
-  blob can be carried on a USB stick to any fresh install with this
-  code and the same PIN -- proven by the portability ("boat
-  scenario") verification during development, and rehearsable on
-  your own hardware (see CEREMONY_REHEARSAL, step 6).
-
-WHAT IT LOCKS
-  Signing authority for this device's Logbook chain. Every
-  consequential event (snapshot, kill switch, secret rotation, pick,
-  trade, opportunity, peer, wallet) gets signed with this key. The
-  signature proves "this event came from this device, in this order,
-  with this prev-hash."
+  In the data folder, in files whose names start with  device-0- . They
+  are encrypted with AES-256-GCM under a key made from your PIN with
+  Argon2id. No operating system or account holds any part of them. Copied
+  to another machine with this version of HOM3, they open with the same
+  PIN.
 
 WHAT IT DOES NOT PROTECT
-  - Read access to the Logbook chain (anyone with file access can
-    read events; the chain is auditable by design)
-  - Read access to your data/ directory
-  - The app UI itself (that's Layer 2's job)
+  Reading. The logbook is meant to be checked, so anyone with your data
+  folder can read it. Use disk encryption for that.
 
-LOSS / COMPROMISE
-  If the .enc file is stolen but the PIN is unknown: the attacker has
-  encrypted bytes only. Argon2id makes brute-force on a strong PIN
-  computationally infeasible. Choose a long passphrase (four random
-  words beats most random short strings).
+IF THE FILES ARE STOLEN
+  Whoever has them can try PINs at their own speed. A long PIN is what
+  stops them. Replace the key: Settings > SIGNING KEY.
 
-  If the device itself is compromised AND the PIN is captured: rotate
-  immediately with scripts/rotate_keys.py. The old key signs a
-  key-rotation/v1 event declaring handoff to the new key. All future
-  events sign with the new key. Old events remain valid in chain
-  history; the attacker cannot forge new history.
+TO REPLACE IT
+  Settings > SIGNING KEY > "replace signing key...". The old key signs the
+  handoff, then it is revoked in your logbook and its files are kept in
+  data/key-archive/. Old entries stay valid. When the logbook checks out
+  with the new key (python scripts/verify_chain.py), destroy the old files:
+    python scripts/burn_old_keys.py --archive data/key-archive/<folder>
 
-  If you lose access to the file but still have the master mnemonic:
-  re-run scripts/setup_keys.py --recover with your Shamir shares
-  (or just the mnemonic, depending on your custody choice). Same key
-  regenerated, same PIN works, chain history unbroken.
-
-ROTATION
-  Run scripts/rotate_keys.py whenever you want a fresh device key.
-  The script archives the old .enc + .salt files to data/key-archive/,
-  emits the handoff events, and stores the new key. After verifying
-  the new chain works, run scripts/burn_old_keys.py --archive <path>
-  to securely destroy the archived old files.
+TO REBUILD IT (a lost file, a new machine with your data folder)
+  From the words:   python scripts/setup_keys.py --recover --shamir-mode none
+  From the shares:  python scripts/setup_keys.py --recover
+  Both show the key first, and stop if it is not the one your logbook
+  signs with.
 
 ================================================================
-LAYER 2 -- PIN: home  (set with setup_pin.py)
+4. THE OFFICE PIN (in your head)
 ================================================================
 
 WHAT IT IS
-  A passphrase you type (4-64 characters). Argon2id hashes it with
-  64 MB of memory-hard work; the result gates session unlock.
-
-WHERE IT LIVES
-  Only in your head. The Argon2id hash + salt are stored in
-  data/logbook.db under pin_records. The PIN itself is never stored.
+  Six to 64 characters. Four random words beat a short code with symbols.
+  Don't use it anywhere else.
 
 WHAT IT LOCKS
-  Top-level HOM3 access. Without entering this PIN, the Office room
-  UI refuses to serve. This is your "someone walked up to my unlocked
-  laptop" gate.
+  - The door: no page opens without it.
+  - The signing key's files.
+  - The vault key (section 5).
 
-RATE LIMITING
-  5 wrong attempts -> 30-second lockout.
-  Continued failures -> exponential backoff (1 min, 2 min, ...).
-  3 lockout cycles in an hour -> an alert event in your chain.
+HOW IT IS KEPT
+  HOM3 stores only an Argon2id hash of it, in data/logbook.db.
 
-LOSS CONSEQUENCES
-  Forgotten PIN: reset via the master mnemonic (Layer 0) or a 3-of-5
-  Shamir reconstruction. No PIN-recovery email, no "forgot password"
-  link. Sovereignty means the escape hatch is your cold paper.
+WRONG TRIES
+  After five wrong tries HOM3 waits 30 seconds, and twice as long after
+  every further one, up to an hour.
 
-ROTATION
-  Run `python scripts/setup_pin.py --change home` any time. Old PIN
-  required to change. After a successful change, the old PIN no
-  longer works.
+TO CHANGE IT
+  Settings > OFFICE PIN. The keys it locks move to the new PIN with it.
+  At a terminal:  python scripts/setup_pin.py --change
 
-PIN SELECTION GUIDANCE
-  - Long > complex. A four-word passphrase from your head is stronger
-    than "P@ssw0rd!" with the same characters.
-  - Don't reuse this PIN anywhere else.
-  - Don't write it down unless you have a sealed-paper system you
-    trust (the Shamir custody discipline can absorb a PIN paper too).
+IF YOU FORGET IT
+  There is no reset e-mail. Your 24 words set a new one:
+    python scripts/setup_pin.py --reset-with-master
+    python scripts/setup_keys.py --recover --shamir-mode none
+  The first gives the door a new PIN. The second makes the signing key's
+  files again under it. The vault key stays locked under the forgotten
+  PIN, and with it the secrets in the vault and the pictures, sound and
+  video in the Library. To use the vault again:
+    1. Stop HOM3 and copy the data folder to a safe place. If the old PIN
+       comes back to you, that copy still opens with it.
+    2. Start HOM3 and delete the old secrets in Settings > SECRETS VAULT.
+    3. Stop HOM3 and move vault-0-v1.enc and vault-0-v1.salt out of the
+       folder data/keys.
+    4. Start HOM3 and sign in. It makes a new vault key. Add your secrets
+       again.
+
+OTHER PINS
+  - A key made at a terminal has the PIN you gave it there. If it is not
+    the office PIN, HOM3 asks for it when it needs to sign.
+  - Rooms such as Library, Vault and Comms can have a PIN of their own:
+    Settings > PER-ROOM PIN. They close a room. They encrypt nothing.
 
 ================================================================
-LAYER 2b -- PIN: room:office  (set with setup_pin.py)
+5. THE VAULT KEY (file on this machine, locked by the office PIN)
 ================================================================
 
 WHAT IT IS
-  A second PIN, independent of the `home` PIN, scoped to the Office
-  room specifically. Different Argon2id hash, different rate limit
-  counter.
+  A random key that encrypts every secret you store in Settings > SECRETS
+  VAULT, and the pictures, sound and video you put in the Library.
 
 WHERE IT LIVES
-  Same as the `home` PIN -- Argon2id hash + salt in pin_records, the
-  PIN itself only in your head.
+  data/keys/vault-0-v1.enc and .salt, locked by your office PIN. The
+  secrets are in data/secrets.db.
 
-WHAT IT LOCKS
-  Destructive Office-room actions:
-    - Kill switch (graceful + hard)
-    - Settings changes
-    - Secret rotation, deletion, reveal
-    - Manual trade resolution
-
-  Even if someone got past your `home` PIN (or you left it unlocked),
-  they still need this one to do anything that mutates the system.
-
-RATE LIMITING
-  Same as the `home` PIN, but an independent counter. Lockout on
-  `home` doesn't lock `room:office` and vice versa.
-
-LOSS CONSEQUENCES
-  Same recovery path as the `home` PIN: master mnemonic.
-
-PIN SELECTION
-  Should be DIFFERENT from your `home` PIN. The whole point of two
-  scopes is that compromise of one doesn't compromise the other.
+IF YOU LOSE IT
+  What it locked cannot be opened again. A backup of the data folder
+  has both the key and the secrets, and opens with the PIN you had then.
 
 ================================================================
-LAYER 3 -- SECRETS VAULT MASTER KEY (.env file)
+6. AI PROVIDER KEYS (.env, plain text)
 ================================================================
 
-WHAT IT IS
-  The AES-256-GCM key used to encrypt the contents of data/secrets.db
-  (the secrets vault).
-
-WHERE IT LIVES
-  In .env at the HOM3 folder root (a text file), generated on first
-  run from strong local randomness.
-
-WHAT IT LOCKS
-  The plaintext of every secret you've stored in the vault (API keys,
-  passwords, etc). Without .env, secrets.db is encrypted blobs.
-
-LOSS CONSEQUENCES
-  Lose .env -> all stored secrets become unrecoverable. HOM3
-  continues to function, but you'll need to re-add each secret.
-
-ROTATION
-  Vault master-key rotation is not yet included. When added, it ships
-  as a key-derivation upgrade path.
-
-BACKUP DISCIPLINE
-  Back up .env to sealed paper or encrypted offline storage. Treat
-  it with the same care as the BIP39 mnemonic, scaled to what it
-  unlocks (which is much less -- only your stored secrets, not the
-  whole sovereignty chain).
+  Keys you type on HOM3's first page are saved in the file .env in the
+  HOM3 folder, in plain text, so that HOM3 can use them at start. Anyone
+  who can read your files can read them. HOM3's own backups in
+  data/backups hold copies of .env too. Leave the keys out if that does not
+  suit you, and revoke them at the provider if the machine is lost.
 
 ================================================================
-FUTURE LAYERS (reserved, not yet active)
+7. BACKUPS
 ================================================================
 
-The architecture reserves further layers:
+  THE DATA FOLDER
+    Stop HOM3 and copy the data folder. That is everything HOM3 records.
+    Add .env if you use it.
 
-  - Vault hardware-wallet PIN (future) -- gate for connecting to
-    hardware signing devices
-  - Mesh radio key (future) -- separate key for LoRa peer auth
-  - Inheritance key / dead-chain detection (future)
+  THE RECOVERY BLOB
+    Security room: one file with HOM3's records, settings and locked keys,
+    encrypted with a passphrase you choose there. It is not your PIN: note
+    a hint for both. Pictures, sound, video and .env are not in it.
+    Restoring unpacks it in data/restore_staged/ and you move the files
+    into place.
 
-Each future layer follows the same discipline: rate-limited, scoped,
-master-mnemonic recoverable, never stored in plaintext.
-
-================================================================
-SUMMARY TABLE
-================================================================
-
-  Layer  Name              Lives in             Locks
-  -----  ----------------- -------------------- ----------------------
-  0      Master mnemonic   Paper (your safe)    Everything
-  0b     Shamir shares     Paper (custody)      Recovery of master
-  1      Device sub-key    data/ (.enc + .salt) Chain signing, device 0
-  2      PIN: home         Your head            Front-door UI access
-  2b     PIN: room:office  Your head            Destructive actions
-  3      Vault key (.env)  HOM3 folder root     Secrets vault
+  Keep every copy as private as the machine itself.
 
 ================================================================
-ANNOTATIONS -- operator notes
+SUMMARY
+================================================================
+
+  Secret             Lives                      Opens or rebuilds
+  -----------------  -------------------------  ----------------------
+  24 words           paper                      the signing key
+  Shamir shares      paper, five places         the 24 words' key
+  Signing key        data/device-0-*            signs the logbook
+  Office PIN         your head                  door, signing key, vault
+  Vault key          data/keys/                 secrets, Library media
+  AI provider keys   .env, plain text           those providers
+  Blob passphrase    your head or paper         the recovery blob
+
+================================================================
+MY NOTES
 ================================================================
 
 Date of ceremony:     ____________________________________
 
-Master mnemonic location:
+Device pubkey (first 16 characters):  ____________________
+
+24 words are kept at:
   ______________________________________________________
 
-Shamir share 1 location:
-  ______________________________________________________
-Shamir share 2 location:
-  ______________________________________________________
-Shamir share 3 location:
-  ______________________________________________________
-Shamir share 4 location:
-  ______________________________________________________
-Shamir share 5 location:
+Shamir share 1:  ______________________________________
+Shamir share 2:  ______________________________________
+Shamir share 3:  ______________________________________
+Shamir share 4:  ______________________________________
+Shamir share 5:  ______________________________________
+
+Office PIN -- hint only (NOT the PIN):
   ______________________________________________________
 
-PIN: home -- hint only (NOT the PIN):
+Recovery blob is kept at:
   ______________________________________________________
 
-PIN: room:office -- hint only (NOT the PIN):
+Recovery blob passphrase -- hint only:
   ______________________________________________________
 
-Vault master key (.env) backup location:
-  ______________________________________________________
-
-Operator signature:    ____________________________________
-
-================================================================
-END OF DOCUMENT
-================================================================
+Signature:            ____________________________________

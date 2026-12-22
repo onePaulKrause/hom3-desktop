@@ -1,5 +1,5 @@
 """
-home2d: the standalone celestial-witness verifier source.
+The standalone celestial-witness verifier source.
 
 This string is the executable twin of CELESTIAL_WITNESS_VERIFICATION.md.
 It embeds into proof-export packages so a recipient can independently
@@ -19,7 +19,9 @@ Standalone celestial-witness verifier (no HOME app code required).
 
 Recomputes the celestial witness on an event from its claimed timestamp
 (+ latitude if the witness is location-bound) and checks it matches. A
-backdated/time-tampered event fails: the recomputed sky won't match.
+match shows the witness agrees with the claimed time. It does not show
+when the event was made: whoever signed can compute the sky for any time,
+so this is not evidence against backdating (the Bitcoin anchor is).
 
 Requires: Python 3.10+, `skyfield`, and de440s.bsp (JPL ephemeris) in the
 same directory or passed via --ephemeris.
@@ -40,7 +42,7 @@ PLABEL = {"mercury": "mercury", "venus": "venus", "mars": "mars",
           "jupiter barycenter": "jupiter", "saturn barycenter": "saturn"}
 
 def rnd(v):
-    # homev2g: mirror of celestial_witness._round — canonical int scaler.
+    # Mirror of celestial_witness._round — canonical int scaler.
     # Stored values are scaled ints; recomputed floats scale to the same
     # units; ints pass through. Exact integer comparison, no float drift.
     if isinstance(v, bool):

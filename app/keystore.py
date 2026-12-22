@@ -1,11 +1,11 @@
 """
 KeyStore — PIN-derived at-rest encryption for the device sub-key(s).
 
-Cross-platform, OS-vendor-independent. Replaces the Sprint 1 design that
-used Windows Credential Manager / DPAPI, per Overwatch patch 2026-05-21.
+Cross-platform, OS-vendor-independent: no Windows Credential Manager or
+DPAPI.
 
 Sovereignty principle (the boat scenario):
-    If H2 is reformatted to Ubuntu mid-voyage, the encrypted device
+    If the machine is reformatted to another OS mid-voyage, the encrypted device
     sub-key file from the Windows install can be carried to the new
     OS install and unlocked with the same Home PIN.
 
@@ -16,8 +16,7 @@ Architecture:
                  AES-256-GCM(at-rest_key, device_sub_key) -> .enc file
              Cross-platform; one file per (device_index, purpose).
     Layer 2: PIN — same PIN protects the at-rest key. They are ONE
-             password, not two. Overwatch's patch collapsed the
-             previously-separate concern.
+             password, not two.
 
 Files written (in `data/` by default):
 
@@ -47,8 +46,7 @@ File format for .enc (binary, self-describing):
 
 The header includes the salt for self-contained portability — an
 operator who only has the .enc file (lost the .salt) can still unlock
-with the PIN. The separate .salt file is operational convenience and
-the Overwatch patch's explicit "stored alongside" requirement.
+with the PIN. The separate .salt file is operational convenience.
 
 Memory hygiene:
     Python bytes are immutable, so true zero-on-free isn't possible
@@ -236,7 +234,7 @@ class FileKeyStore:
                 pass
             os.replace(tmp_enc, enc_path)
 
-            # Salt also written separately (Overwatch patch §2)
+            # Salt also written separately
             tmp_salt = salt_path.with_suffix(salt_path.suffix + ".tmp")
             tmp_salt.write_bytes(salt)
             try:
@@ -275,7 +273,8 @@ class FileKeyStore:
                 raise KeyStoreBadPinError(
                     "PIN did not decrypt the key file. If you're sure "
                     "the PIN is correct, the file may be corrupted; "
-                    "recover from a Shamir share quorum via rotate_keys.py."
+                    "make the key again from your 24 words or your shares with "
+                    "scripts/setup_keys.py --recover."
                 ) from exc
         finally:
             at_rest_key = b"\x00" * len(at_rest_key)

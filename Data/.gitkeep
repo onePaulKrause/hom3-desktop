@@ -1,7 +1,0 @@
-This directory is created empty in fresh installs.
-After ceremony, it will contain:
-  - device-0-0-v1.enc    (encrypted device sub-key — needs PIN to unlock)
-  - device-0-0-v1.salt   (Argon2id salt, not secret)
-  - ops.db, arena.db, vc.db, secrets.db, logbook.db
-  - backups/ (auto + manual snapshots)
-  - key-archive/ (old keys awaiting burn_old_keys.py)

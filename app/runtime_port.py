@@ -1,7 +1,7 @@
 """
 Runtime port management.
 
-home0h: per operator request, the listen port rotates per launch by default.
+The listen port rotates per launch by default.
 A static port at 8888 is an attack vector against screen-share / screenshot
 leak — a friend sees the port, the port stays the same next session, the
 leaked attack surface persists.
@@ -122,6 +122,57 @@ def read_port_file() -> int | None:
         return int(path.read_text().strip())
     except (ValueError, OSError):
         return None
+
+
+def _hom3_answers(port: int) -> bool | None:
+    """True: a HOM3 answers on this port of this machine. False: something
+    else does. None: nothing does (yet)."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=2) as s:
+            s.settimeout(5)
+            s.sendall(b"GET /api/version HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+            got = b""
+            while len(got) < 65536:
+                part = s.recv(4096)
+                if not part:
+                    break
+                got += part
+    except OSError:
+        return None
+    return b'"version":"hom3' in got.replace(b" ", b"")
+
+
+def already_running(fresh_seconds: float = 30.0) -> int | None:
+    """The port of the HOM3 that already runs on this data folder, or None.
+
+    A start writes the port file and its end removes it. When the file is
+    there and HOM3 answers on that port, that is the one. When the file is
+    only seconds old and nothing answers yet, another start is probably
+    under way (a second double-click): it gets until fresh_seconds after
+    the file was written."""
+    import sys
+    import time
+    port = read_port_file()
+    if port is None:
+        return None
+    try:
+        end = min(_port_file_path().stat().st_mtime, time.time()) + fresh_seconds
+    except OSError:
+        return None
+    told = False
+    while True:
+        answer = _hom3_answers(port)
+        if answer is not None:
+            return port if answer else None
+        if time.time() >= end:
+            return None
+        if not told:
+            print("HOM3 was started a moment ago; waiting for it to answer (half a minute at most)...",
+                  file=sys.stderr, flush=True)
+            told = True
+        time.sleep(0.5)
+        if read_port_file() != port:            # that start ended
+            return None
 
 
 def clear_port_file() -> None:

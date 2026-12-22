@@ -1,4 +1,4 @@
-/* HOM3 v4j -- Charthouse memory console. Vanilla, fetch-based. ASCII. */
+/* Charthouse memory console. Vanilla, fetch-based. ASCII. */
 (function () {
   "use strict";
   var root = document.getElementById("hom3-charthouse");
@@ -6,11 +6,7 @@
   root.setAttribute("data-wired", "1");
 
   function $(id) { return document.getElementById(id); }
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>]/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c];
-    });
-  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"'`]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;"}[c]; }); }
   function j(url, body) {
     return fetch(url, {
       method: "POST", headers: { "Content-Type": "application/json" },

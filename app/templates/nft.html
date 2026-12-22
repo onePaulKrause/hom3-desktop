@@ -6,7 +6,7 @@
     <h2 style="margin:0;font-size:15px;letter-spacing:.08em;">NFT LIBRARY — view-only, your chains</h2>
     <button class="lb-btn" onclick="toggleLitePanel()" style="padding:4px 12px;cursor:pointer;">Lite</button>
   </div>
-  <div style="font:11px monospace;opacity:.65;margin-top:4px;">HOME holds no keys and signs nothing — this is a gallery, not a wallet. RPCs are config (data/nft_settings.json: your node, a public RPC, or a keyed endpoint via env-var name) and every one is disclosed in Security → declared egress. Airgap ON pauses lookups; the saved gallery still renders.</div>
+  <div style="font:11px monospace;opacity:.65;margin-top:4px;">HOM3 holds no keys and signs nothing — this is a gallery, not a wallet. RPCs are config (data/nft_settings.json: your node, a public RPC, or a keyed endpoint via env-var name) and every one is disclosed in Security → declared egress. Airgap ON pauses lookups; the saved gallery still renders.</div>
   <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;font:12px monospace;align-items:center;">
     <select id="nft-chain" style="background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;"><option value="ethereum">Ethereum</option><option value="polygon">Polygon</option></select>
     <input id="nft-contract" placeholder="contract 0x…" style="flex:2;min-width:220px;background:#0a0f0d;color:#9fc7b0;border:1px solid #2e4d3c;padding:4px 8px;">
@@ -20,14 +20,14 @@
 async function nftLoad(){
   var d = await (await fetch('/api/nft/library',{credentials:'same-origin'})).json();
   var g = document.getElementById('nft-grid');
-  if(!d.items.length){ g.innerHTML='<div style="font:12px monospace;opacity:.6;">gallery is empty — add by contract + token id (wallet auto-discovery is queued; manual add always works)</div>'; return; }
+  if(!d.items.length){ g.innerHTML='<div style="font:12px monospace;opacity:.6;">gallery is empty — add by contract + token id</div>'; return; }
   g.innerHTML = d.items.map(function(i){
     return '<div style="border:1px solid #2e4d3c;border-radius:8px;overflow:hidden;background:#000;">'
-      + (i.image? '<img src="'+i.image+'" style="width:100%;aspect-ratio:1;object-fit:cover;" loading="lazy">' : '<div style="width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:11px monospace;opacity:.5;">no image</div>')
+      + (i.image? '<img src="'+H3U(i.image)+'" style="width:100%;aspect-ratio:1;object-fit:cover;" loading="lazy">' : '<div style="width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:11px monospace;opacity:.5;">no image</div>')
       + '<div style="padding:6px 8px;font:11px monospace;">'
-      + '<div style="color:#9fc7b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+(i.name||('#'+i.token_id))+'</div>'
-      + '<div style="opacity:.5;">'+i.chain+' · #'+i.token_id+'</div>'
-      + '<button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;margin-top:4px;" onclick="nftRm(\''+i.chain+'\',\''+i.contract+'\','+i.token_id+')">remove</button>'
+      + '<div style="color:#9fc7b0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+(H3E(i.name || "")||('#'+H3E(i.token_id)))+'</div>'
+      + '<div style="opacity:.5;">'+H3E(i.chain)+' \u00b7 #'+H3E(i.token_id)+'</div>'
+      + '<button class="lb-btn" style="padding:1px 8px;cursor:pointer;font-size:10px;margin-top:4px;" onclick="nftRm(\''+H3J(i.chain)+'\',\''+H3J(i.contract)+'\','+H3J(i.token_id)+')">remove</button>'
       + '</div></div>';
   }).join('');
 }

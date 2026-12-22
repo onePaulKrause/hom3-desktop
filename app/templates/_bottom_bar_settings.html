@@ -1,0 +1,100 @@
+{# BOTTOM BAR settings widget. Included by settings.html (BOTTOM BAR
+   tile). Picks which pages sit on the phone/deck bottom bar, per theme.
+   Plain markup on purpose -- the HOM3OS native front end draws this.
+   Server data is rendered via DOM nodes and textContent, never innerHTML. #}
+<div id="bb-root" style="max-width:760px;">
+  <div style="opacity:.7;margin-bottom:6px;">
+    The buttons on the bottom bar of the phone and deck layout, left to
+    right. Up to six. Each theme keeps its own bar; this edits the theme
+    you are on now. On a PC the bar shows when the window is narrow. Your
+    header tabs are not affected.
+  </div>
+  <div id="bb-theme" style="margin-bottom:6px;font-size:12px;"></div>
+  <div id="bb-slots" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;">
+    <button type="button" class="set-in" style="cursor:pointer;" onclick="bbSave('theme')">save for this theme</button>
+    <button type="button" class="set-in" style="cursor:pointer;" onclick="bbSave('all')">save for every theme</button>
+    <button type="button" class="set-in" style="cursor:pointer;opacity:.75;" onclick="bbReset('theme')">reset this theme</button>
+    <button type="button" class="set-in" style="cursor:pointer;opacity:.75;" onclick="bbReset('all')">reset every theme</button>
+    <span id="bb-msg" style="font-size:11px;color:var(--ink-dim);"></span>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  var catalog = [], max = 6;
+  function $(id){ return document.getElementById(id); }
+  /* theme colors, so the note reads on the light theme too: the accent
+     for "saved", plain bold ink for a refusal */
+  function msg(t, ok){
+    var m = $('bb-msg');
+    m.style.color = ok ? 'var(--accent)' : 'var(--ink)';
+    m.style.fontWeight = ok ? '400' : '700';
+    m.textContent = t || '';
+  }
+
+  function draw(d){
+    catalog = d.catalog || catalog; max = d.max || max;
+    var names = {};
+    catalog.forEach(function(c){ names[c.id] = c.name; });
+    var def = (d['default'] || []).map(function(i){ return names[i] || i; }).join(', ');
+    $('bb-theme').textContent = 'Theme: ' + String(d.theme || '').toUpperCase() +
+      (d.custom ? ' -- your own bar' : ' -- default bar') + '. Default here: ' + def + '.';
+    var box = $('bb-slots'); box.textContent = '';
+    for(var i = 0; i < max; i++){
+      var sel = document.createElement('select');
+      sel.className = 'set-in'; sel.setAttribute('data-slot', String(i));
+      sel.setAttribute('aria-label', 'bar button ' + (i + 1));
+      var none = document.createElement('option'); none.value = ''; none.textContent = '(empty)';
+      sel.appendChild(none);
+      catalog.forEach(function(c){
+        var o = document.createElement('option'); o.value = c.id; o.textContent = c.name;
+        sel.appendChild(o);
+      });
+      sel.value = (d.items || [])[i] || '';
+      box.appendChild(sel);
+    }
+  }
+
+  function picked(){
+    var out = [], sels = $('bb-slots').querySelectorAll('select');
+    for(var i = 0; i < sels.length; i++){ if(sels[i].value && out.indexOf(sels[i].value) < 0) out.push(sels[i].value); }
+    return out;
+  }
+
+  function refreshBar(){
+    try{ if(window.H3 && window.H3.nav && window.H3.nav.refresh) window.H3.nav.refresh(); }catch(e){}
+  }
+
+  async function post(url, body, okText){
+    try{
+      var r = await fetch(url, {method:'POST', credentials:'same-origin', cache:'no-store',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      var d = await r.json().catch(function(){ return {}; });
+      if(!r.ok || !d.ok){ msg(d.error || d.detail || 'not saved'); return; }
+      draw(d); msg(okText, true); refreshBar();
+    }catch(e){ msg('request failed; not saved'); }
+  }
+
+  window.bbSave = function(scope){
+    var items = picked();
+    if(!items.length){ msg('pick at least one page'); return; }
+    post('/api/ui/bottom_bar', {items:items, scope:scope},
+         scope === 'all' ? 'saved for every theme' : 'saved for this theme');
+  };
+  window.bbReset = function(scope){
+    scope = scope === 'all' ? 'all' : 'theme';
+    post('/api/ui/bottom_bar/reset', {scope:scope},
+         scope === 'all' ? 'every theme is back to its default bar' : 'back to the default bar for this theme');
+  };
+
+  (async function(){
+    try{
+      var r = await fetch('/api/ui/bottom_bar', {credentials:'same-origin', cache:'no-store'});
+      var d = await r.json();
+      if(!r.ok || !d.ok){ msg(d.error || d.detail || 'could not load the bar'); return; }
+      draw(d);
+    }catch(e){ msg('could not load the bar'); }
+  })();
+})();
+</script>

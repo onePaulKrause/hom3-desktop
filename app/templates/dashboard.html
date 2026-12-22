@@ -11,7 +11,7 @@
     }).catch(function(){});
     </script>
 
-        <!-- home3h: First Mate cyber-head launch card (the flier's card) -->
+        <!-- First Mate cyber-head launch card (the flier's card) -->
         <section class="tile span-12" id="firstmate-card" style="display:none;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
                 <div style="display:flex; align-items:center; gap:14px;">
@@ -37,7 +37,7 @@
             try {
                 const r = await fetch('/api/firstmate/status', { credentials:'same-origin' });
                 await r.json();
-                // homev2b: B-track has no tiers — no GPU copy, no autolaunch
+                // One tier: the face in the browser
                 // copy. The avatar is the avatar.
                 document.getElementById('firstmate-status').textContent = '';
             } catch(e){}
@@ -45,7 +45,7 @@
 
         </script>
 
-        <!-- PREFLIGHT BANNER (home0c)
+        <!-- PREFLIGHT BANNER
              Reflects pre-ceremony / pre-unlock state.  Polls /api/preflight
              every 10s.  Self-hiding when stage == 'operational' so it never
              clutters the post-ceremony UI. -->
@@ -70,12 +70,12 @@
                             'ready-for-unlock':   { bg: '#1a1a2e', fg: '#b3b3ff', label: 'READY — UNLOCK BELOW' },
                         }[p.stage] || { bg: '#222', fg: '#ddd', label: p.stage };
                         el.innerHTML =
-                            '<div style="padding: 10px 14px; background: ' + tone.bg +
-                            '; color: ' + tone.fg +
+                            '<div style="padding: 10px 14px; background: ' + H3E(tone.bg) +
+                            '; color: ' + H3E(tone.fg) +
                             '; border-radius: 4px; font-family: monospace; display: flex;' +
                             ' justify-content: space-between; align-items: center;">' +
-                              '<span><b>' + tone.label + '</b> &nbsp; ' + (p.next_step || '') + '</span>' +
-                              '<span style="opacity: 0.6; font-size: 0.85em;">' + p.version + '</span>' +
+                              '<span><b>' + H3E(tone.label) + '</b> &nbsp; ' + (H3E(p.next_step || "") || '') + '</span>' +
+                              '<span style="opacity: 0.6; font-size: 0.85em;">' + H3E(p.version) + '</span>' +
                             '</div>';
                         el.style.display = 'block';
                     } catch (e) { /* offline / starting up — show nothing */ }
@@ -97,18 +97,12 @@
             {% include "_vitals.html" %}
         </section>
 
-        <!-- home0b: LOGBOOK SHELF — signed event chain.
+        <!-- LOGBOOK SHELF — signed event chain.
              Lives directly under Vitals per Home strategic agent direction. -->
         <section class="tile span-12 logbook"
                  hx-get="/partials/logbook_shelf" hx-trigger="every 30s" hx-swap="innerHTML">
             {% include "_logbook_shelf.html" %}
         </section>
-
-        <!-- home3o: Trusted Nodes / Vault / Comms / Library tiles removed
-             from the dashboard — each has its own dedicated tab. They were
-             display-only duplicates (the vault tile especially read as a
-             gated surface when it wasn't). Use the Vault / Comms / Library /
-             Trade tabs for those. -->
 
         <section class="tile span-12 chat-tile">
             <div class="tile-head">
@@ -134,7 +128,7 @@
             </form>
         </section>
 
-        <!-- home3m: COMMAND / TRIAGE panel (C3) -->
+        <!-- COMMAND / TRIAGE panel (C3) -->
         <section class="tile span-12" id="command-tile">
             <div class="tile-head">
                 <h2>COMMAND · TRIAGE
@@ -216,14 +210,14 @@
                     method:'POST', headers:{'Content-Type':'application/json'},
                     body: JSON.stringify({ verb:v, params }), credentials:'same-origin' });
                 const d = await r.json();
-                if (!r.ok) { out.innerHTML = '<span style="color:#d4c879;">'+(d.detail||'refused')+'</span>'; return; }
+                if (!r.ok) { out.innerHTML = '<span style="color:#d4c879;">'+(H3E(d.detail || "")||'refused')+'</span>'; return; }
                 if (d.commit) {
-                    out.innerHTML = '<span style="color:#cabf8a;">→ routes to '+d.gated_entry+' — commit it in its room (the gate fires there).</span>';
+                    out.innerHTML = '<span style="color:#cabf8a;">\u2192 routes to '+H3E(d.gated_entry)+' \u2014 commit it in its room (the gate fires there).</span>';
                 } else {
                     const ex = d.execution || {};
                     out.innerHTML = ex.ok
-                        ? '<span style="color:#5a9;">✓ '+v+' done'+(ex.draft_id?(' (draft #'+ex.draft_id+')'):(ex.artifact_id?(' ('+ex.artifact_id+')'):''))+'</span>'
-                        : '<span style="color:#c77;">'+(ex.error||'failed')+'</span>';
+                        ? '<span style="color:#5a9;">\u2713 '+H3E(v)+' done'+(ex.draft_id?(' (draft #'+H3E(ex.draft_id)+')'):(ex.artifact_id?(' ('+H3E(ex.artifact_id)+')'):''))+'</span>'
+                        : '<span style="color:#c77;">'+(H3E(ex.error || "")||'failed')+'</span>';
                     cmdLoadDrafts();
                 }
             } catch(e){ out.textContent = 'error: '+e.message; }
@@ -235,7 +229,7 @@
                 const box = document.getElementById('cmd-drafts');
                 if (!(d.drafts||[]).length) { box.textContent = ''; return; }
                 box.innerHTML = '<b>Drafts awaiting your commit:</b> ' +
-                    d.drafts.map(x => x.kind+' #'+x.id+' ('+x.origin+')').join(' · ');
+                    H3E(d.drafts.map(x => x.kind+' #'+x.id+' ('+x.origin+')').join(' \u00b7 '));
             } catch(e){}
         }
         </script>
@@ -250,13 +244,12 @@
             <div class="tile-head">
                 <h2>SLIPPAGE VALIDATION
                     <span class="info-icon" onclick="toggleInfo('slippage')">i</span></h2>
-                <span class="tile-sub">UniV3 -- Phase 0 gate</span>
+                <span class="tile-sub">Uniswap V3 pools, read from public chain nodes</span>
             </div>
             <div id="info-slippage" class="info-pop">
-                Validates that a Uniswap-V3 swap's expected slippage stays within bounds
-                before any strategy is allowed to proceed — the "Phase 0 gate" is the
-                first safety check a trade idea must pass. Run it to see the current
-                slippage estimate for the configured pair.
+                Compares HOM3's own estimate of a small swap with what the pool's
+                on-chain quoter answers, for every pool Arbie watches. More than 1%
+                apart counts as a failure. Run it to see how far apart they are.
             </div>
             <div id="validation-panel">
                 <div class="validation-controls">
@@ -267,24 +260,23 @@
             </div>
         </section>
 
-        <!-- v12: ARENA -- Paul vs Arbie ROI scoreboard -->
+        <!-- ARENA -- Trader vs Paulie ROI scoreboard -->
         <section class="tile span-12 arena-tile"
                  hx-get="/partials/arena_dashboard_tile" hx-trigger="load, every 30s" hx-swap="innerHTML">
             <div class="tile-head">
-                <h2>ARENA -- TRADER vs ARBIE
+                <h2>ARENA -- TRADER vs PAULIE
                     <span class="info-icon" onclick="toggleInfo('arena')">i</span></h2>
-                <span class="tile-sub">shadow-mode head-to-head -- $1K bankroll each</span>
+                <span class="tile-sub">paper money, live prices -- $1K bankroll each</span>
             </div>
             <div id="info-arena" class="info-pop">
-                Two trading agents (Trader and Arbie) run head-to-head in SHADOW MODE —
-                they make calls against live Polymarket prices with a notional $1K
-                bankroll each, but place no real money. It's a live scoreboard of which
-                strategy would be winning, with zero financial risk.
+                Two paper accounts side by side: Trader, whose picks you make, and
+                Paulie, whose picks HOM3 makes. Both use live Polymarket prices and a
+                notional $1K each. No real money is placed.
             </div>
             <div class="empty">loading scoreboard...</div>
         </section>
 
-        <!-- v11: POLYMARKET tile (where backup used to live) -->
+        <!-- POLYMARKET tile (where backup used to live) -->
         <section class="tile span-12 polymarket-tile"
                  hx-get="/partials/polymarket_tile" hx-trigger="load, every 60s" hx-swap="innerHTML">
             <div class="tile-head">
@@ -356,23 +348,23 @@
             </div>
         </section>
 
-        <!-- v10: BACKUP STATUS -- moved to BOTTOM per v11 spec -->
+        <!-- BACKUP STATUS -->
         <section class="tile span-12 backup-tile">
             <div class="tile-head">
                 <h2>BACKUP &amp; RESTORE</h2>
-                <span class="tile-sub">v15: 4 db files + .env per snapshot · auto every 24h · external HDD mirror on demand</span>
+                <span class="tile-sub">5 database files + .env per snapshot · at every start and every 24h · your locked keys are not in it: Security &gt; RECOVERY BLOB has them</span>
             </div>
             <div id="backup-panel">
                 <div class="backup-status-row" id="backup-status">loading...</div>
                 <div class="backup-actions">
-                    <input type="text" id="backup-label" placeholder="optional label (e.g. before-arby-redesign)" maxlength="40">
+                    <input type="text" id="backup-label" placeholder="optional label (e.g. before-update)" maxlength="40">
                     <button class="backup-btn primary" onclick="backupNow(event)">&#x25B8; BACKUP NOW</button>
                     <button class="backup-btn" onclick="toggleBackupList()">&#x25B8; BROWSE BACKUPS</button>
                 </div>
                 <div class="backup-actions" style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);">
                     <input type="text" id="mirror-path" placeholder="external drive path (e.g. D:\hom3-backups)" maxlength="200" style="flex: 2;">
                     <button class="backup-btn" onclick="saveMirrorPath()">SAVE PATH</button>
-                    <button class="backup-btn primary" onclick="mirrorNow(event)" style="border-color: var(--ok); color: var(--ok);">&#x25B8; MIRROR TO EXTERNAL</button>
+                    <button class="backup-btn" onclick="mirrorNow(event)" style="border-color: var(--ok); color: var(--ok);">&#x25B8; MIRROR TO EXTERNAL</button>
                 </div>
                 <div id="backup-list" class="backup-list hidden"></div>
             </div>

@@ -1,0 +1,88 @@
+{# Sealed messages and contact cards. Included by comms.html, above
+   Compose. Says, in the server's words (app/sealed_comms.py), what this
+   device does with messages, and (app/at_rest.py) how it keeps
+   them on its own disk; makes this device's contact card; reads a
+   peer's card, shows what it says, and adds it to the trust ring once the
+   operator has compared the identity. Plain markup on purpose -- the
+   HOM3OS native front end draws this. All server data is rendered via
+   textContent, never innerHTML. #}
+<style>
+    /* this section only: fields keep inside their box, and the long hex lines break (phone widths) */
+    #sc-root input, #sc-root textarea, #sc-root select { box-sizing: border-box; max-width: 100%; }
+    #sc-root .listing-row > div:first-child { min-width: 0; flex: 1 1 auto; }
+    #sc-root .listing-row > .meta { flex: 0 1 auto; max-width: 40%; text-align: right; }
+    #sc-root .pubkey, #sc-root .sc-at { word-break: break-all; }
+    #sc-root .sc-how { overflow-wrap: anywhere; }
+</style>
+<div class="transport-section" id="sc-root" style="border-left: 3px solid #79e08f;">
+    <div class="head">
+        <h2>Sealed messages and contact cards</h2>
+        <span class="status-chip status-functional" id="sc-chip">checking</span>
+    </div>
+    <div class="body">
+        <div id="sc-device" style="font-size:12px; color:var(--ink);">checking...</div>
+        <div id="sc-identity" style="display:none; font:11px monospace; color:var(--ink-dim); margin-top:6px; word-break:break-all;"></div>
+        <div id="sc-home-root" style="display:none; font:11px monospace; color:var(--ink-dim); margin-top:2px; word-break:break-all;"></div>
+        <div id="sc-waiting" style="display:none; font-size:12px; color:#d4c879; margin-top:6px;"></div>
+        <div id="sc-at-rest" style="display:none; font-size:11px; margin-top:6px;"></div>
+        <div id="sc-back" style="display:none; font-size:11px; color:var(--ink-dim); margin-top:6px;">
+            Before a rollback to a version of HOM3 from before messages were sealed at rest (it cannot open
+            them, and shows "[sealed at rest: ...]" in their place): put them back readable on this disk.
+            Nothing is sealed again until you press "seal them again".
+            <div style="margin-top:4px;">
+                <button type="button" class="lb-btn" id="sc-open-all" onclick="scAtRest(true)"
+                        style="font-size:11px; padding:4px 10px; cursor:pointer;">open every message back (for a rollback)</button>
+                <button type="button" class="lb-btn" id="sc-seal-again" onclick="scAtRest(false)"
+                        style="font-size:11px; padding:4px 10px; cursor:pointer;">seal them again</button>
+                <span id="sc-back-msg" style="margin-left:10px;"></span>
+            </div>
+        </div>
+        <div style="font-size:11px; color:var(--ink-dim); margin-top:8px;">
+            A message to a peer whose contact card is here is sealed to that peer's device
+            (ML-KEM-1024 with P-384) and signed with both of this device's keys (Ed25519 and
+            ML-DSA-87). To a peer without a card it is signed and travels readable; each list
+            below says which. A seal hides what a message says. It does not hide that one was
+            sent, when, how long it is, or between which two devices.
+        </div>
+
+        <div class="send-form">
+            <div style="font-size:12px; margin-bottom:6px;"><strong>This device's contact card</strong></div>
+            <div style="font-size:11px; color:var(--ink-dim); margin-bottom:6px;">
+                What a peer needs to check this device's two signatures and to seal messages to
+                it: public keys only. Give them the file by any channel. Then read them the
+                identity above; they compare it with the one their screen shows before they add it.
+            </div>
+            <input id="sc-my-name" type="text" maxlength="64" placeholder="the name on the card (who this device is to them)">
+            <input id="sc-my-url" type="text" maxlength="300" placeholder="where this device takes messages: https://.../api/comms/gateway/receive (or leave empty)">
+            <button type="button" id="sc-my-btn" onclick="scMyCard()">make my contact card</button>
+            <span id="sc-my-msg" style="margin-left:10px; font-size:11px;"></span>
+        </div>
+
+        <div class="send-form">
+            <div style="font-size:12px; margin-bottom:6px;"><strong>Add a peer's contact card</strong></div>
+            <input id="sc-file" type="file" accept=".json,application/json">
+            <textarea id="sc-card" rows="3" placeholder="pick the card file above, or paste its text here"></textarea>
+            <button type="button" onclick="scCheck()">check this card</button>
+            <span id="sc-check-msg" style="margin-left:10px; font-size:11px;"></span>
+            <div id="sc-checked" style="display:none; margin-top:10px; border-top:1px solid var(--rule-dim); padding-top:10px;">
+                <div id="sc-c-lines" style="font:11px monospace; word-break:break-all;"></div>
+                <div style="font-size:11px; color:#d4c879; margin:8px 0;">
+                    Anyone can make a card with any name on it. Compare the identity above with
+                    the one your peer reads from their own screen (by voice, or in person). Add
+                    the card only if they are the same.
+                </div>
+                <input id="sc-c-name" type="text" maxlength="64" placeholder="the name to keep this peer under">
+                <select id="sc-c-trust">
+                    <option value="known">known</option>
+                    <option value="trusted">trusted</option>
+                    <option value="family">family</option>
+                </select>
+                <button type="button" id="sc-add-btn" onclick="scAdd()">the identity is the same: add to my trust ring</button>
+                <span id="sc-add-msg" style="margin-left:10px; font-size:11px;"></span>
+            </div>
+        </div>
+
+        <div class="listing" id="sc-peers"></div>
+    </div>
+</div>
+<script src="/static/js/hom3_sealed_comms.js"></script>

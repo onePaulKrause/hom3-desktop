@@ -1,14 +1,18 @@
-data/*.db
-*.sqlite
-*.sqlite3
+# What HOM3 writes while it runs: your data, keys and settings
+data/
 .env
 .env.*
+setup-not-finished.txt
 .venv/
 venv/
 __pycache__/
 *.py[cod]
+*.db
+*.sqlite
+*.sqlite3
 results/
 *.log
 *.bak*
+*.part
 firstmate/models/whisper/*.bin
 firstmate/models/piper/voices/*.onnx

@@ -1,5 +1,5 @@
 """
-room3d: the spatial shell's layout store (Drop 1 of the immersive UI).
+room3d: the spatial shell's layout store.
 
 The Parlor renders the EXISTING rooms as live paintings on the walls of a
 3D room (pure CSS3D, no vendor engine, airgap-clean). This module owns:
