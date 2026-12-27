@@ -1,7 +1,7 @@
 # Generated from certified wheelhouse filenames -- exact pins.
 annotated_doc==0.0.4
 annotated_types==0.7.0
-anyio==4.14.0
+anyio==4.14.2
 argon2_cffi==25.1.0
 argon2_cffi_bindings==25.1.0
 bip_utils==2.12.1

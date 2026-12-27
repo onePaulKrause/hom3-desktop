@@ -107,7 +107,9 @@ def score(url: str) -> dict:
 
 
 def _blocked(db, host: str) -> bool:
-    for (pat,) in db.execute("SELECT pattern FROM pm_block"):
+    from app.net import host_key
+    host = host_key(host)
+    for pat in [host_key(p) for (p,) in db.execute("SELECT pattern FROM pm_block")]:
         if host == pat or host.endswith("." + pat):
             return True
     return False

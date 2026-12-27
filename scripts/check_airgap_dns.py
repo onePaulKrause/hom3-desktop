@@ -7,9 +7,10 @@ guard must decide from the text alone. This script checks that it does.
   python scripts/check_airgap_dns.py
       The gate. In this process only, airgap is forced on (your setting is
       not read or changed) and every way HOM3's own code asks the guard is
-      tried with names that do not exist. Every name lookup and connect of
-      Python's socket module is counted and refused. PASS needs every name
-      refused and 0 lookups.
+      tried with names that do not exist, and with a service on this machine
+      that sends HOM3 on to one. Every name lookup and connect of Python's
+      socket module is counted and refused. PASS needs every name refused
+      and 0 lookups.
 
   python scripts/check_airgap_dns.py --capture
       The same, while Windows' own packet monitor (pktmon) records port 53,
@@ -25,14 +26,17 @@ PASS, 1 FAIL, 2 INCONCLUSIVE or could not run. ASCII-only.
 from __future__ import annotations
 
 import datetime
+import http.server
 import os
 import secrets
 import shutil
 import socket
+import socketserver
 import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -47,9 +51,28 @@ class _Req:
         self.url = url
 
 
+class _SendsOn(http.server.BaseHTTPRequestHandler):
+    """A service on this machine that sends every visitor on to a name."""
+    to = ""
+
+    def do_GET(self):
+        self.send_response(302)
+        self.send_header("Location", self.to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def _on_this_machine(arg) -> bool:
+    return (arg[0] if isinstance(arg, (tuple, list)) and arg else arg) == "127.0.0.1"
+
+
 class Counter:
     """Counts every name lookup and connect of the socket module while
-    active. block=True refuses them too (the gate never lets a name out)."""
+    active, 127.0.0.1 itself aside. block=True refuses them too (the gate
+    never lets a name out)."""
 
     def __init__(self, block: bool):
         self.block, self.calls = block, []
@@ -66,6 +89,8 @@ class Counter:
     def _wrap(self, name, orig, method=False):
         def f(*a, **k):
             arg = a[1] if method and len(a) > 1 else (a[0] if a else "")
+            if _on_this_machine(arg):
+                return orig(*a, **k)
             self.calls.append("%s(%s)" % (name, repr(arg)[:80]))
             if self.block:
                 raise socket.gaierror(-2, "refused by check_airgap_dns")
@@ -100,6 +125,9 @@ def probe_in_process(probe: str, block: bool = True) -> list:
     _setup()
     from app import egress_guard, net, sec_tools
     rows = []
+    sends_on = socketserver.ThreadingTCPServer(("127.0.0.1", 0), type("To", (_SendsOn,), {"to": "http://%s/x" % probe}))
+    threading.Thread(target=sends_on.serve_forever, args=(0.05,), daemon=True).start()
+    service = "http://127.0.0.1:%d/" % sends_on.server_address[1]
     refused = [
         ("check(https://<probe>/x)", lambda: egress_guard.check("https://%s/x" % probe, why="dns check")),
         ("check(http://<probe>:8080/)", lambda: egress_guard.check("http://%s:8080/" % probe)),
@@ -108,6 +136,7 @@ def probe_in_process(probe: str, block: bool = True) -> list:
         ("check_host(LOCALHOST.<probe>)", lambda: egress_guard.check_host("LOCALHOST." + probe)),
         ("net: guarded transport", lambda: net._GuardedTransport().handle_request(_Req("https://%s/x" % probe))),
         ("net: guarded urlopen", lambda: net.guarded_urlopen("https://%s/x" % probe, timeout=5)),
+        ("net: guarded urlopen, sent on to <probe>", lambda: net.guarded_urlopen(service, timeout=5)),
         ("net: guarded TLS connect", lambda: net.guarded_tls_connect(
             probe, 6514, ssl.create_default_context(), timeout=5, why="dns check")),
     ]
@@ -124,6 +153,11 @@ def probe_in_process(probe: str, block: bool = True) -> list:
                 with net.guarded_client() as c:
                     c.get("https://%s/x" % probe)
             refused.append(("net: guarded httpx client .get", _client_get))
+
+            def _client_redirected():
+                with net.guarded_client(follow_redirects=True, timeout=5) as c:
+                    c.get(service)
+            refused.append(("net: guarded httpx client, sent on to <probe>", _client_redirected))
     except ImportError:
         pass
     try:
@@ -163,6 +197,8 @@ def probe_in_process(probe: str, block: bool = True) -> list:
                          "%s, %d lookup(s)" % (outcome, len(c.calls))))
     finally:
         sec_tools.airgap_on = real
+        sends_on.shutdown()
+        sends_on.server_close()
     return rows
 
 

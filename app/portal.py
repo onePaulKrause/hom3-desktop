@@ -19,7 +19,8 @@ Sovereignty here is the CONTAINMENT BOUNDARY, not the renderer. Two modes:
 
 Invariants held:
   - allowlist-gated both modes (signed consent precedes egress)
-  - scheme http/https only; egress_guard.check on every reader fetch
+  - scheme http/https only; egress_guard.check and the allowlist on every
+    reader fetch, each redirect included
   - ephemeral profile burned on close; downloads scoped to portal/downloads
   - no key custody: nothing in this module touches signer/keystore/seed;
     attests go through ops_chain like every other confirmed act
@@ -61,23 +62,30 @@ class PortalError(Exception):
 # ---------------------------------------------------------------------------
 
 def _origin(url: str) -> tuple[str, str]:
+    """(host, address), both as they go out: a host outside ASCII in its
+    xn-- form."""
+    from app import net
     u = urlparse((url or "").strip())
     if u.scheme not in ("http", "https"):
         raise PortalError("portal opens http(s) only")
-    host = (u.hostname or "").lower()
-    if not host:
+    if not u.hostname:
         raise PortalError("no host in that url")
-    return host, u.geturl()
+    try:
+        full = net.web_address(u.geturl())
+    except ValueError as exc:
+        raise PortalError(str(exc))
+    return (urlparse(full).hostname or "").lower(), full
 
 
 def _host_allowed(host: str) -> bool:
+    """On the signed list, and not taken off again. A host outside ASCII
+    counts in either spelling: as it was typed or as xn--."""
     try:
-        from app import db
+        from app import db, net
         with db.connect() as conn:
-            row = conn.execute(
-                "SELECT 1 FROM home_web_allowlist WHERE host=? AND revoked=0",
-                (host,)).fetchone()
-        return row is not None
+            rows = conn.execute(
+                "SELECT host FROM home_web_allowlist WHERE revoked=0").fetchall()
+        return net.host_key(host) in {net.host_key(r[0]) for r in rows}
     except Exception:
         return False
 
@@ -198,12 +206,24 @@ def sanitize(raw_html: str, base_url: str) -> tuple[str, str]:
 
 
 def _fetch(url: str) -> str:
-    """One guarded GET. The guard sees every hop; allowlist checked upstream."""
+    """One guarded GET. reader() held the first address to the signed list
+    and the blocklist; here every redirect is held to both."""
     from app import net
     req_headers = {"User-Agent": "HOM3-Portal-Reader/1.0", "Accept": "text/html"}
     import urllib.request
     req = urllib.request.Request(url, headers=req_headers, method="GET")
-    with net.guarded_urlopen(req, timeout=TIMEOUT_S) as resp:
+    first = _origin(url)[0]
+
+    def may_go_to(address: str) -> None:
+        host, full = _origin(address)
+        if host == first:
+            return
+        if not _host_allowed(host):
+            raise PortalError("%s sends you on to %s, which is not on the allowlist -- "
+                              "add that host too to read the page" % (first, host))
+        _observe(host, urlparse(full).scheme)
+
+    with net.guarded_urlopen(req, timeout=TIMEOUT_S, may_go_to=may_go_to) as resp:
         data = resp.read(FETCH_CAP)
     try:
         return data.decode("utf-8", errors="replace")

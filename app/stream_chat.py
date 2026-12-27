@@ -78,7 +78,8 @@ def _endpoint(platform: str, channel: str):
         if not m:
             raise ValueError("irc source must look like host[:port]/#channel")
         chan = m.group(3) if m.group(3).startswith("#") else "#" + m.group(3)
-        return (m.group(1), int(m.group(2) or 6667), chan,
+        from app.net import ascii_host
+        return (ascii_host(m.group(1)), int(m.group(2) or 6667), chan,
                 f"firstmate{random.randint(1000, 9999)}")
     raise ValueError(f"unknown platform {platform}")
 

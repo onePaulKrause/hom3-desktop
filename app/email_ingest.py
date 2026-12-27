@@ -134,9 +134,10 @@ def send_email(provider: str, to: str, subject: str, body: str,
         # is encrypted and the server's certificate checked before the
         # password is given. The one exception is a mail server on this
         # machine (a local bridge), which is reached as before.
-        from app import egress_guard
-        egress_guard.check_host(str(host), why="email send")
-        local = egress_guard._is_loopback_host(str(host))
+        from app import egress_guard, net
+        host = net.ascii_host(host)
+        egress_guard.check_host(host, why="email send")
+        local = egress_guard._is_loopback_host(host)
         if port == 465:
             with smtplib.SMTP_SSL(host, port, timeout=20,
                                   context=None if local else ssl.create_default_context()) as s:
@@ -220,9 +221,10 @@ def ingest_emails(config: EmailIngestConfig) -> EmailIngestResult:
         # handed a context. A mail server on this machine is reached as
         # before.
         import ssl
-        from app import egress_guard
-        egress_guard.check_host(str(host), why="email ingest")
-        if egress_guard._is_loopback_host(str(host)):
+        from app import egress_guard, net
+        host = net.ascii_host(host)
+        egress_guard.check_host(host, why="email ingest")
+        if egress_guard._is_loopback_host(host):
             conn = imaplib.IMAP4_SSL(host)
         else:
             conn = imaplib.IMAP4_SSL(host, ssl_context=ssl.create_default_context())

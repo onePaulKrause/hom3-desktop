@@ -5,7 +5,7 @@ official zip from hom3.org is licensed separately, under the EULA (EULA.txt). Ne
 covers the third-party parts below: each keeps its own license, named here, and nothing in
 HOM3's licenses changes those terms. HOM3 ships the third-party files unchanged.
 
-Release hom3v7s. Last reviewed 2026-12-24.
+Release hom3v7t. Last reviewed 2026-12-27.
 
 1. Voice programs and libraries
 2. Voice models
@@ -93,7 +93,7 @@ in that wheel. libuv, inside uvloop, is under the MIT License (section 6).
 |---|---|---|---|
 | annotated-doc | 0.0.4 | MIT | all |
 | annotated-types | 0.7.0 | MIT | all |
-| anyio | 4.14.0 | MIT | all |
+| anyio | 4.14.2 | MIT | all |
 | argon2-cffi | 25.1.0 | MIT | all |
 | argon2-cffi-bindings | 25.1.0 | MIT | Windows, Linux |
 | bip-utils | 2.12.1 | MIT | all |
