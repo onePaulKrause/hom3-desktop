@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 from fastapi import BackgroundTasks, Body, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -36,9 +36,7 @@ from app import db
 from app import dex
 from app import eod_report
 from app import messages as msg_module
-from app import opportunities as opp_module
 from app import research_extras
-from app import validator
 from app import watchlist
 from app import arcade_scores
 from app import charchain
@@ -93,7 +91,6 @@ async def _fetch_btc_price() -> float | None:
     renders with cached price (which may be None on cold start — that's
     fine, the topbar ticker will refresh in 30s via htmx anyway).
     """
-    import time
     now = time.time()
     if _btc_cache["price"] and now - _btc_cache["updated"] < 60:
         return _btc_cache["price"]
@@ -122,8 +119,6 @@ async def lifespan(app: FastAPI):
     # Every startup step is logged to stdout so a hang or silent failure
     # is visible. Each step that can plausibly hang gets a wall-clock guard;
     # the whole startup must complete within 60s or we surface the issue.
-    import sys
-    from app import demo_mode
     def _step(msg: str):
         print(f"[startup] {msg}", flush=True)
 
@@ -166,32 +161,11 @@ async def lifespan(app: FastAPI):
 
     # The outside witness sends each entry's head
     # (app/head_witness.py); say where, and how far behind
-    if not demo_mode.is_demo():
-        try:
-            from app import head_witness as _head_witness
-            _step("outside witness: " + _head_witness.start()["text"])
-        except Exception as _e:
-            _step(f"outside witness: not started ({_e.__class__.__name__})")
-
-    if demo_mode.is_demo():
-        # Hardened startup. Skip ALL write paths. No init, no
-        # snapshot, no seeding, no background tasks. Just open the DB read-only
-        # and serve a stripped allowlist of GET endpoints.
-        _step("== DEMO MODE ==  read-only, no background tasks")
-        _step("verifying database is accessible (read-only)...")
-        try:
-            with db.connect() as conn:
-                conn.execute("SELECT 1").fetchone()
-            _step("  DB accessible")
-        except Exception as exc:
-            _step(f"  ! DB read failed: {exc}")
-            raise
-        _step("demo startup complete -- yielding to app")
-        try:
-            yield
-        finally:
-            _step("demo shutdown complete")
-        return
+    try:
+        from app import head_witness as _head_witness
+        _step("outside witness: " + _head_witness.start()["text"])
+    except Exception as _e:
+        _step(f"outside witness: not started ({_e.__class__.__name__})")
 
     _step("1/8 db.init_db()")
     db.init_db()
@@ -280,16 +254,6 @@ async def lifespan(app: FastAPI):
     _step("7.5/8 spawning OpenTimestamps anchor scheduler")
     from app import anchors as _anchors
     anchor_task = asyncio.create_task(_anchors.scheduler_loop(db.connect))
-
-    # First Mate cyber-head auto-launch (DEFAULT OFF — opt-in only).
-    # Never fatal; never warns — it's just a setting the operator chose.
-    try:
-        from app import firstmate_launch
-        _fm = firstmate_launch.maybe_autolaunch_on_start()
-        if _fm and _fm.get("launched"):
-            _step("  First Mate cyber-head auto-launched (operator opt-in)")
-    except Exception as exc:
-        _step(f"  First Mate autolaunch skipped: {exc}")
 
     # LoRa mesh presence + poll loops. Bound to the
     # shared transport, which is INERT until the operator connects a radio in
@@ -426,8 +390,6 @@ async def _airgap_refused(request: Request, exc: EgressBlocked):
 
 # HOM3 does not edit its own files at launch: what an update changes, the
 # update ships.
-from app.routes_appearance_v3u import router as appearance_v3u_router  # noqa: E402
-app.include_router(appearance_v3u_router)
 from app.helm_nav_routes import router as helm_nav_router  # noqa: E402
 app.include_router(helm_nav_router)
 
@@ -437,11 +399,9 @@ app.include_router(agents_router)
 from app.comms_routes import router as comms_router  # noqa: E402
 app.include_router(comms_router)
 
-# Portal security + site watch + studio
+# Portal security + site watch
 from app.portal_routes import router as portal_sec_router  # noqa: E402
 app.include_router(portal_sec_router)
-from app.studio_routes import router as studio_router  # noqa: E402
-app.include_router(studio_router)
 
 # Master-at-arms + charthouse + media
 from app.maa_routes import router as maa_router  # noqa: E402
@@ -523,37 +483,12 @@ except Exception:
     pass
 
 
-# Hard allowlist middleware. Anything not on the allowlist is 403.
-# Only attached when DEMO_MODE is on.
-from app import demo_mode as _demo_mod
-from starlette.middleware.base import BaseHTTPMiddleware as _BHM
-from starlette.responses import JSONResponse as _JSON
-
-class DemoAllowlistMiddleware(_BHM):
-    """Deny-by-default. Only GET requests on the allowlist path set are
-    permitted. Everything else gets 403. Runs as the outermost middleware in
-    demo mode."""
-    async def dispatch(self, request, call_next):
-        method = request.method.upper()
-        path = request.url.path
-        if method != "GET":
-            return _JSON({"ok": False, "error": "demo mode is read-only"},
-                         status_code=403)
-        if not _demo_mod.is_allowed_get_path(path):
-            return _JSON({"ok": False, "error": "endpoint not available in demo"},
-                         status_code=403)
-        return await call_next(request)
-
-
 # Fail closed (app/fail_closed.py): the actions on its list run only
 # after a signed intent has reached the outside witness; never power
 # down, the kill, a lock or airgap. If it cannot load, HOM3 does not start.
 from app.fail_closed import FailClosedMiddleware as _FailClosed  # noqa: E402
 app.add_middleware(_FailClosed)
 
-
-if _demo_mod.is_demo():
-    app.add_middleware(DemoAllowlistMiddleware)
 
 app.add_middleware(SecurityMiddleware)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -647,11 +582,8 @@ def _ui_theme() -> str:
 
 
 def _ctx() -> dict:
-    # Under DEMO_MODE the DB is read-only. Most ctx-feeding functions
-    # are SELECTs (safe) but a few have CREATE TABLE IF NOT EXISTS calls
-    # (totals_all_time, _get_vault_value). Wrap those in try/except with
-    # correctly-shaped fallbacks so templates don't see undefined keys.
-    demo = _demo_mod.is_demo()
+    # Each of these falls back to an empty value of the same shape, so a
+    # page still draws when one of them fails.
     _ht = _hidden_tabs()
 
     try:
@@ -753,8 +685,6 @@ def _ctx() -> dict:
         "all_teams": all_teams,
         "all_projects": all_projects,
         "airgap_on": sec_tools.airgap_on(),
-        "demo_mode": demo,
-        "demo_banner": _demo_mod.DEMO_BANNER_TEXT if demo else "",
         # Logbook Shelf context
         "events": logbook_events,
         "anchor": anchor_state,
@@ -881,66 +811,6 @@ async def api_delete_revenue(entry_id: int):
 
 
 # ---------- v7: SANDBOX LIVE FEED + VALIDATION -------------------------------
-
-# Map our real bot IDs to sandbox job classes (visual role)
-_BOT_TO_JOB = {
-    "watcher":    "sentinel",
-    "triager":    "orchestrator",
-    "researcher": "dataminer",
-    "architect":  "architect",
-    "coder":      "codesmith",
-    "critic":     "debughunter",
-    "moderator":  "docscribe",
-}
-
-
-@app.get("/api/sandbox/state")
-async def api_sandbox_state():
-    """Live snapshot for sandbox: real bot roster + run-derived XP + speech bubbles."""
-    all_bots = bots.all()
-    running = runs.list_running()
-    recent = runs.list_recent(limit=20)
-
-    # XP derived from real run history: each completed run = 20 XP per participant bot
-    bot_xp: dict[str, int] = {}
-    for r in recent:
-        team = teams.get(r.team_id)
-        if not team:
-            continue
-        for bid in team.bot_ids:
-            bot_xp[bid] = bot_xp.get(bid, 0) + (25 if r.status == "done" else 10)
-
-    # Speech bubbles: latest activity per bot (last_speaker is bot NAME)
-    name_to_id = {b.name: b.id for b in all_bots}
-    bubbles: dict[str, str] = {}
-    for r in running:
-        if r.last_speaker:
-            bid = name_to_id.get(r.last_speaker)
-            if bid:
-                bubbles[bid] = f"working: {r.name[:24]}"
-
-    live_bots = []
-    for i, bot in enumerate(all_bots):
-        job = _BOT_TO_JOB.get(bot.id, "codesmith")
-        xp_earned = bot_xp.get(bot.id, 0)
-        level = 1 + (xp_earned // 50)
-        live_bots.append({
-            "id": bot.id,
-            "name": bot.name,
-            "job": job,
-            "kind": bot.kind,
-            "enabled": bot.enabled,
-            "level": level,
-            "xp": xp_earned % 50,
-            "bubble": bubbles.get(bot.id, ""),
-            "busy": bot.id in bubbles,
-        })
-
-    return JSONResponse({
-        "bots": live_bots,
-        "running_count": len(running),
-        "total_runs": len(recent),
-    })
 
 
 @app.post("/api/validate/run")
@@ -1078,30 +948,6 @@ async def api_stars_sky(request: Request):
     return stars.compute_stars()
 
 
-@app.get("/api/stars/status")
-async def api_stars_status(request: Request):
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import stars
-    return stars.catalog_status()
-
-
-@app.post("/api/listening/heartbeat")
-async def api_listening_heartbeat(request: Request, payload: dict = Body(...)):
-    """The parlor posts the REAL on-device mic state here (~750ms)
-    so the dashboard glow reflects reality, not just the toggle intent.
-    {capturing: bool} — true only while the on-device mic session is
-    genuinely open. Loopback only; the audio itself never crosses (only
-    this bool). Records a timestamp so a stale heartbeat = not capturing."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    capturing = bool(payload.get("capturing"))
-    import time as _t
-    _LISTENING_HEARTBEAT["capturing"] = capturing
-    _LISTENING_HEARTBEAT["ts"] = _t.time()
-    return {"ok": True}
-
-
 @app.get("/api/listening/state")
 async def api_listening_state(request: Request):
     """live-listening state. A SECURITY indicator — the operator
@@ -1154,7 +1000,6 @@ async def api_avatar_state(request: Request):
         raise HTTPException(status_code=403, detail="same-origin only")
     state = "idle"
     try:
-        from app import runs
         if runs.list_running():
             state = "thinking"
     except Exception:
@@ -1164,9 +1009,8 @@ async def api_avatar_state(request: Request):
 
 @app.get("/avatar", response_class=HTMLResponse)
 async def avatar_page(request: Request):
-    """The browser/WebGL cosmetic avatar (default-now, instant). The
-    native Rust avatar stays the advanced option via the dashboard launcher.
-    Cosmetic-only: signs nothing, gates nothing."""
+    """The avatar, drawn in the browser. Cosmetic: signs nothing, gates
+    nothing."""
     ctx = _ctx()
     ctx["request"] = request
     ctx["active_tab"] = "avatar"
@@ -1469,15 +1313,6 @@ async def api_delete_action(item_id: int):
     return {"ok": True}
 
 
-# ---------- API: bots --------------------------------------------------------
-
-@app.post("/api/bots/{bot_id}/toggle")
-async def api_toggle_bot(bot_id: str, enabled: bool = Form(...)):
-    if not bots.toggle(bot_id, enabled):
-        raise HTTPException(status_code=404, detail="unknown bot")
-    return {"ok": True, "bot_id": bot_id, "enabled": enabled}
-
-
 # ---------- ARBY SCANNER -----------------------------------------------------
 
 @app.get("/arby", response_class=HTMLResponse)
@@ -1489,17 +1324,6 @@ async def arby_page(request: Request):
     ctx["btc_price"] = btc
     ctx["btc_change"] = _btc_cache.get("change", 0)
     return templates.TemplateResponse(request, "arby.html", ctx)
-
-
-@app.get("/sandbox", response_class=HTMLResponse)
-async def sandbox_page(request: Request):
-    ctx = _ctx()
-    ctx["request"] = request
-    ctx["active_tab"] = "sandbox"
-    btc = await _fetch_btc_price()
-    ctx["btc_price"] = btc
-    ctx["btc_change"] = _btc_cache.get("change", 0)
-    return templates.TemplateResponse(request, "sandbox.html", ctx)
 
 
 @app.get("/lastlight", response_class=HTMLResponse)
@@ -1939,34 +1763,6 @@ async def api_plainspeak_confirm(payload: dict = Body(...)):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
 
-# Scriptable REST surface. Same propose->confirm steps, no mutation
-# bypass. surface=script is stamped into every attest. A destructive plan
-# still requires destructive_ack equal to the named target.
-@app.post("/api/plainspeak/script")
-async def api_plainspeak_script(payload: dict = Body(...)):
-    text = str(payload.get("text", ""))[: plainspeak.MAX_CONTENT + 128]
-    do = bool(payload.get("execute", False))
-    admin_ack = bool(payload.get("admin_ack", False))
-    destructive_ack = str(payload.get("destructive_ack", ""))
-    try:
-        prop = plainspeak.propose(text)
-        # read-only or pure result: already answered, nothing to confirm
-        if prop.get("kind") == "result":
-            return JSONResponse({"ok": True, "surface": "script", "r": prop})
-        if not do:
-            # dry run: return the typed plan + what confirming will require
-            return JSONResponse({"ok": True, "surface": "script",
-                                 "requires_confirm": True, "r": prop})
-        r = plainspeak.confirm(prop["pid"], admin_ack=admin_ack,
-                               destructive_ack=destructive_ack,
-                               surface="script")
-        return JSONResponse({"ok": True, "surface": "script", "r": r})
-    except plainspeak.PlainspeakLocked as exc:
-        return JSONResponse({"ok": False, "locked": True, "error": str(exc)}, status_code=409)
-    except plainspeak.PlainspeakError as exc:
-        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-
-
 @app.post("/api/plainspeak/reject")
 async def api_plainspeak_reject(payload: dict = Body(...)):
     pid = str(payload.get("pid", ""))
@@ -2006,7 +1802,7 @@ async def api_lastlight_verify():
 async def api_lastlight_character(payload: dict = Body(...)):
     name = str(payload.get("name", "")).strip()
     try:
-        st = charchain.create_character(name)
+        charchain.create_character(name)
         return JSONResponse({"ok": True, "state": charchain.status()})
     except charchain.CharchainLocked as exc:
         return JSONResponse({"ok": False, "locked": True, "error": str(exc)}, status_code=409)
@@ -2070,23 +1866,6 @@ async def api_lastlight_discover(payload: dict = Body(...)):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
     except charchain.CharchainEmitFailed as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
-    except charchain.CharchainError as exc:
-        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
-
-
-@app.post("/api/lastlight/progress")
-async def api_lastlight_progress(payload: dict = Body(...)):
-    ev = str(payload.get("ev", ""))
-    data = payload.get("data") or {}
-    if not isinstance(data, dict):
-        return JSONResponse({"ok": False, "error": "data must be an object"}, status_code=400)
-    try:
-        charchain.record_progress(ev, data)
-        return JSONResponse({"ok": True, "state": charchain.status()})
-    except charchain.CharchainLocked as exc:
-        return JSONResponse({"ok": False, "locked": True, "error": str(exc)}, status_code=409)
-    except charchain.CharchainNoCharacter as exc:
-        return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
     except charchain.CharchainError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
@@ -2236,29 +2015,6 @@ async def media_page(request: Request):
     return templates.TemplateResponse(request, "media.html", ctx)
 
 
-@app.get("/api/email/status")
-async def api_email_status(request: Request):
-    """Tier-3 email ingest config status."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import email_ingest
-    return email_ingest.connection_status()
-
-
-@app.post("/api/email/connect")
-async def api_email_connect(request: Request, payload: dict = Body(...)):
-    """Store IMAP credentials in the Vault (read-only ingest)."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import email_ingest
-    err = email_ingest.connect_imap(
-        (payload.get("host") or "").strip(),
-        (payload.get("user") or "").strip(),
-        (payload.get("app_password") or "").strip(),
-    )
-    return {"ok": not err, "error": err}
-
-
 @app.post("/api/email/ingest")
 async def api_email_ingest(request: Request, payload: dict = Body(default={})):
     """Pull matching emails READ-ONLY and ingest into the Library.
@@ -2345,39 +2101,6 @@ async def api_social_direct_status(request: Request):
     return {"ok": True, "mode": sp._provider_mode(),
             "connected": dm.connected_platforms(),
             "available": list(sp._DIRECT_PLATFORMS.keys())}
-
-
-@app.get("/api/firstmate/status")
-async def api_firstmate_status(request: Request):
-    """First Mate cyber-head module status + autolaunch setting."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import firstmate_launch
-    st = firstmate_launch.status()
-    # auto-tier — native on capable hardware, lite otherwise
-    st["recommended_tier"] = firstmate_launch.recommended_tier()
-    st["native_capability"] = firstmate_launch.native_capability()
-    st["device"] = firstmate_launch.device_provision_info()
-    return {"ok": True, **st}
-
-
-@app.post("/api/firstmate/launch")
-async def api_firstmate_launch(request: Request):
-    """Launch the cyber-head window (separate native process).
-    Secure: only the bundled binary, never an arbitrary path."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import firstmate_launch
-    res = firstmate_launch.launch_head()
-    if not res.get("ok"):
-        # Surface the WHOLE truth: preflight blocks return "message" (+ a
-        # pre-filled "fix" command); hard failures return "error". Say
-        # exactly what's wrong and exactly the one command that fixes it.
-        detail = res.get("message") or res.get("error") or "could not launch"
-        if res.get("fix"):
-            detail = f"{detail}  FIX: {res['fix']}"
-        raise HTTPException(status_code=400, detail=detail)
-    return res
 
 
 @app.get("/memorabilia", response_class=HTMLResponse)
@@ -2693,9 +2416,6 @@ async def api_ui_tabs_set(request: Request, payload: dict = Body(...)):
                 _sv.on_pin_unlock(room_pin)
             except Exception:
                 pass
-            if False:
-                raise HTTPException(status_code=401,
-                                    detail="room:office PIN required to change settings")
     # TABS per theme, like the bottom bar. "scope": "theme" (the
     # default) changes one theme -- "theme" if given (the one Settings
     # showed), else the one in use; "all" changes every theme.
@@ -2731,14 +2451,13 @@ async def api_ui_tabs_set(request: Request, payload: dict = Body(...)):
 # Settings > TABS saves a list for that theme (per theme, like the
 # bottom bar). The operator can reveal or hide any tab in Settings; a list
 # saved for a theme overrides that theme's preset.
-# dashboard/terminal/portal/create/sales/messages/comms/legacy/ethos/
-# settings/helm are always-on structural tabs, not in the hideable set.
+# Dashboard and Settings are always there.
 # (Transcribed from the operator's per-theme nav layouts; refinable in-app.)
 _THEME_DEFAULT_HIDDEN = {
     "corporate": ["arby", "arcade", "memorabilia", "nft", "paul",
-                  "paulie", "sandbox", "stars"],
+                  "paulie", "stars"],
     "nautical":  ["arby", "media", "memorabilia", "nft", "paul",
-                  "paulie", "research", "sandbox", "stream", "vc"],
+                  "paulie", "research", "stream", "vc"],
     "celestial": ["arby", "audit", "paul", "paulie", "research", "vc"],
     "gamer":     ["arby", "audit", "memorabilia", "paul", "paulie",
                   "research", "stream", "vault", "vc"],
@@ -3203,18 +2922,6 @@ async def api_lite_model_set(request: Request, payload: dict = Body(...)):
     return res
 
 
-@app.post("/api/firstmate/autolaunch")
-async def api_firstmate_autolaunch(request: Request, payload: dict = Body(...)):
-    """Set auto-launch-on-start (DEFAULT OFF). Just a setting, no
-    warning."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import firstmate_launch
-    if "on" in payload:
-        return firstmate_launch.set_autolaunch(bool(payload.get("on")))
-    return {"ok": True, "autolaunch": firstmate_launch.get_autolaunch()}
-
-
 @app.get("/api/identity/silicon_status")
 async def api_silicon_status(request: Request):
     """RootOfTrust backend + migration status."""
@@ -3317,16 +3024,6 @@ async def api_social_queue(request: Request, payload: dict = Body(...)):
     return social_publish.queue_post(
         draft_text, platforms, project_id=project_id, scheduled_for=scheduled_for,
     )
-
-
-@app.post("/api/social/publish/{queue_id}")
-async def api_social_publish(queue_id: str, request: Request):
-    """Attempt to publish a queued post. GATED — refuses to post
-    unless a provider is connected AND live-posting is enabled."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import social_publish
-    return await social_publish.publish_queued(queue_id)
 
 
 @app.get("/api/social/queue")
@@ -3449,21 +3146,6 @@ async def api_mesh_gate(request: Request, payload: dict = Body(...)):
     return mesh.set_broadcast_gate(enabled, operator_confirmed=confirmed)
 
 
-@app.post("/api/mesh/precise_location_consent")
-async def api_mesh_precise_consent(request: Request, payload: dict = Body(...)):
-    """Grant per-session precise-location consent (C2).
-
-    Body: {"operator_confirmed": true}
-    Per-session only -- cleared on restart or when the broadcast gate
-    is turned off. Each grant is recorded on-chain.
-    """
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import mesh
-    confirmed = bool(payload.get("operator_confirmed"))
-    return mesh.grant_precise_location_consent(operator_confirmed=confirmed)
-
-
 # ---- LoRa mesh Radio panel -----------------------------
 # Detect/connect/status/gate/message-carrying over the shared transport.
 # Every operate action is gated in mesh_radio + the transport; these routes
@@ -3561,20 +3243,6 @@ async def api_mesh_radio_announce_now(request: Request):
         return {"ok": False, "refused": "not_connected",
                 "detail": "connect the radio first"}
     return await mesh_radio.announce_now(t, mesh.build_presence_envelope)
-
-
-@app.post("/api/mesh/radio/message_carrying")
-async def api_mesh_radio_message_carrying(request: Request, payload: dict = Body(...)):
-    """Messages over LoRa: turning it on is refused, radio or
-    not, and the answer says why (app/mesh_radio.py, LORA_MESSAGES_WHY).
-    Turning it off always succeeds."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import mesh_radio
-    t = mesh_radio.get_transport()
-    on = bool(payload.get("enabled"))
-    confirmed = bool(payload.get("operator_confirmed"))
-    return mesh_radio.set_message_carrying(t, on, operator_confirmed=confirmed)
 
 
 # ---- Iridium SBD satellite ----------------------------------------
@@ -3765,15 +3433,6 @@ async def api_social_gate_kill(request: Request):
     return social_publish.emergency_close_gate()
 
 
-@app.post("/api/social/verify/{queue_id}")
-async def api_social_verify(queue_id: str, request: Request):
-    """Independent post-publication verification."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import social_publish
-    return await social_publish.verify_publication(queue_id)
-
-
 @app.post("/api/social/gate")
 async def api_social_gate(request: Request, payload: dict = Body(...)):
     """Flip the live-posting gate. HIGH_STAKES.
@@ -3850,37 +3509,10 @@ async def api_media_gen_generate(request: Request, payload: dict = Body(...)):
         raise HTTPException(status_code=400, detail="prompt required")
 
     decision = await media_gen.resolve_backend(req)
-    # The gate decision is returned to the caller. HOM3 makes no
-    # backend call here: this endpoint only applies the gate, and
-    # /api/media/gen/record keeps a result the caller hands in. We never call cloud here without a "cloud"
-    # decision, and never auto-escalate a cloud_blocked into a call.
+    # The gate's decision goes back to the page. HOM3 makes no backend
+    # call here, and a cloud_blocked is never turned into a call.
     return {"ok": decision["backend"] in ("local", "cloud"),
             "decision": decision}
-
-
-@app.post("/api/media/gen/record")
-async def api_media_gen_record(request: Request, payload: dict = Body(...)):
-    """Record a completed generation into the Library + chain
-    (salted prompt commitment). Pipeline-of-record stays sovereign even if
-    cloud generated it. Body: {prompt, params, output_b64, output_filename,
-    media_kind, gen_source, cloud_provider}"""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import media_gen
-    import base64
-    try:
-        output_bytes = base64.b64decode(payload["output_b64"])
-    except Exception:
-        raise HTTPException(status_code=400, detail="output_b64 required (base64)")
-    return media_gen.record_generation(
-        prompt=payload.get("prompt", ""),
-        params=payload.get("params") or {},
-        output_bytes=output_bytes,
-        output_filename=payload.get("output_filename", "generated"),
-        media_kind=payload.get("media_kind", "image"),
-        gen_source=payload.get("gen_source", "local"),
-        cloud_provider=payload.get("cloud_provider"),
-    )
 
 
 @app.post("/api/media/compose")
@@ -4059,44 +3691,21 @@ async def api_backup_delete(filename: str = Form(...), tier: str = Form(...)):
 @app.post("/api/backup/mirror")
 async def api_backup_mirror(path: str = Form("")):
     """Copy all manual snapshots to an external path (e.g. external HDD).
-    If path is empty, uses BACKUP_MIRROR_PATH from .env."""
-    target = path.strip() or secrets_vault._get_env_var("BACKUP_MIRROR_PATH") or ""
+    If path is empty, uses the saved one."""
+    target = path.strip() or backup.mirror_path()
     if not target:
         return {
             "ok": False,
-            "error": "no path provided and BACKUP_MIRROR_PATH not set in .env",
+            "error": "no path given and none saved",
         }
     return backup.mirror_to_external(target)
 
 
 @app.post("/api/backup/mirror_path")
 async def api_backup_mirror_path_set(path: str = Form(...)):
-    """Save default external mirror path to .env."""
-    secrets_vault._set_env_var("BACKUP_MIRROR_PATH", path.strip())
+    """Save the external folder that a mirror goes to by default."""
+    backup.set_mirror_path(path.strip())
     return {"ok": True, "path": path.strip()}
-
-
-@app.get("/api/arena/picks/{pick_id}/fingerprint")
-async def api_pick_fingerprint(pick_id: str):
-    """Return the strategy fingerprint for a Paulie pick, if recorded."""
-    import json
-    with db.connect() as conn:
-        row = conn.execute(
-            "SELECT * FROM arena_pick_fingerprints WHERE pick_id = ?",
-            (pick_id,)
-        ).fetchone()
-    if not row:
-        return {"ok": False, "error": "no fingerprint for this pick"}
-    return {
-        "ok": True,
-        "pick_id": row["pick_id"],
-        "strategy_name": row["strategy_name"],
-        "strategy_params": json.loads(row["strategy_params"] or "{}"),
-        "market_state":   json.loads(row["market_state"] or "{}"),
-        "score_breakdown":json.loads(row["score_breakdown"] or "{}"),
-        "expected_resolution": row["expected_resolution"],
-        "created_ts":     row["created_ts"],
-    }
 
 
 @app.get("/api/arena/strategy_summary")
@@ -4128,21 +3737,6 @@ async def api_strategy_params(strategy_name: str, params_json: str = Form(...)):
         return {"ok": False, "error": f"invalid JSON: {exc}"}
     ok = capital_allocator.update_params(strategy_name, params)
     return {"ok": ok}
-
-
-@app.get("/api/arena/strategies/{strategy_name}/picks")
-async def api_strategy_picks(strategy_name: str, limit: int = 50):
-    """Recent picks made by this strategy with outcomes."""
-    with db.connect() as conn:
-        rows = conn.execute("""
-            SELECT p.*, f.score_breakdown
-            FROM arena_pick_fingerprints f
-            JOIN arena_picks p ON p.id = f.pick_id
-            WHERE f.strategy_name = ?
-            ORDER BY p.fill_ts DESC
-            LIMIT ?
-        """, (strategy_name, limit)).fetchall()
-    return {"picks": [dict(r) for r in rows]}
 
 
 @app.get("/api/arena/strategies/diagnostics")
@@ -4225,50 +3819,6 @@ async def api_strategy_preview(strategy_name: str, params_json: str = Form(...))
 
 # Polymarket -------------------------------------------------------------
 
-@app.get("/api/polymarket/snapshot")
-async def api_polymarket_snapshot():
-    snap = await polymarket.get_snapshot()
-    return {
-        "ts": snap.ts,
-        "api_status": snap.api_status,
-        "leaderboard_status": snap.leaderboard_status,
-        "markets": [_poly_market_dict(m) for m in snap.markets],
-        "top_movers": [_poly_market_dict(m) for m in snap.top_movers],
-        "arb_opportunities": [_poly_market_dict(m) for m in snap.arb_opportunities],
-        "collab_alerts": [
-            {
-                "market_slug": a.market_slug,
-                "market_question": a.market_question,
-                "side": a.side,
-                "trader_count": a.trader_count,
-                "traders": a.traders,
-            }
-            for a in snap.collab_alerts
-        ],
-        "leaderboard_count": len(snap.leaderboard),
-    }
-
-
-def _poly_market_dict(m) -> dict:
-    return {
-        "market_id": m.market_id,
-        "slug": m.slug,
-        "question": m.question,
-        "yes_price": round(m.yes_price, 4),
-        "no_price": round(m.no_price, 4),
-        "volume_24h": m.volume_24h,
-        "volume_total": m.volume_total,
-        "liquidity": m.liquidity,
-        "end_date": m.end_date,
-        "category": m.category,
-        "url": m.url,
-        "yes_price_1h_ago": round(m.yes_price_1h_ago, 4) if m.yes_price_1h_ago is not None else None,
-        "move_pct_1h": round(m.move_pct_1h, 2),
-        "sum_pct": round(m.sum_pct, 2),
-        "arb_edge_pct": round(m.arb_edge_pct, 2),
-        "severity": m.severity,
-    }
-
 
 @app.get("/partials/polymarket_tile", response_class=HTMLResponse)
 async def partial_polymarket_tile(request: Request):
@@ -4299,24 +3849,7 @@ async def api_arena_account(account_id: str):
     if account_id not in (arena.PAUL_ACCOUNT_ID, arena.PAULIE_ACCOUNT_ID):
         raise HTTPException(status_code=404, detail="unknown account")
     data = await arena.mark_to_market(account_id)
-    if _demo_mod.is_demo():
-        data = _demo_mod.scrub_account_dollars(data)
-        # also scrub picks
-        for key in ("open_picks", "resolved_picks", "cancelled_picks"):
-            if key in data and isinstance(data[key], list):
-                data[key] = [_demo_mod.scrub_pick_dollars(p) for p in data[key]]
     return data
-
-
-@app.get("/api/arena/dashboard")
-async def api_arena_dashboard():
-    """Combined view for the home dashboard ROI tile."""
-    paul = await arena.mark_to_market(arena.PAUL_ACCOUNT_ID)
-    arbie = await arena.mark_to_market(arena.PAULIE_ACCOUNT_ID)
-    if _demo_mod.is_demo():
-        paul = _demo_mod.scrub_account_dollars(paul)
-        arbie = _demo_mod.scrub_account_dollars(arbie)
-    return {"paul": paul, "arbie": arbie}
 
 
 @app.post("/api/arena/{account_id}/record_fill")
@@ -4353,12 +3886,6 @@ async def api_arena_cancel(account_id: str, pick_id: str):
 @app.post("/api/arena/paulie/auto_pick")
 async def api_arena_paulie_auto_pick():
     """Manual trigger for Paulie's pick logic (also runs every 6h automatically)."""
-    return await arena.paulie_auto_pick(force=False)
-
-
-# Alias for an old client still calling /arbie/auto_pick
-@app.post("/api/arena/arbie/auto_pick")
-async def api_arena_arbie_auto_pick_legacy():
     return await arena.paulie_auto_pick(force=False)
 
 
@@ -4410,15 +3937,6 @@ async def paulie_page(request: Request):
     ctx["is_auto"] = True
     ctx["active_tab"] = "paulie"
     return templates.TemplateResponse(request, "arena_account.html", ctx)
-
-
-# Legacy /arbie redirects to /paulie so old bookmarks still work
-@app.get("/arbie", response_class=HTMLResponse)
-async def arbie_page_legacy(request: Request):
-    """'Arbie' name moved to the DeFi arb engine (currently the /arby tab).
-    Legacy /arbie URL redirects to /paulie since that's where the prediction-market
-    bot now lives."""
-    return RedirectResponse(url="/paulie", status_code=302)
 
 
 # ---------- RESEARCH TAB -------------------------------------------------
@@ -4495,50 +4013,12 @@ async def api_news_items(feed_id: str = "cnbc_top", limit: int = 20):
 
 # ---------- DEX foundation API -----------------------------------------
 
-@app.get("/api/dex/chains")
-async def api_dex_chains():
-    """List supported chains."""
-    out = {}
-    for k, v in dex.CHAINS.items():
-        out[k] = {
-            "name": v["name"],
-            "chain_id": v["chain_id"],
-            "explorer": v["explorer"],
-            "native_symbol": v["native_symbol"],
-        }
-    return {"chains": out}
-
 
 @app.get("/api/dex/pools")
 async def api_dex_pools(chain: str = ""):
     """Read live state for catalog pools. chain='' = all chains."""
     pools = await dex.read_catalog_pools(chain=chain or None)
     return {"pools": pools, "chain": chain or "all"}
-
-
-@app.get("/api/dex/pool")
-async def api_dex_pool(chain: str, address: str,
-                        decimals0: int = 18, decimals1: int = 18,
-                        token0_symbol: str = "", token1_symbol: str = ""):
-    """Read state for a custom pool. User supplies decimals + symbols."""
-    state = await dex.read_pool_state(
-        chain, address,
-        decimals0=decimals0, decimals1=decimals1,
-        token0_symbol=token0_symbol, token1_symbol=token1_symbol,
-    )
-    return {
-        "chain": chain,
-        "address": address,
-        "token0_symbol": state.token0_symbol,
-        "token1_symbol": state.token1_symbol,
-        "decimals0": state.decimals0,
-        "decimals1": state.decimals1,
-        "sqrt_price_x96": str(state.sqrt_price_x96),
-        "tick": state.tick,
-        "liquidity": str(state.liquidity),
-        "price_human": state.price_human,
-        "error": state.error,
-    }
 
 
 @app.get("/api/dex/gas")
@@ -4626,11 +4106,6 @@ async def api_vc_companies(sector: str = "", q: str = "", limit: int = 100):
         limit=limit,
     )
     return {"companies": rows}
-
-
-@app.get("/api/vc/companies/{company_id}/rounds")
-async def api_vc_company_rounds(company_id: str):
-    return {"rounds": vc_database.get_company_rounds(company_id)}
 
 
 @app.post("/api/vc/ingest_now")
@@ -4798,11 +4273,6 @@ async def api_watchlist_toggle(item_id: str, enabled: bool = Form(...)):
     return watchlist.toggle_item(item_id, enabled)
 
 
-@app.get("/api/watchlist/alerts")
-async def api_watchlist_alerts(unread_only: bool = False, limit: int = 50):
-    return {"alerts": watchlist.list_alerts(unread_only=unread_only, limit=limit)}
-
-
 @app.post("/api/watchlist/alerts/mark_read")
 async def api_watchlist_alerts_mark_read(alert_id: str = Form("")):
     return watchlist.mark_read(alert_id or None)
@@ -4813,37 +4283,7 @@ async def api_watchlist_evaluate():
     return await watchlist.evaluate_all()
 
 
-# Opportunities (DEX arb track-record)
-@app.get("/api/opportunities/list")
-async def api_opportunities_list(limit: int = 50, profitable_only: bool = False):
-    opps = opp_module.list_recent(limit=limit, profitable_only=profitable_only)
-    if _demo_mod.is_demo():
-        opps = [_demo_mod.scrub_opportunity_dollars(o) for o in opps]
-    return {"opportunities": opps}
-
-
-@app.get("/api/opportunities/track_record")
-async def api_opportunities_track_record(window_days: int = 7):
-    data = opp_module.track_record(window_days=window_days)
-    if _demo_mod.is_demo():
-        data = _demo_mod.scrub_opportunity_dollars(data)
-        if "by_pair" in data and isinstance(data["by_pair"], list):
-            data["by_pair"] = [_demo_mod.scrub_opportunity_dollars(p)
-                                for p in data["by_pair"]]
-    return data
-
-
-@app.post("/api/opportunities/scan")
-async def api_opportunities_scan():
-    return await opp_module.scan_all_pairs()
-
-
 # ---------- EOD REPORT + DIGEST ----------------------------------------
-
-@app.get("/api/eod/today")
-async def api_eod_today():
-    """Get today's EOD report (generates fresh if not yet stored)."""
-    return eod_report.get_report(None)
 
 
 @app.get("/api/eod/by_date")
@@ -4860,29 +4300,6 @@ async def api_eod_list(limit: int = 30):
 async def api_eod_generate(force: bool = Form(False), include_digest: bool = Form(True)):
     """Manual trigger. Useful for testing or re-running with digest."""
     return await eod_report.generate_eod_report(force=force, include_digest=include_digest)
-
-
-# ---------- VALIDATOR + CATALOG VERIFY -------------------------------
-
-@app.get("/api/dex/validate_pool")
-async def api_dex_validate_pool(chain: str, pool_address: str,
-                                 decimals0: int = 18, decimals1: int = 18):
-    """Validate UniV3 swap math for one pool against on-chain QuoterV2.
-    Returns predicted vs actual amounts for both swap directions."""
-    return await validator.validate_pool(chain, pool_address, decimals0, decimals1)
-
-
-@app.post("/api/dex/validate_catalog")
-async def api_dex_validate_catalog():
-    """Run the validator across every pool in POOL_CATALOG."""
-    return await validator.validate_full_catalog()
-
-
-@app.post("/api/dex/verify_catalog")
-async def api_dex_verify_catalog():
-    """Check token0/token1 labels in catalog against on-chain truth.
-    Catches swapped labels."""
-    return await dex.verify_full_catalog()
 
 
 # ---------- QUICK-WATCH (one-click watchlist add from research) -------
@@ -5100,20 +4517,6 @@ async def api_system_force_kill(request: Request):
     return {"ok": True, "action": "force_kill_initiated", "exit_in_ms": 150}
 
 
-# ---------- EARNINGS CALENDAR -----------------------------------------
-
-@app.get("/api/research/earnings")
-async def api_earnings(symbol: str):
-    return await research.yahoo_earnings(symbol)
-
-
-@app.get("/api/research/earnings_batch")
-async def api_earnings_batch(symbols: str):
-    """Comma-separated symbols. e.g. ?symbols=AAPL,MSFT,NVDA"""
-    syms = [s.strip().upper() for s in symbols.split(",") if s.strip()]
-    return await research.earnings_calendar_batch(syms[:20])
-
-
 # ---------- PAULIE PROFIT-TAKING --------------------------------------
 
 @app.post("/api/arena/picks/{pick_id}/sell")
@@ -5122,23 +4525,11 @@ async def api_pick_sell(pick_id: str, override_price: float = Form(None)):
     return await arena.sell_pick(pick_id, override_price=override_price)
 
 
-@app.post("/api/arena/auto_take_profits")
-async def api_auto_take_profits():
-    """Manual trigger for auto profit-taking sweep. Also runs in background."""
-    return await arena.auto_take_profits()
-
-
 @app.post("/api/arena/picks/{pick_id}/force_resolve")
 async def api_pick_force_resolve(pick_id: str, outcome: str = Form(...)):
     """Manual override -- mark pick resolved with explicit YES/NO/CANCEL.
     Use when auto-detection misses a resolution and snapshot has fallen off."""
     return await arena.force_resolve_pick(pick_id, outcome)
-
-
-@app.post("/api/arena/detect_settled")
-async def api_detect_settled():
-    """Manual trigger for the settled-market detector. Also runs every 10 min."""
-    return await arena.detect_and_resolve_settled_markets()
 
 
 # ---------- TECHCRUNCH VC INGEST ---------------------------------------
@@ -5192,26 +4583,6 @@ async function go(){{
     document.getElementById('err').textContent=d.detail||'incorrect PIN';}}
 }}
 </script></body></html>""")
-
-
-@app.post("/api/distribution/record")
-async def api_distribution_record(request: Request, payload: dict = Body(...)):
-    """Witness a release distribution into the chain. Paste the
-    ledger entry hom3_dist.py prints (recipient, sha256, build_id) — the
-    chain then proves who received which artifact, when. Attribution is
-    the protection model; this is its record."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import ops_chain
-    body = {k: str(payload.get(k, ""))[:200] for k in
-            ("recipient", "sha256", "build_id", "license_id", "zip", "kind")}
-    if not body["sha256"] or not body["recipient"]:
-        raise HTTPException(status_code=400, detail="recipient and sha256 required")
-    eid = ops_chain.emit("distribution/v1", body)
-    if eid is None:
-        raise HTTPException(status_code=409,
-                            detail="signer locked — unlock with your PIN, then record")
-    return {"ok": True, "event_id": eid}
 
 
 @app.get("/api/eula")
@@ -5739,14 +5110,6 @@ async def api_bot_set_model(bot_id: str, kind: str = Form(...), model: str = For
     return {"ok": True}
 
 
-@app.post("/api/bots/{bot_id}/toggle")
-async def api_bot_toggle(bot_id: str, enabled: bool = Form(...)):
-    ok = bots.toggle(bot_id, enabled)
-    if not ok:
-        return {"ok": False, "error": "bot not found"}
-    return {"ok": True}
-
-
 # ---------- SOCIAL RESEARCH ----------------------------------------------
 
 @app.get("/api/projects/{project_id}/socials")
@@ -5872,13 +5235,6 @@ async def api_delete_deal(deal_id: int):
     return {"ok": True}
 
 
-@app.get("/api/scanner/snapshot")
-async def api_scanner_snapshot():
-    """Full scanner snapshot as JSON. Cached 25s server-side."""
-    snap = await scanner.get_snapshot()
-    return JSONResponse(snap.to_dict())
-
-
 @app.get("/partials/scanner_tile", response_class=HTMLResponse)
 async def partial_scanner_tile(request: Request):
     """Compact dashboard tile -- top 2 opportunities, plus severity indicator."""
@@ -5909,56 +5265,6 @@ async def partial_arby_full(request: Request):
 # ============================================================================
 # Logbook Shelf + sovereignty endpoints
 # ============================================================================
-
-@app.get("/api/logbook/status")
-async def api_logbook_status():
-    """Top-level status: is the chain emit-capable? How many events? How
-    many pending anchor? Last batch info."""
-    from app import ops_chain, anchors, logbook as _lb
-    chain_status = ops_chain.status()
-    with db.connect() as conn:
-        total_events = conn.execute(
-            "SELECT COUNT(*) FROM logbook.logbook_events"
-        ).fetchone()[0]
-        signers = list(conn.execute(
-            "SELECT pubkey_hex, name, derivation_path, registered_ts, revoked_ts "
-            "FROM logbook.logbook_signers"
-        ))
-        anchor = anchors.anchor_status(conn)
-    return {
-        "chain_ready": chain_status.get("ready", False),
-        "signer": {k: chain_status.get(k) for k in
-                   ("signer_pubkey", "signer_name", "signer_path")
-                   if k in chain_status},
-        "reason_not_ready": chain_status.get("reason"),
-        "total_events": total_events,
-        "signers": [
-            {"pubkey_hex": r[0] if not hasattr(r, "keys") else r["pubkey_hex"],
-             "name": r[1] if not hasattr(r, "keys") else r["name"],
-             "derivation_path": r[2] if not hasattr(r, "keys") else r["derivation_path"],
-             "registered_ts": r[3] if not hasattr(r, "keys") else r["registered_ts"],
-             "revoked_ts": r[4] if not hasattr(r, "keys") else r["revoked_ts"]}
-            for r in signers
-        ],
-        "anchor": anchor,
-    }
-
-
-@app.get("/api/logbook/events")
-async def api_logbook_events(
-    kind: str | None = None,
-    signer: str | None = None,
-    severity: str | None = None,
-    limit: int = 100,
-):
-    """List Logbook events for the Shelf UI. Filterable, newest-first."""
-    from app import logbook as _lb
-    with db.connect() as conn:
-        events = _lb.list_events(
-            conn, kind=kind, signer=signer, severity=severity,
-            limit=max(1, min(int(limit), 500)),
-        )
-    return {"events": events, "count": len(events)}
 
 
 @app.post("/api/proof/export")
@@ -6106,254 +5412,6 @@ async def api_logbook_verify(request: Request, signer: str | None = None):
     }
 
 
-@app.post("/api/logbook/ingest")
-async def api_logbook_ingest(request: Request, payload: dict = Body(...)):
-    """Cross-process Logbook ingest.
-
-    Receives signed v1-envelope events from other processes of this house
-    (First Mate's parlor, delegates). Each event in the batch is
-    verified independently: signature, chain link, kind authorization.
-
-    Auth model: signature-based, NOT session-cookie. Each event carries
-    its own signer_pubkey + signature; the server verifies the signature
-    against the event's canonical bytes. Same-origin / 127.0.0.1 network
-    binding provides the network-layer check; signature verification
-    provides the application-layer check.
-
-    Request shape:
-      {
-        "events": [
-          {
-            "client_event_id": "<UUID>",
-            "kind": "<event_kind>",
-            "payload": <object>,
-            "prev_hash": "<hex64>" | null,
-            "signer_pubkey": "<hex64>",
-            "timestamp_unix_seconds": <int>,
-            "signature": "<hex128>"
-          },
-          ...
-        ]
-      }
-    Maximum 100 events per batch. Client splits larger batches across
-    multiple POSTs (idempotency via client_event_id makes retry safe).
-
-    Response:
-      {
-        "accepted": [{"client_event_id": "...", "server_event_id": N,
-                      "ingested_at": "<ISO>"}],
-        "rejected": [{"client_event_id": "...", "reason": "...",
-                      "code": "<error_code>"}]
-      }
-    """
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-
-    events = payload.get("events")
-    if not isinstance(events, list):
-        raise HTTPException(status_code=400, detail="events must be a list")
-    if len(events) == 0:
-        raise HTTPException(status_code=400, detail="events list is empty")
-    if len(events) > 100:
-        raise HTTPException(
-            status_code=413,
-            detail="batch exceeds 100 events; split into multiple POSTs"
-        )
-
-    from app import logbook as _lb
-    from app import canonical as _canonical
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    from cryptography.exceptions import InvalidSignature
-
-    accepted = []
-    rejected = []
-
-    with db.connect() as conn:
-        for ev in events:
-            cei = ev.get("client_event_id")
-            if not isinstance(cei, str) or not cei:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": "client_event_id required",
-                    "code": "INVALID_PAYLOAD",
-                })
-                continue
-
-            kind = ev.get("kind")
-            if kind not in _lb.KIND_REGISTRY:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": f"unknown event kind: {kind}",
-                    "code": "UNKNOWN_KIND",
-                })
-                continue
-            if _lb.KIND_REGISTRY[kind].get("reserved") == "true":
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": f"event kind {kind} is reserved-but-not-implemented in v0.1",
-                    "code": "RESERVED_KIND",
-                })
-                continue
-
-            signer_hex = ev.get("signer_pubkey")
-            if not isinstance(signer_hex, str) or len(signer_hex) != 64:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": "signer_pubkey must be hex 32 bytes (64 chars)",
-                    "code": "INVALID_PAYLOAD",
-                })
-                continue
-
-            sig_hex = ev.get("signature")
-            if not isinstance(sig_hex, str) or len(sig_hex) != 128:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": "signature must be hex 64 bytes (128 chars)",
-                    "code": "INVALID_PAYLOAD",
-                })
-                continue
-
-            ts_unix = ev.get("timestamp_unix_seconds")
-            if not isinstance(ts_unix, int):
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": "timestamp_unix_seconds must be integer",
-                    "code": "INVALID_PAYLOAD",
-                })
-                continue
-
-            prev_hash = ev.get("prev_hash")
-            event_payload = ev.get("payload")
-            if not isinstance(event_payload, dict):
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": "payload must be an object",
-                    "code": "INVALID_PAYLOAD",
-                })
-                continue
-
-            # Idempotency check: existing client_event_id from same signer
-            existing = conn.execute(
-                "SELECT id, ts FROM logbook.logbook_events "
-                "WHERE client_event_id = ? AND signer = ?",
-                (cei, signer_hex),
-            ).fetchone()
-            if existing is not None:
-                server_id = existing[0] if not hasattr(existing, "keys") else existing["id"]
-                ingested_at = existing[1] if not hasattr(existing, "keys") else existing["ts"]
-                accepted.append({
-                    "client_event_id": cei,
-                    "server_event_id": server_id,
-                    "ingested_at": ingested_at,
-                    "duplicate": True,
-                })
-                continue
-
-            # Verify signature using canonical envelope with signature=""
-            envelope_for_sig = _lb._build_envelope_v1(
-                client_event_id=cei, kind=kind, payload=event_payload,
-                prev_hash=prev_hash, signer_pubkey=signer_hex,
-                timestamp_unix_seconds=ts_unix, signature="",
-            )
-            try:
-                signing_bytes = _canonical.canonicalize(envelope_for_sig)
-            except _canonical.CanonicalSerializationError as e:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": f"canonical serialization failed: {e}",
-                    "code": "INVALID_PAYLOAD",
-                })
-                continue
-
-            try:
-                pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(signer_hex))
-                pub.verify(bytes.fromhex(sig_hex), signing_bytes)
-            except InvalidSignature:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": "signature did not verify",
-                    "code": "INVALID_SIGNATURE",
-                })
-                continue
-            except Exception as e:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": f"signature verification error: {e}",
-                    "code": "INVALID_SIGNATURE",
-                })
-                continue
-
-            # This door reads Ed25519 only. It takes no pq-key/v1
-            # entry (the entry that says a signer's entries carry
-            # ML-DSA-87 signatures: only the signer's own device writes
-            # it, with that signature), and nothing for a signer that
-            # has one: an entry without its second signature would break
-            # that chain.
-            from app import pq_sign as _pq_sign
-            if kind == _pq_sign.KIND or _pq_sign.declared(conn, signer_hex):
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": "this door takes Ed25519-only entries: none of kind "
-                              "pq-key/v1, and none for a signer whose entries carry "
-                              "ML-DSA-87 signatures",
-                    "code": "PQ_SIGNER",
-                })
-                continue
-
-            # Chain link check: prev_hash must match last event in this
-            # signer's chain (or genesis sentinel if first event).
-            _lb.hold_write_lock(conn)
-            prev_event = _lb._last_event_for_signer(conn, signer_hex)
-            if prev_event is None:
-                expected_prev = _lb.GENESIS_PREV_HASH
-            else:
-                expected_prev = _lb._v1_prev_hash_for_event(
-                    _lb._reconstruct_envelope_from_row(prev_event)
-                )
-
-            # Treat null prev_hash same as genesis sentinel for first events
-            actual_prev = prev_hash if prev_hash is not None else _lb.GENESIS_PREV_HASH
-            if actual_prev != expected_prev:
-                rejected.append({
-                    "client_event_id": cei,
-                    "reason": (
-                        f"prev_hash mismatch: expected {expected_prev[:16]}..., "
-                        f"got {(actual_prev or 'None')[:16]}..."
-                    ),
-                    "code": "CHAIN_FORK",
-                })
-                continue
-
-            # Insert into logbook
-            info = _lb.KIND_REGISTRY[kind]
-            severity = info["severity"]
-            classification = info.get("classification", _lb.CLASSIFICATION_SYSTEM)
-            ts_iso = datetime.fromtimestamp(ts_unix, timezone.utc).isoformat(
-                timespec="seconds"
-            )
-            from app.canonical import canonicalize as _jcs
-            payload_json_canonical = _jcs(event_payload).decode("utf-8")
-
-            cur = conn.execute(
-                """INSERT INTO logbook.logbook_events
-                   (ts, kind, payload_json, signer, prev_hash, signature, severity,
-                    client_event_id, timestamp_unix_seconds, classification)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (ts_iso, kind, payload_json_canonical, signer_hex,
-                 actual_prev, sig_hex, severity,
-                 cei, ts_unix, classification),
-            )
-            accepted.append({
-                "client_event_id": cei,
-                "server_event_id": cur.lastrowid,
-                "ingested_at": ts_iso,
-            })
-
-        conn.commit()
-
-    return {"accepted": accepted, "rejected": rejected}
-
-
 @app.post("/api/logbook/anchor/fire")
 async def api_logbook_anchor_fire(request: Request, background_tasks: BackgroundTasks):
     """Manually trigger an anchor batch.
@@ -6468,41 +5526,6 @@ async def partial_logbook_shelf(request: Request):
         "build_id": _bid(),
     }
     return templates.TemplateResponse(request, "_logbook_shelf.html", ctx)
-
-
-@app.get("/partials/peers_tile", response_class=HTMLResponse)
-async def partial_peers_tile(request: Request):
-    """Trusted Nodes tile. HTMX-refreshable."""
-    from app import peers
-    with db.connect() as conn:
-        trusted = peers.list_peers(conn)
-    return templates.TemplateResponse(
-        request, "_peers_tile.html",
-        {"request": request, "trusted_nodes": trusted},
-    )
-
-
-@app.get("/partials/vault_tile", response_class=HTMLResponse)
-async def partial_vault_tile(request: Request):
-    """Vault tile — watched wallets with cached balances."""
-    from app import vault
-    with db.connect() as conn:
-        wallets = vault.list_wallets(conn)
-    # fetch_btc_price manages its own connection now; don't hold
-    # one across its network await.
-    try:
-        price_result = await vault.fetch_btc_price()
-    except Exception:
-        price_result = {"ok": False}
-    total_sat = sum((w.get("total_balance_sat") or 0) for w in wallets)
-    btc_usd = price_result.get("price_usd") if price_result.get("ok") else None
-    return templates.TemplateResponse(
-        request, "_vault_tile.html",
-        {"request": request, "wallets": wallets,
-         "total_sat": total_sat,
-         "btc_usd": btc_usd,
-         "price_stale": bool(price_result.get("stale"))},
-    )
 
 
 # ============================================================================
@@ -6938,7 +5961,7 @@ async def api_system_status():
     """Combined system status — version, session, chain summary.
     Lighter than /api/health; suitable for frequent polling."""
     from app.version import VERSION, BUILD_TS
-    from app import ops_chain, logbook as _lb
+    from app import ops_chain
     st = ops_chain.status()
     with db.connect() as conn:
         try:
@@ -6959,36 +5982,6 @@ async def api_system_status():
 
 
 # ----- Peers / Trusted Nodes -----
-
-@app.get("/api/peers")
-async def api_peers_list():
-    from app import peers
-    with db.connect() as conn:
-        return {"trusted_nodes": peers.list_peers(conn)}
-
-
-@app.post("/api/peers")
-async def api_peers_add(
-    request: Request,
-    payload: dict = Body(...),
-    _: None = Depends(require_unlocked("home")),
-):
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import peers
-    try:
-        with db.connect() as conn:
-            peers.add_peer(
-                conn,
-                name=payload["name"],
-                pubkey_hex=payload["pubkey_hex"],
-                trust_level=payload.get("trust_level", "known"),
-                notes=payload.get("notes"),
-            )
-            conn.commit()
-    except (KeyError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    return {"ok": True}
 
 
 @app.post("/api/peers/revoke")
@@ -7015,103 +6008,13 @@ async def api_vault_list():
         return {"wallets": vault.list_wallets(conn)}
 
 
-@app.post("/api/vault/send/plan")
-async def api_vault_send_plan(request: Request, payload: dict = Body(...)):
-    """Build the unsigned send PLAN — coin selection, fee,
-    change. Shows the operator what HOME constructed. They MUST verify the
-    final details on their hardware device's screen (HOME is untrusted-
-    display). Returns the plan + the unsigned PSBT to sign externally."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import bitcoin_send as bs
-    try:
-        # UTXOs come from the watch-only Neutrino scan (verified set) — the
-        # caller passes the resolved UTXO set for the watched wallet.
-        utxos = [bs.UTXO(u["txid"], int(u["vout"]), int(u["value_sats"]),
-                         bytes.fromhex(u.get("script_pubkey", "")),
-                         u.get("derivation_path"))
-                 for u in payload.get("utxos", [])]
-        plan = bs.build_send_plan(
-            utxos=utxos,
-            recipient=(payload.get("recipient") or "").strip(),
-            amount_sats=int(payload.get("amount_sats", 0)),
-            fee_rate_sat_vb=float(payload.get("fee_rate_sat_vb", 1.0)),
-            account_xpub=(payload.get("account_xpub") or "").strip() or None,
-            change_index=int(payload.get("change_index", 0)),
-            fee_override=bool(payload.get("fee_override")),
-        )
-        psbt = None
-        psbt_error = None
-        try:
-            psbt = bs.build_psbt(plan)
-        except Exception as e:
-            psbt_error = f"PSBT build needs the embit library on this box: {e}"
-        return {
-            "ok": True,
-            "recipient": plan.recipient, "amount_sats": plan.amount_sats,
-            "fee_sats": plan.fee_sats, "change_sats": plan.change_sats,
-            "change_address": plan.change_address,
-            "change_derivation_path": plan.change_derivation_path,
-            "input_count": len(plan.selected_utxos),
-            "est_vbytes": plan.est_vbytes,
-            "psbt_base64": psbt, "psbt_error": psbt_error,
-            "verify_on_device": ("Verify recipient, amount, fee, and change "
-                                 "on your hardware signer's screen — NOT here. "
-                                 "This screen could be compromised; the device is "
-                                 "the trust anchor."),
-        }
-    except bs.FeeTooHigh as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    except bs.SendError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.post("/api/vault/send/broadcast")
-async def api_vault_send_broadcast(request: Request, payload: dict = Body(...)):
-    """Verify the signed tx matches the plan, then broadcast.
-    Sanity-check defends against a tampered return."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import bitcoin_send as bs
-    signed_hex = (payload.get("signed_tx_hex") or "").strip()
-    if not signed_hex:
-        raise HTTPException(status_code=400, detail="signed_tx_hex required")
-    # reconstruct the plan from the submitted (already-shown) details for the
-    # sanity check — the recipient/amount/inputs the operator approved.
-    try:
-        plan = bs.SendPlan(
-            recipient=(payload.get("recipient") or "").strip(),
-            amount_sats=int(payload.get("amount_sats", 0)),
-            fee_sats=int(payload.get("fee_sats", 0)),
-            selected_utxos=[bs.UTXO(u["txid"], int(u["vout"]), int(u["value_sats"]),
-                                    b"") for u in payload.get("utxos", [])],
-        )
-        check = bs.verify_signed_tx_matches_plan(signed_hex, plan)
-        if not check["ok"]:
-            raise HTTPException(status_code=422,
-                                detail=f"signed tx does not match approved plan: {check['reason']}")
-        # HOM3 does not broadcast it;
-        # here we record intent + return the txid the caller computed.
-        txid = payload.get("txid")
-        bs.record_send_intent(plan, txid=txid)
-        return {"ok": True, "verified": True, "txid": txid,
-                "note": "matches the approved plan. HOM3 does not broadcast it: send it with your own wallet or node"}
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"broadcast prep failed: {e}")
-
-
 @app.get("/home/open")
 async def home_open(request: Request, addr: str):
-    """The landing route for a clicked home:// link. Parses +
-    resolves the address and redirects to the appropriate room/content.
-    This is where the OS scheme handler sends `home://...` URLs.
-
-    Authority-root, not execution-root: this just routes a logical address
-    to its UI surface; it runs nothing and owns no files.
+    """Where a clicked home:// link lands (the OS scheme handler sends it
+    here): home://you/<room> opens that room, home://you/library/<id> that
+    artifact. It opens a page; it runs nothing.
     """
-    from app import home_address, home_root
+    from app import home_address
     import html as _h
     try:
         a = home_address.parse(addr)
@@ -7135,27 +6038,9 @@ async def home_open(request: Request, addr: str):
         if room in known_rooms:
             return RedirectResponse(url=known_rooms[room], status_code=302)
 
-    # registered binding (local/web/cas) -> resolve + report
-    try:
-        with db.connect() as conn:
-            home_root.init_db(conn)
-            res = home_root.resolve(conn, a.canonical)
-        _size = res.size_bytes if hasattr(res, 'size_bytes') else (len(res.data) if res.data else 0)
-        return HTMLResponse(
-            f"<h3>home:// resolved</h3>"
-            f"<p><b>{_h.escape(str(a.canonical))}</b></p>"
-            f"<p>transport: {_h.escape(str(res.transport))} &middot; integrity: {_h.escape(str(res.integrity))}"
-            f" &middot; {_h.escape(str(_size))} bytes</p>"
-            f"<p><a href='/'>Back to HOM3</a></p>")
-    except home_root.NotInNamespace:
-        return HTMLResponse(
-            f"<h3>Not in this HOM3's namespace</h3><p>{_h.escape(str(a.canonical))} is not registered. "
-            f"HOM3 only resolves explicitly-registered addresses (never auto-discovers).</p>"
-            f"<p><a href='/'>Back to HOM3</a></p>", status_code=404)
-    except Exception as e:
-        return HTMLResponse(
-            f"<h3>Resolve error</h3><p>{_h.escape(str(e))}</p><p><a href='/'>Back to HOM3</a></p>",
-            status_code=400)
+    return HTMLResponse(
+        f"<h3>HOM3 has no such place</h3><p>{_h.escape(str(a.canonical))}</p>"
+        f"<p><a href='/'>Back to HOM3</a></p>", status_code=404)
 
 
 @app.get("/api/settings/lock_timing")
@@ -7241,167 +6126,6 @@ async def api_set_room_pin(request: Request, payload: dict = Body(...)):
         return {"ok": True, "scope": scope, "set": True}
     except pin.PinError as e:
         raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.post("/api/mesh/wifi_validate_peer")
-async def api_mesh_wifi_validate_peer(request: Request, payload: dict = Body(...)):
-    """Validate a WiFi-mesh peer address is LAN-only (structural
-    boundary check, no connection attempt)."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import mesh
-    addr = (payload.get("peer") or "").strip()
-    host = addr.rsplit(":", 1)[0] if ":" in addr else addr
-    if not host:
-        return {"ok": False, "reason": "empty"}
-    if mesh.is_lan_target(host):
-        return {"ok": True, "host": host, "lan": True}
-    return {"ok": False, "reason": "not a LAN address (RFC1918/link-local only) — "
-            "WiFi mesh is local-only; use the gateway for cross-network"}
-
-
-@app.post("/api/mesh/lan_receive")
-async def api_mesh_lan_receive(request: Request, payload: dict = Body(...)):
-    """The WiFi-mesh LAN listener. Listener-hardening: the LAN is a shared medium, so validate + bound BEFORE
-    any processing; the trust-ring + signature check is the accept-gate in
-    the normal ingest pipeline. Loopback/LAN only."""
-    # HOM3 listens on 127.0.0.1 only, so no other device reaches this. A
-    # message by WiFi comes in at a device's LAN door (app/lan_door.py),
-    # into the gateway's own checks; nothing is taken here.
-    raise HTTPException(
-        status_code=410,
-        detail="nothing is taken here: a message by WiFi goes to the other device's LAN door, "
-               "http://<its LAN address>:<port>/api/comms/gateway/receive (Comms, WiFi Mesh)")
-
-
-@app.post("/api/home/web/consent")
-async def api_home_web_consent(request: Request):
-    """Grant home://web egress consent FOR THIS SESSION
-    (expires). Knowing opt-in, not a permanent default."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root
-    return home_root.grant_web_egress_consent()
-
-
-@app.post("/api/home/web/allowlist")
-async def api_home_web_allowlist_add(request: Request, payload: dict = Body(...)):
-    """Register a host home://web may fetch from (configured egress)."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root
-    try:
-        with db.connect() as conn:
-            home_root.init_db(conn)
-            return home_root.add_web_allowlist_host(conn, payload.get("host", ""))
-    except home_root.ResolveError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.get("/api/home/web/allowlist")
-async def api_home_web_allowlist_list(request: Request):
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root
-    with db.connect() as conn:
-        home_root.init_db(conn)
-        return {"ok": True, "allowlist": home_root.list_web_allowlist(conn)}
-
-
-@app.post("/api/home/mount")
-async def api_home_mount(request: Request, payload: dict = Body(...)):
-    """Register an explicit selective mount (signed). HOME
-    claims authority over this root only — never the whole disk."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root
-    try:
-        with db.connect() as conn:
-            home_root.init_db(conn)
-            r = home_root.mount(conn, payload["mount_id"], payload["root_path"],
-                                label=payload.get("label", ""))
-        return r
-    except (KeyError, home_root.ResolveError) as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.get("/api/home/mounts")
-async def api_home_mounts(request: Request):
-    """List explicit mounts."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root
-    with db.connect() as conn:
-        home_root.init_db(conn)
-        return {"ok": True, "mounts": home_root.list_mounts(conn)}
-
-
-@app.post("/api/home/unmount")
-async def api_home_unmount(request: Request, payload: dict = Body(...)):
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root
-    with db.connect() as conn:
-        home_root.init_db(conn)
-        return home_root.unmount(conn, payload.get("mount_id", ""))
-
-
-@app.get("/api/home/resolve")
-async def api_home_resolve(request: Request, address: str, egress: bool = False):
-    """Resolve a home:// address. Unregistered -> 404
-    NotInNamespace (never auto-discovers). Returns metadata + integrity;
-    content via the artifact endpoints for large blobs."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root, home_address
-    try:
-        with db.connect() as conn:
-            home_root.init_db(conn)
-            res = home_root.resolve(conn, address, egress_opt_in=egress)
-        return {"ok": True, "home_address": res.home_address, "transport": res.transport,
-                "content_hash": res.content_hash, "integrity": res.integrity,
-                "binding_event_id": res.binding_event_id,
-                "size_bytes": len(res.data) if res.data else 0}
-    except home_root.NotInNamespace as e:
-        raise HTTPException(status_code=404, detail=f"not in this HOM3's namespace: {e}")
-    except home_address.AddressError as e:
-        raise HTTPException(status_code=400, detail=f"invalid address: {e}")
-    except home_root.ResolveError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.post("/api/home/register")
-async def api_home_register(request: Request, payload: dict = Body(...)):
-    """Register a home:// binding (signed authority claim).
-    Raw target stored registry-local; chain carries a salted commitment."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import home_root, home_address
-    try:
-        with db.connect() as conn:
-            home_root.init_db(conn)
-            r = home_root.register(
-                conn,
-                address=payload["address"],
-                transport=payload.get("transport", "cas"),
-                transport_target=payload["transport_target"],
-                content_hash=payload.get("content_hash"),
-                mount_id=payload.get("mount_id"))
-        return r
-    except home_address.AddressError as e:
-        raise HTTPException(status_code=400, detail=f"invalid address: {e}")
-    except (KeyError, home_root.ResolveError) as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@app.get("/api/vault/neutrino_status")
-async def api_vault_neutrino_status(request: Request):
-    """watch-only Neutrino client state (verification spine, sync
-    tip, mode). No generation; reports headers-synced + checkpoint."""
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import neutrino_client
-    return neutrino_client.client_status()
 
 
 @app.get("/api/vault/evm_balances")
@@ -7526,16 +6250,6 @@ async def api_vault_validate_address(request: Request, payload: dict = Body(...)
         return {"ok": False, "reason": str(exc)}
 
 
-@app.post("/api/vault/wallets/{wallet_id}/refresh")
-async def api_vault_refresh_wallet(wallet_id: str, request: Request):
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import vault
-    # refresh_wallet manages its own connections; no hold across await
-    result = await vault.refresh_wallet(wallet_id)
-    return result
-
-
 @app.post("/api/vault/addresses/{address}/refresh")
 async def api_vault_refresh_address(address: str, request: Request, chain: str | None = None):
     if not _is_same_origin(request):
@@ -7563,13 +6277,6 @@ async def api_vault_refresh_address(address: str, request: Request, chain: str |
     # refresh_address manages its own connections; no hold across await
     result = await vault.refresh_address(address, chain=chain or "bitcoin")
     return result
-
-
-@app.get("/api/vault/price/btc")
-async def api_vault_btc_price():
-    from app import vault
-    # fetch_btc_price manages its own connection
-    return await vault.fetch_btc_price()
 
 
 # ============================================================================
@@ -7605,49 +6312,6 @@ async def comms_tab(request: Request):
     return templates.TemplateResponse(request, "comms.html", ctx)
 
 
-@app.get("/partials/comms_tile", response_class=HTMLResponse)
-async def partial_comms_tile(request: Request):
-    """COMMS tile on the Dashboard — peer/inbox/outbox/gateway summary."""
-    from app import peers as peers_mod, inbox as inbox_mod
-    from app import outbox as outbox_mod
-    with db.connect() as conn:
-        peer_count = len([p for p in peers_mod.list_peers(conn)
-                          if p["trust_level"] != "revoked"])
-        unread = inbox_mod.unread_count(conn)
-        outbox_counts = outbox_mod.queued_count(conn)
-        last_msgs = inbox_mod.list_messages(conn, limit=1)
-        last_msg_ts = last_msgs[0]["received_ts"] if last_msgs else None
-    return templates.TemplateResponse(request, "_comms_tile.html", {
-        "request": request,
-        "peer_count": peer_count,
-        "unread_inbox": unread,
-        "outbox_counts": outbox_counts,
-        "last_message_ts": last_msg_ts,
-    })
-
-
-@app.get("/api/comms/status")
-async def api_comms_status():
-    """Machine-readable comms state."""
-    from app import peers as peers_mod, inbox as inbox_mod
-    from app import outbox as outbox_mod
-    with db.connect() as conn:
-        return {
-            "peers": len(peers_mod.list_peers(conn)),
-            "inbox_unread": inbox_mod.unread_count(conn),
-            "outbox": outbox_mod.queued_count(conn),
-        }
-
-
-@app.get("/api/comms/inbox")
-async def api_comms_inbox(unread_only: bool = False, limit: int = 50):
-    from app import inbox as inbox_mod
-    with db.connect() as conn:
-        return {"messages": inbox_mod.list_messages(
-            conn, unread_only=unread_only, limit=limit
-        )}
-
-
 @app.post("/api/comms/inbox/{message_id}/read")
 async def api_comms_mark_read(
     message_id: str, request: Request,
@@ -7660,15 +6324,6 @@ async def api_comms_mark_read(
         ok = inbox_mod.mark_read(conn, message_id)
         conn.commit()
     return {"ok": ok}
-
-
-@app.get("/api/comms/outbox")
-async def api_comms_outbox(status_filter: str | None = None, limit: int = 100):
-    from app import outbox as outbox_mod
-    with db.connect() as conn:
-        return {"outbox": outbox_mod.list_outbox(
-            conn, status_filter=status_filter, limit=limit,
-        )}
 
 
 @app.post("/api/comms/send")
@@ -7789,7 +6444,7 @@ async def api_comms_sneakernet_export(request: Request, payload: dict = Body(...
     to USB (zero egress -- carried by hand)."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
-    from app import comms, ops_chain
+    from app import ops_chain
     try:
         signer = ops_chain._get_session_signer()
         if signer is None:
@@ -8014,7 +6669,7 @@ async def api_comms_gateway_receive(request: Request, payload: dict = Body(...))
             )
             conn.commit()
         raise HTTPException(status_code=400, detail=f"malformed: {exc}")
-    except comms_mod.EnvelopeBadSignature as exc:
+    except comms_mod.EnvelopeBadSignature:
         with db.connect() as conn:
             comms_mod.record_reject(
                 conn, sender_pubkey=payload.get("sender_pubkey"),
@@ -8111,25 +6766,11 @@ async def paul_live_tab(request: Request):
     return templates.TemplateResponse(request, "paul_live.html", ctx)
 
 
-@app.get("/api/paul/summary")
-async def api_paul_summary():
-    from app import paul as paul_mod
-    with db.connect() as conn:
-        return paul_mod.summary(conn)
-
-
 @app.get("/api/paul/orders")
 async def api_paul_list_orders(status_filter: str | None = None):
     from app import paul as paul_mod
     with db.connect() as conn:
         return {"orders": paul_mod.list_orders(conn, status_filter=status_filter)}
-
-
-@app.get("/api/paul/positions")
-async def api_paul_positions():
-    from app import paul as paul_mod
-    with db.connect() as conn:
-        return {"positions": paul_mod.list_positions(conn)}
 
 
 @app.post("/api/paul/orders")
@@ -8158,19 +6799,6 @@ async def api_paul_create_order(
         return result
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-
-
-@app.post("/api/paul/orders/{order_id}/place")
-async def api_paul_place_order(
-    order_id: int, request: Request,
-    _: None = Depends(require_unlocked("room:office")),
-):
-    if not _is_same_origin(request):
-        raise HTTPException(status_code=403, detail="same-origin only")
-    from app import paul as paul_mod
-    # place_order manages its own connection
-    result = await paul_mod.place_order(order_id)
-    return result
 
 
 @app.post("/api/paul/orders/{order_id}/manual_filled")
@@ -8204,27 +6832,6 @@ async def api_paul_cancel_order(
         result = paul_mod.cancel_order(conn, order_id)
         conn.commit()
     return result
-
-
-@app.get("/api/paul/markets")
-async def api_paul_markets(limit: int = 30):
-    """Reuse the existing polymarket fetcher to populate the markets list
-    for the Trader.  Read-only — uses the existing snapshot service."""
-    from app import polymarket as poly
-    svc = poly.PolymarketService()
-    try:
-        snap = await svc.get_snapshot()
-        markets = [
-            {
-                "slug": m.slug, "question": m.question,
-                "yes_price": m.yes_price, "no_price": m.no_price,
-                "volume_24h": m.volume_24h,
-            }
-            for m in snap.markets[:limit]
-        ]
-        return {"markets": markets, "fetched_at": snap.fetched_at}
-    except Exception as exc:
-        return {"markets": [], "error": str(exc)[:200]}
 
 
 # ============================================================================
@@ -8465,8 +7072,6 @@ async def library_login_page(request: Request):
     return templates.TemplateResponse(request, "library_login.html", ctx)
 
 
-
-
 @app.get("/library", response_class=HTMLResponse)
 async def library_tab(request: Request):
     """Library room main view — browse shelves of zip-packaged artifacts.
@@ -8548,11 +7153,11 @@ async def audit_log_tab(request: Request):
         limit = 200
     limit = max(10, min(1000, limit))
 
-    from app import path_c_migration
+    from app import logbook_v0
     from app.config import DATA_DIR
     data_dir = DATA_DIR
-    archive_exists = (data_dir / "logbook_v0_archive.db").exists()
-    migration_log = path_c_migration.latest_migration(data_dir)
+    archive_exists = logbook_v0.archive_exists(data_dir)
+    migration_log = logbook_v0.latest_migration(data_dir)
 
     rows: list[dict] = []
     distinct_kinds: list[str] = []
@@ -8611,7 +7216,6 @@ async def audit_log_tab(request: Request):
             distinct_kinds = []
     else:
         # v0 archive
-        from app import logbook_v0
         try:
             v0_conn = logbook_v0.open_archive(data_dir)
             try:
@@ -8998,7 +7602,6 @@ async def api_library_import_bundle(request: Request):
     return result
 
 
-
 @app.post("/api/library/bulk_delete")
 async def api_library_bulk_delete(request: Request, payload: dict = Body(...)):
     """Delete multiple artifacts in one call.
@@ -9049,12 +7652,9 @@ async def api_library_bulk_delete(request: Request, payload: dict = Body(...)):
     return {"ok": True, "deleted": deleted_count, "failed": failed}
 
 
-
+@app.delete("/api/library/{artifact_id}")
 async def api_library_delete(request: Request, artifact_id: str):
-    """Delete an artifact. Requires same-origin.
-
-    Future: room:library PIN gate (when room:library PIN is shipped).
-    """
+    """Delete an artifact. Requires same-origin."""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import library as _lib
@@ -9076,12 +7676,6 @@ async def api_library_delete(request: Request, artifact_id: str):
         except Exception:
             pass
     return {"ok": deleted}
-
-
-@app.get("/api/library/stats")
-async def api_library_stats():
-    from app import library as _lib
-    return _lib.stats()
 
 
 @app.get("/api/library/search")
@@ -9110,13 +7704,6 @@ async def api_library_search(q: str = "", limit: int = 50):
             for r in results
         ],
     }
-
-
-@app.get("/api/library/tags")
-async def api_library_tags():
-    """All distinct tags with usage counts."""
-    from app import library as _lib
-    return {"tags": [{"name": t, "count": c} for t, c in _lib.all_tags()]}
 
 
 @app.patch("/api/library/{artifact_id}/content")
@@ -9174,16 +7761,6 @@ async def library_version_content(artifact_id: str, version: int, request: Reque
     from fastapi.responses import Response as _Resp
     return _Resp(content=content_bytes, media_type="application/octet-stream",
                  headers={"Content-Disposition": f'inline; filename="{filename}"'})
-
-
-@app.patch("/api/library/{artifact_id}/_content_unused")
-async def _api_library_update_content_legacy(
-    request: Request,
-    artifact_id: str,
-    payload: dict = Body(...),
-):
-    """superseded by the versioned PATCH above."""
-    raise HTTPException(status_code=410, detail="use the versioned edit path")
 
 
 @app.post("/api/library/{artifact_id}/replace_content")
@@ -9257,13 +7834,13 @@ async def api_library_replace_content(
     return {"ok": True, **result}
 
 
-
+@app.patch("/api/library/{artifact_id}/tags")
 async def api_library_update_tags(
     request: Request,
     artifact_id: str,
     payload: dict = Body(...),
 ):
-    """Update an artifact's tags. POST body: {"tags": ["alpha", "beta"]}"""
+    """Update an artifact's tags. Body: {"tags": ["alpha", "beta"]}"""
     if not _is_same_origin(request):
         raise HTTPException(status_code=403, detail="same-origin only")
     from app import library as _lib
@@ -9288,16 +7865,6 @@ async def api_library_update_tags(
     except Exception:
         pass
     return {"ok": True, "tags": tags}
-
-
-@app.get("/partials/library_tile", response_class=HTMLResponse)
-async def partial_library_tile(request: Request):
-    from app import library as _lib
-    stats = _lib.stats()
-    return templates.TemplateResponse(request, "_library_tile.html", {
-        "request": request,
-        "stats": stats,
-    })
 
 
 @app.middleware("http")

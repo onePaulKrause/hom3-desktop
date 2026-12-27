@@ -39,22 +39,10 @@ KIND = "plainspeak/v1"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 MAX_CONTENT = 8192
 PENDING_TTL_S = 600
-MUTATING = ("write", "append", "delete", "restore")
 READ_ONLY = ("list", "read", "trash", "help")
 
 _PENDING: dict[str, dict[str, Any]] = {}
 
-# server-enforced confirm modes. The page shows them; the server decides.
-#   PLAN   -- one confirm for the whole plan
-#   STEP   -- (shown; the plan still runs as a whole under one attest)
-#   HYBRID -- read-only autoruns; anything mutating requires confirm (default)
-CONFIRM_MODES = ("PLAN", "STEP", "HYBRID")
-DEFAULT_MODE = "HYBRID"
-
-
-def normalize_mode(mode: str) -> str:
-    m = str(mode or "").strip().upper()
-    return m if m in CONFIRM_MODES else DEFAULT_MODE
 
 HELP_TEXT = (
     "plainspeak verbs (workspace-jailed, human-confirmed, signed):\n"

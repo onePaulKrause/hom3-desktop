@@ -182,9 +182,3 @@ def _write_object(d: dict, buf: io.BytesIO) -> None:
         _write_value(v, buf)
         first = False
     buf.write(b"}")
-
-
-def sha256_canonical(value) -> str:
-    """Convenience: return lowercase hex SHA-256 of canonical bytes."""
-    import hashlib
-    return hashlib.sha256(canonicalize(value)).hexdigest()

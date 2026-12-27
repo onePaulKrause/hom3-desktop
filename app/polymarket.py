@@ -17,17 +17,15 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import datetime
 from typing import Any
 
 import httpx
 import logging
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 _log = logging.getLogger("hom3.polymarket")
 _airgap_logged = False
-
-from app.config import settings
 
 
 # ---- API endpoints ----
@@ -48,11 +46,6 @@ PRICE_MOVE_WINDOW_HOURS = 1
 PRICE_MOVE_ALERT_PCT = 20.0       # 20% in 1h = critical, 12%+ = warn
 COLLAB_MIN_TRADERS = 3            # how many top traders must converge to fire collab alert
 COLLAB_WINDOW_HOURS = 24
-
-# ---- Arbitrage detection tunables (deterministic, low-risk strategy) ----
-# Tighter window, lower threshold = catches real mispricings.
-ARB_MOVE_WINDOW_HOURS = 8
-ARB_MOVE_ALERT_PCT = 0.5          # 0.5% in 8h is meaningful for arb purposes
 
 
 # =============================================================================
@@ -330,13 +323,6 @@ def _parse_market_from_json(m: dict, closed_via_flag: bool = False) -> PolyMarke
         )
     except (ValueError, TypeError, KeyError):
         return None
-
-
-async def get_market_by_slug(slug: str) -> PolyMarket | None:
-    """Module-level helper. Bypasses snapshot cache; fetches a single market
-    fresh from Gamma API. Tries active markets first, then closed markets."""
-    async with guarded_async_client(timeout=15.0) as client:
-        return await fetch_market_by_slug(client, slug)
 
 
 # =============================================================================

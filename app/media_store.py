@@ -95,9 +95,3 @@ def save_blob(kind, body) -> dict:
     db.commit()
     db.close()
     return {"name": name, "sha": sha[:16], "kind": kind, "bytes": len(body)}
-
-
-def blob_path(name):
-    safe = SAFE.sub("_", name or "")
-    full = os.path.join(_dir(), safe)
-    return full if (safe and os.path.isfile(full)) else None

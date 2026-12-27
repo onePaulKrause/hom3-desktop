@@ -24,10 +24,6 @@
 html.h3-kbd-open body { padding-bottom: var(--h3-kbd-h) !important; }
 html.h3-nav-on:not(.h3-kbd-open) body { padding-bottom: calc(var(--h3-nav-h) + var(--h3-sab)) !important; }
 
-/* Visual-viewport-true full height (dvh stand-in), for app CSS to adopt:
- * height: calc(var(--h3-vh, 1vh) * 100). Utility class provided. */
-.h3-fullheight { height: calc(var(--h3-vh, 1vh) * 100); }
-.h3-minfull { min-height: calc(var(--h3-vh, 1vh) * 100); }
 
 /* Reduced motion: overlay components go instant; app hook = html.h3-rm */
 html.h3-rm .h3k-root,

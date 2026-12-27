@@ -4,19 +4,10 @@ Trader — the operator's own Polymarket trades, recorded by hand.
 Where Paulie is the bot, Paul is the operator competing with the bot.
 Same markets, same surface — but the Trader is human discretion + manual orders.
 
-Architecture:
-  - Market data: reuse app/polymarket.py (already fetches markets, prices,
-    leaderboards, top traders)
-  - Trading: POST to Polymarket's CLOB API with operator's signed orders
-  - PIN-gated: every order requires room:office PIN at point of placement
-    (spending real money == destructive action)
-  - Chain-signed: every order emits paul/v1 event so forensic trail matches
-    Paulie's trade/v1 trail; direct comparison of operator vs bot P&L
-
-Scope discipline:
-  - Read markets, see positions, place trades — that's it
-  - No fancy charting, no portfolio analytics in v0.1
-  - Operator's API credentials live in .env (POLYMARKET_API_KEY, etc.)
+  - Market data comes from app/polymarket.py.
+  - HOM3 places no order anywhere: the operator trades on polymarket.com,
+    records the order here and marks it filled.
+  - Each entry is a paul/v1 event in the logbook, beside the bot's trade/v1.
 
 Schema:
   logbook.paul_orders
@@ -41,7 +32,6 @@ Schema:
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
@@ -92,7 +82,7 @@ def init_db(conn: sqlite3.Connection) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Order creation — DB record only, not placement
+# Orders: a record of what the operator does elsewhere
 # ---------------------------------------------------------------------------
 
 def create_order(
@@ -105,8 +95,7 @@ def create_order(
     limit_price: float,
     notes: str = "",
 ) -> dict[str, Any]:
-    """Record an order in the DB.  Does NOT place it on Polymarket yet —
-    placement happens via place_order() which is PIN-gated.
+    """Record an order. Nothing is placed anywhere.
 
     Validates inputs.  Emits paul/v1 with action='created'.
     """
@@ -153,94 +142,6 @@ def create_order(
         pass
 
     return {"ok": True, "order_id": order_id}
-
-
-# ---------------------------------------------------------------------------
-# Order placement — actually hits Polymarket
-# ---------------------------------------------------------------------------
-
-async def place_order(
-    order_id: int, conn: sqlite3.Connection | None = None,
-) -> dict[str, Any]:
-    """Place a previously-created order on Polymarket.
-
-    Reads operator's API credentials from .env.  Returns dict with
-    polymarket_order_id on success.
-
-    NOTE: this is the PIN-gated endpoint at the FastAPI layer.  By the
-    time we reach this function, the room:office PIN has been verified.
-
-    Manages its own connection rather than receiving one held
-    open by the caller across the `await`. The body is currently all
-    synchronous (L1 placement is deferred), but when the network
-    placement lands it MUST follow the phased pattern: read in a short
-    connection, close, await the network, reopen to write. The optional
-    `conn` param is retained for backward-compat but not used to span
-    any await.
-    """
-    from app import db as _db
-    with _db.connect() as conn:
-        row = conn.execute(
-            "SELECT * FROM logbook.paul_orders WHERE id = ?", (order_id,),
-        ).fetchone()
-        if row is None:
-            return {"ok": False, "error": "order not found"}
-        order = dict(row) if hasattr(row, "keys") else {
-            "id": row[0], "market_slug": row[1], "outcome": row[2],
-            "side": row[3], "size_usdc": row[4], "limit_price": row[5],
-            "status": row[6],
-        }
-        if order["status"] != "pending":
-            return {"ok": False, "error": f"order already {order['status']}"}
-
-        api_key = os.environ.get("POLYMARKET_API_KEY", "").strip()
-        if not api_key:
-            return {
-                "ok": False,
-                "error": "POLYMARKET_API_KEY not set in .env — configure first",
-            }
-
-        # Polymarket CLOB API: https://docs.polymarket.com/
-        # Real placement requires resolving market_slug -> condition_id ->
-        # outcome token_id, then signing an L1 order with the operator's
-        # Polygon wallet.  HOM3 has no wallet for that: it records the attempt,
-        # emits paul/v1 so the audit trail is complete, and returns
-        # 'placement_deferred'.  The operator places the order on
-        # polymarket.com and reconciles via
-        # /api/paul/orders/{id}/manual_filled.
-        conn.execute(
-            """UPDATE logbook.paul_orders
-               SET status = 'pending',
-                   last_error = ?,
-                   placed_ts = ?
-               WHERE id = ?""",
-            (
-                "HOM3 does not place orders on Polymarket. Place it on polymarket.com "
-                "yourself, then mark it filled here.",
-                _now_iso(),
-                order_id,
-            ),
-        )
-        conn.commit()
-        market_slug = order["market_slug"]
-
-    try:
-        from app import ops_chain
-        ops_chain.emit("paul/v1", {
-            "action": "placement_deferred",
-            "order_id": order_id,
-            "market_slug": market_slug,
-            "reason": "HOM3 does not place orders on Polymarket",
-        })
-    except Exception:
-        pass
-
-    return {
-        "ok": True,
-        "order_id": order_id,
-        "status": "placement_deferred",
-        "note": "HOM3 does not place orders on Polymarket. Place it there yourself, then mark it filled here.",
-    }
 
 
 def manual_filled(

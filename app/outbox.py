@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -31,7 +30,6 @@ try:
 except ImportError:
     httpx = None  # type: ignore
 
-from app.net import guarded_async_client, guarded_client
 
 # Backoff schedule in seconds.  After exhausting, status becomes delivery_failed.
 BACKOFF_SECONDS: tuple[int, ...] = (
@@ -406,52 +404,4 @@ def _row_to_dict(r) -> dict[str, Any]:
         "first_attempt_ts": r[7], "last_attempt_ts": r[8],
         "next_attempt_ts": r[9], "last_error": r[10],
         "created_ts": r[11], "sent_ts": r[12],
-    }
-
-
-# ---------------------------------------------------------------------------
-# Scheduler tick — called from anchor scheduler loop
-# ---------------------------------------------------------------------------
-
-async def tick(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Attempt delivery of any due outbox items.
-
-    Called from the same scheduler that fires anchor batches; no new
-    background task.  Network-graceful: failures don't raise, they update
-    the row's retry state and emit outbox/v1.
-    """
-    if httpx is None:
-        return {"ok": False, "error": "httpx not installed", "attempted": 0}
-
-    items = due_for_attempt(conn, limit=10)
-    if not items:
-        return {"ok": True, "attempted": 0}
-
-    attempted = 0
-    sent = 0
-    failed = 0
-    async with guarded_async_client(timeout=8.0) as client:
-        for item in items:
-            attempted += 1
-            try:
-                payload = json.loads(item["envelope_json"])
-                r = await client.post(item["destination_url"], json=payload)
-                if 200 <= r.status_code < 300:
-                    mark_sent(conn, item["message_id"])
-                    sent += 1
-                else:
-                    mark_attempt_failed(
-                        conn, item["message_id"],
-                        f"http {r.status_code}: {r.text[:200]}",
-                    )
-                    failed += 1
-            except Exception as exc:
-                mark_attempt_failed(
-                    conn, item["message_id"], str(exc)[:200],
-                )
-                failed += 1
-    conn.commit()
-    return {
-        "ok": True, "attempted": attempted,
-        "sent": sent, "failed": failed,
     }

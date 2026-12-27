@@ -439,23 +439,6 @@ async function refreshSocialStatus() {
     }
 }
 
-async function connectAyrshare() {
-    const key = document.getElementById('ayrshare-key').value.trim();
-    if (!key) return;
-    const r = await fetch('/api/social/provider/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'ayrshare', api_key: key }),
-    });
-    const data = await r.json();
-    if (data.ok) {
-        document.getElementById('ayrshare-key').value = '';
-        refreshSocialStatus();
-    } else {
-        alert('Connect failed: ' + (data.error || 'unknown'));
-    }
-}
-
 async function killGate() {
     if (!confirm('KILL the live-posting gate immediately?\n\nThis halts all live posting at once. Queued posts stop going live. Always safe to do.')) return;
     const r = await fetch('/api/social/gate/kill', { method: 'POST' });

@@ -49,7 +49,6 @@ LOCAL_DB = os.environ.get("HOM3_COMMS_DB",
 KIND_MSG = "comms/msg"
 KIND_DM = "comms/dm"
 KIND_KEY = "comms/key"
-KIND_CHAN = "comms/chan"
 
 
 # --------------------------------------------------------------------
@@ -98,24 +97,9 @@ def join_network(ch: str, name: str = "") -> dict:
     return entry
 
 
-def leave_network(ch: str) -> None:
-    d = _load_prefs()
-    nets = [n for n in (d.get("networks") or []) if n.get("ch") != ch]
-    d["networks"] = nets
-    _save_prefs(d)
-
-
 def aliases() -> dict:
     a = _load_prefs().get("aliases")
     return a if isinstance(a, dict) else {}
-
-
-def set_alias(member_id: str, alias: str) -> None:
-    d = _load_prefs()
-    a = d.get("aliases") if isinstance(d.get("aliases"), dict) else {}
-    a[str(member_id)[:96]] = str(alias)[:32]
-    d["aliases"] = a
-    _save_prefs(d)
 
 
 def _clean_id(s: str) -> str:
@@ -149,35 +133,6 @@ def dm_private_from_seed(seed32: bytes):
                info=b"comms/x25519/1").derive(seed32)
     X25519PrivateKey = _crypto()[0]
     return X25519PrivateKey.from_private_bytes(okm)
-
-
-def dm_public_b64(priv) -> str:
-    from cryptography.hazmat.primitives import serialization
-    raw = priv.public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    return base64.b64encode(raw).decode("ascii")
-
-
-def seal_dm(their_pub_b64: str, text: str) -> dict:
-    """Seal text to a recipient's published X25519 key. Returns the
-    str-only body fields for a comms/dm event."""
-    (X25519PrivateKey, X25519PublicKey, ChaCha20Poly1305,
-     HKDF, hashes) = _crypto()
-    import os as _os
-    from cryptography.hazmat.primitives import serialization
-    their = X25519PublicKey.from_public_bytes(
-        base64.b64decode(their_pub_b64.encode("ascii")))
-    eph = X25519PrivateKey.generate()
-    shared = eph.exchange(their)
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=b"hom3",
-               info=b"comms/dm/1").derive(shared)
-    nonce = _os.urandom(12)
-    ct = ChaCha20Poly1305(key).encrypt(nonce, text.encode("utf-8"), b"")
-    epk = eph.public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    return {"epk": base64.b64encode(epk).decode("ascii"),
-            "n": base64.b64encode(nonce).decode("ascii"),
-            "ct": base64.b64encode(ct).decode("ascii")}
 
 
 def open_dm(my_priv, body: dict) -> str:

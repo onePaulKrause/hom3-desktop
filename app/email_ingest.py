@@ -37,8 +37,6 @@ import email
 import imaplib
 from dataclasses import dataclass, field
 from email.header import decode_header, make_header
-from email.utils import parsedate_to_datetime
-from typing import Any
 
 
 # Vault secret names the operator configures
@@ -195,46 +193,6 @@ def _vault_creds() -> tuple[str, str, str] | None:
     return host, user, pw
 
 
-def connection_status() -> dict:
-    """Report whether IMAP credentials are configured (NOT whether they
-    work -- we don't connect just to check, to avoid surprise network)."""
-    creds = _vault_creds()
-    return {
-        "configured": creds is not None,
-        "host": creds[0] if creds else None,
-        "note": ("Read-only IMAP. HOM3 never deletes, marks, or sends mail. "
-                 "Ingested mail is stored in the Library behind the PIN gate "
-                 "and witnessed by hash on the chain."),
-    }
-
-
-def connect_imap(host: str, user: str, password: str) -> str:
-    """Store IMAP credentials in the Vault. Does not connect."""
-    if not (host and user and password):
-        return "host, user, and app password are all required"
-    from app import secrets_vault
-    for name, val in (
-        (IMAP_HOST_SECRET, host), (IMAP_USER_SECRET, user),
-        (IMAP_PASS_SECRET, password),
-    ):
-        try:
-            existing = secrets_vault.get_secret_by_name(name)
-        except Exception:
-            existing = None
-        if existing is not None:
-            with __import__("app.db", fromlist=["connect"]).connect() as conn:
-                row = conn.execute("SELECT id FROM secrets WHERE name=?", (name,)).fetchone()
-            if row:
-                sid = row[0] if not hasattr(row, "keys") else row["id"]
-                secrets_vault.rotate_secret(sid, val)
-                continue
-        res = secrets_vault.add_secret(name=name, kind="email_imap",
-                                       value=val, note="email ingest")
-        if not res.get("ok"):
-            return res.get("error", "vault store failed")
-    return ""
-
-
 def _decode(s: str | None) -> str:
     if not s:
         return ""
@@ -326,12 +284,6 @@ def ingest_emails(config: EmailIngestConfig) -> EmailIngestResult:
 
             msg = email.message_from_bytes(raw)
             subject = _decode(msg.get("Subject")) or "(no subject)"
-            sender = _decode(msg.get("From"))
-            try:
-                dt = parsedate_to_datetime(msg.get("Date"))
-                date_str = dt.isoformat() if dt else ""
-            except Exception:
-                date_str = ""
 
             title = subject[:120]
             tags = list(config.tags)

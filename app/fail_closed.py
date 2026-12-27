@@ -98,7 +98,6 @@ ROUTES = (
     ("POST", r"/api/comms/lan_door", "opening the LAN door", "high", "opening"),
     ("POST", r"/api/comms/sealed/at_rest", "opening messages back to readable for a rollback", "high", "opening"),
     ("POST", r"/api/social/gate", "opening live posting", "high", "enabling"),
-    ("POST", r"/api/vault/send/broadcast", "a bitcoin send", "high", None),
     ("POST", r"/api/proof/export", "a proof package export", "log", None),
     ("POST", r"/api/security/backup", "a recovery blob export", "log", None),
     ("POST", r"/api/security/restore", "a recovery blob restore", "log", None),

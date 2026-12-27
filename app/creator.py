@@ -764,7 +764,6 @@ def _anchor(conn, row) -> dict:
     if b is None:
         return {"state": "missing", "batch": bid, "text": "The entry names anchor batch %s, which the logbook "
                                                          "does not have." % bid}
-    from app import anchors
     rows = conn.execute("SELECT id, signature FROM logbook.logbook_events WHERE anchor_batch_id = ? "
                         "ORDER BY id ASC", (bid,)).fetchall()
     leaves = [hashlib.sha256(bytes.fromhex(r["signature"])).hexdigest() for r in rows]

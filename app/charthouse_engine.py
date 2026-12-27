@@ -25,7 +25,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import sqlite3
 import time
 
@@ -34,7 +33,6 @@ DB = os.environ.get("HOM3_CHARTHOUSE_DB",
 GENESIS = "0" * 64
 TIERS = ((900, "LEGENDARY"), (700, "CORE"), (400, "WORKING"),
          (100, "LOG"), (0, "CHAFF"))
-IDENT = re.compile(r"^[A-Za-z0-9_]+$")
 BASE_CATS = ("invariant", "identity", "decision", "fact", "preference",
              "task", "contact", "episode", "artifact", "credentialref")
 
@@ -162,9 +160,9 @@ def add(txt, agent="operator", cat="fact", w=400, scope="private",
     ts = _now()
     mid = "m_" + _sha((str(ts) + agent + txt).encode("utf-8"))[:12]
     db = _db()
-    rec = _emit(db, {"v": 1, "op": "add", "id": mid, "ts": ts,
-                     "agent": agent, "scope": scope, "app": app,
-                     "cat": cat, "w": w, "txt": txt})
+    _emit(db, {"v": 1, "op": "add", "id": mid, "ts": ts,
+               "agent": agent, "scope": scope, "app": app,
+               "cat": cat, "w": w, "txt": txt})
     db.close()
     return {"id": mid, "tier": tier(w), "w": w, "agent": agent,
             "cat": cat, "scope": scope}
@@ -286,39 +284,7 @@ def muster(agent=None, cat=None, minw=None) -> list:
             for r in rows]
 
 
-def boot_manifest(agent, k=12) -> dict:
-    """L3: deterministic per-agent boot context, hashable."""
-    db = _db()
-    now = _now()
-    fleet = db.execute(
-        "SELECT id,cat,w,txt FROM ch_state WHERE dead=0 AND "
-        "(scope='fleet' OR w>=900) ORDER BY w DESC, id").fetchall()
-    working = []
-    for row in _visible(db, agent):
-        mid, ag, scope, app, rcat, w, ts, txt, grants, uses, _ = row
-        if w < 900 and scope != "fleet":
-            working.append((_score(w, ts, uses, now), mid, w, txt))
-    working.sort(reverse=True)
-    db.close()
-    ctx = ([{"id": r[0], "cat": r[1], "w": r[2], "txt": r[3]}
-            for r in fleet] +
-           [{"id": m, "w": w, "txt": t} for _, m, w, t in working[:k]])
-    digest = _sha(_canon({"agent": agent, "ctx": ctx}).encode("utf-8"))
-    return {"agent": agent, "count": len(ctx), "hash": digest,
-            "context": ctx}
-
-
 # ---- L0: read-only federation over existing app databases ----
-
-def register_stratum(path, tbl, col) -> dict:
-    if not (os.path.exists(path) and IDENT.match(tbl) and IDENT.match(col)):
-        raise ValueError("need existing path and identifier table/col")
-    db = _db()
-    db.execute("INSERT INTO ch_strata(path,tbl,col,added) VALUES(?,?,?,?)",
-               (path, tbl, col, _now()))
-    db.commit()
-    db.close()
-    return {"path": path, "tbl": tbl, "col": col}
 
 
 def list_strata() -> list:
@@ -328,30 +294,6 @@ def list_strata() -> list:
     db.close()
     return [{"id": r[0], "path": r[1], "tbl": r[2], "col": r[3]}
             for r in rows]
-
-
-def layer0_query(path, tbl, col, query, limit=25) -> dict:
-    """Query an existing app DB READ-ONLY. Proves non-mutation by hashing
-    the file before and after."""
-    if not (os.path.exists(path) and IDENT.match(tbl) and IDENT.match(col)):
-        raise ValueError("need existing path and identifier table/col")
-    with open(path, "rb") as f:
-        pre = _sha(f.read())
-    con = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
-    try:
-        rows = con.execute(
-            "SELECT rowid, %s FROM %s WHERE %s LIKE ? LIMIT ?"
-            % (col, tbl, col), ("%" + query + "%", int(limit))).fetchall()
-    finally:
-        con.close()
-    with open(path, "rb") as f:
-        post = _sha(f.read())
-    base = os.path.basename(path)
-    hits = [{"ref": "layer0:%s:%s:%d" % (base, tbl, int(r[0])),
-             "text": str(r[1])[:200]} for r in rows]
-    return {"hits": hits, "count": len(hits), "sha_pre": pre[:16],
-            "sha_post": post[:16],
-            "readonly_ok": pre == post}
 
 
 def verify() -> dict:

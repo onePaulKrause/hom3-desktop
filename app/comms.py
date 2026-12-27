@@ -46,15 +46,13 @@ Attachments are not part of a message.
 from __future__ import annotations
 
 import json
-import secrets
 import sqlite3
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey, Ed25519PublicKey,
+    Ed25519PublicKey,
 )
 
 
@@ -75,34 +73,6 @@ def _canonical_signing_bytes(envelope: dict[str, Any]) -> bytes:
     """
     payload = {k: v for k, v in envelope.items() if k != "signature"}
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-
-# ---------------------------------------------------------------------------
-# Envelope construction (sender side)
-# ---------------------------------------------------------------------------
-
-def build_envelope(
-    *,
-    sender_priv: Ed25519PrivateKey,
-    sender_pubkey_hex: str,
-    sender_name: str,
-    recipient_pubkey_hex: str | None,
-    body: str,
-    kind: str = "message/v1",
-) -> dict[str, Any]:
-    """Build a signed message envelope.  Returns the dict ready to POST."""
-    envelope: dict[str, Any] = {
-        "sender_pubkey": sender_pubkey_hex,
-        "sender_name": sender_name,
-        "recipient_pubkey": recipient_pubkey_hex,
-        "ts": _now_iso(),
-        "message_id": secrets.token_hex(16),
-        "body": body,
-        "kind": kind,
-    }
-    sig = sender_priv.sign(_canonical_signing_bytes(envelope))
-    envelope["signature"] = sig.hex()
-    return envelope
 
 
 # ---------------------------------------------------------------------------
@@ -127,23 +97,6 @@ def sneakernet_export(envelope: dict[str, Any]) -> str:
         "envelope": envelope,
     }
     return json.dumps(bundle, indent=2, sort_keys=True)
-
-
-def sneakernet_import(bundle_text: str) -> dict[str, Any]:
-    """Parse + verify a sneakernet bundle carried in from USB. Returns the
-    verified envelope. Raises EnvelopeError on malformed/bad-signature --
-    the signature is what makes carrying-by-hand trustworthy."""
-    try:
-        bundle = json.loads(bundle_text)
-    except (ValueError, TypeError):
-        raise EnvelopeMalformed("sneakernet bundle is not valid JSON")
-    if bundle.get("magic") != SNEAKERNET_MAGIC:
-        raise EnvelopeMalformed("not a HOM3 sneakernet bundle")
-    envelope = bundle.get("envelope")
-    if not isinstance(envelope, dict):
-        raise EnvelopeMalformed("sneakernet bundle missing envelope")
-    verify_envelope(envelope)  # raises on bad signature
-    return envelope
 
 
 # ---------------------------------------------------------------------------

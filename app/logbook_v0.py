@@ -37,7 +37,6 @@ import hashlib
 import json
 import sqlite3
 from pathlib import Path
-from typing import Iterator
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.exceptions import InvalidSignature
@@ -46,18 +45,6 @@ from cryptography.exceptions import InvalidSignature
 # v0 separator: ASCII Unit Separator. Locked.
 _V0_SEP = b"\x1f"
 _V0_GENESIS_PREV_HASH = "0" * 64
-
-
-def _v0_canonical_payload_json(payload: dict) -> str:
-    """Reproduce v0's payload canonical form for digest computation.
-
-    v0 used Python's json.dumps with sort_keys=True and compact separators.
-    This is NOT JCS-compatible (e.g. JSON serializers may emit ASCII
-    escape sequences differently for non-ASCII content), but it's what
-    v0 events were signed under, so the verifier must match exactly.
-    """
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"),
-                      ensure_ascii=False)
 
 
 def _v0_signed_bytes(
@@ -79,6 +66,16 @@ def _v0_signed_bytes(
     h.update(_V0_SEP)
     h.update(ts.encode("ascii"))
     return h.digest()
+
+
+def latest_migration(data_dir: Path) -> dict | None:
+    """The newest entry of the note the move to v1 left beside the archive
+    (data/logbook_migration_log.json), or None."""
+    try:
+        data = json.loads((data_dir / "logbook_migration_log.json").read_text())
+    except Exception:
+        return None
+    return data[-1] if isinstance(data, list) and data else None
 
 
 def archive_db_path(data_dir: Path) -> Path:
@@ -172,30 +169,6 @@ def archive_stats(conn: sqlite3.Connection) -> dict:
         "last_ts": last_row[0] if last_row else None,
         "distinct_kinds": kinds,
     }
-
-
-def verify_event(conn: sqlite3.Connection, event_id: int) -> tuple[bool, str]:
-    """Verify a single v0 event's signature under v0 rules."""
-    row = conn.execute(
-        "SELECT ts, kind, payload_json, signer, prev_hash, signature "
-        "FROM logbook_events WHERE id = ?",
-        (event_id,),
-    ).fetchone()
-    if row is None:
-        return False, f"event {event_id} not found in v0 archive"
-
-    digest = _v0_signed_bytes(
-        row["kind"], row["payload_json"], row["signer"],
-        row["prev_hash"], row["ts"],
-    )
-    try:
-        pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(row["signer"]))
-        pub.verify(bytes.fromhex(row["signature"]), digest)
-    except InvalidSignature:
-        return False, "v0 signature did not verify"
-    except Exception as e:
-        return False, f"v0 verification error: {e}"
-    return True, ""
 
 
 def verify_chain(conn: sqlite3.Connection) -> tuple[bool, int | None, str]:

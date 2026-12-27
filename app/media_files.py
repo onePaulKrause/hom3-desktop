@@ -61,18 +61,6 @@ def list_media() -> list[dict]:
     return out
 
 
-def save_upload(name: str, data: bytes) -> dict:
-    p = MEDIA_DIR / Path(name).name
-    if Path(name).suffix.lower() not in ALLOWED:
-        return {"ok": False, "error": "unsupported extension"}
-    if not _NAME.fullmatch(Path(name).name):
-        return {"ok": False, "error": "bad filename"}
-    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(data)
-    _sidecar(p, {})
-    return {"ok": True, "name": p.name}
-
-
 def _sidecar(p: Path, extra: dict) -> dict:
     meta = {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
             "bytes": p.stat().st_size, "updated_unix": int(time.time())}
@@ -107,7 +95,6 @@ def transcribe(name: str) -> dict:
 def _transcribe_path(p: Path) -> str:
     """Best-effort: hand the file straight to whisper-cli (newer builds read
     more than WAV); its own error surfaces if not."""
-    import subprocess
     from app.lite_voice import _whisper_bin, _models_root
     binp = _whisper_bin()
     model = _models_root() / "whisper" / "ggml-base.en.bin"

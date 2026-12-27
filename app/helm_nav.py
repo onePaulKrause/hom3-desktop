@@ -62,24 +62,8 @@ def rhumb_line(lat1, lon1, lat2, lon2):
     return d, brg
 
 
-def cross_track(lat, lon, lat1, lon1, lat2, lon2):
-    """Cross-track distance (metres, signed: + right of track) of a point
-    from the great-circle path start->end, plus along-track distance."""
-    d13, b13 = great_circle(lat1, lon1, lat, lon)
-    _, b12 = great_circle(lat1, lon1, lat2, lon2)
-    dr = d13 / R_EARTH_M
-    xt = math.asin(math.sin(dr) * math.sin((b13 - b12) * DEG)) * R_EARTH_M
-    at = math.acos(max(-1.0, min(1.0, math.cos(dr) /
-                   math.cos(xt / R_EARTH_M)))) * R_EARTH_M
-    return xt, at
-
-
 def to_nm(metres):
     return metres / M_PER_NM
-
-
-def fmt_bearing(brg):
-    return "{:03.0f}T".format(brg % 360.0)
 
 
 # --------------------------------------------------------------------

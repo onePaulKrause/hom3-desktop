@@ -129,30 +129,6 @@ def _keystore():
     return ks_mod.get_keystore("file", base_dir=KEYS_DIR)
 
 
-def is_unlocked() -> bool:
-    return _SESSION_VDK is not None
-
-
-def lock_vault() -> None:
-    """Drop the in-memory key. Ciphertext at rest is all that remains."""
-    global _SESSION_VDK
-    _SESSION_VDK = None
-
-
-def vault_status() -> dict:
-    """Honest state for UI/health: never key material."""
-    wrapped = False
-    try:
-        wrapped = _keystore().exists(VAULT_KEY_NAME)
-    except Exception:
-        pass
-    return {
-        "unlocked": is_unlocked(),
-        "wrapped_key_present": wrapped,
-        "legacy_env_key_present": _get_env_var(LEGACY_ENV_KEY) is not None,
-    }
-
-
 def on_pin_unlock(pin: str) -> dict:
     """Called wherever the room:office PIN is successfully verified.
     Unwraps the VDK; on the first unlock after an update from an

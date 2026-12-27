@@ -30,11 +30,9 @@ Any mismatch returns (False, first_bad_event_id).
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
@@ -286,9 +284,6 @@ KIND_REGISTRY.update({
 # Genesis prev_hash sentinel: 64 hex zeros for the first event in any chain.
 GENESIS_PREV_HASH = "0" * 64
 
-# ASCII Unit Separator - canonical field delimiter in the signed payload.
-_SEP = b"\x1f"
-
 
 # ---------------------------------------------------------------------------
 # Schema (lives in attached schema name "logbook")
@@ -413,29 +408,6 @@ def _now_unix() -> int:
     """Integer unix seconds (v1 timestamp format)."""
     import time
     return int(time.time())
-
-
-# Legacy v0 helper retained for tests that exercise pre-migration code
-# paths and for fallback during migration. NOT used to emit new events.
-def _signed_bytes_v0_legacy(
-    kind: str,
-    payload_json: str,
-    signer: str,
-    prev_hash: str,
-    ts: str,
-) -> bytes:
-    """v0 digest formula. Kept for legacy verification only."""
-    h = hashlib.sha256()
-    h.update(kind.encode("ascii"))
-    h.update(_SEP)
-    h.update(payload_json.encode("utf-8"))
-    h.update(_SEP)
-    h.update(signer.encode("ascii"))
-    h.update(_SEP)
-    h.update(prev_hash.encode("ascii"))
-    h.update(_SEP)
-    h.update(ts.encode("ascii"))
-    return h.digest()
 
 
 def _now_iso() -> str:
@@ -664,23 +636,6 @@ def _last_event_for_signer(
         "signer": row[4], "prev_hash": row[5], "signature": row[6],
         "client_event_id": row[7], "timestamp_unix_seconds": row[8],
     }
-
-
-def _last_signature_for_signer(
-    conn: sqlite3.Connection,
-    signer_pubkey_hex: str,
-) -> str | None:
-    """Legacy v0 helper — returns prev signature only. Kept for any v0
-    code path that may still call it. v1 emit uses _last_event_for_signer.
-    """
-    row = conn.execute(
-        "SELECT signature FROM logbook.logbook_events "
-        "WHERE signer = ? ORDER BY id DESC LIMIT 1",
-        (signer_pubkey_hex,),
-    ).fetchone()
-    if row is None:
-        return None
-    return row[0] if not hasattr(row, "keys") else row["signature"]
 
 
 def hold_write_lock(conn: sqlite3.Connection) -> None:

@@ -176,11 +176,6 @@
   to{ background-position:0 -220px, 70px -130px; }
 }
 
-/* (C) Helm-only brass horizon where water meets the console. Applied
-   when the Helm page adds .helm-page to the body (alongside theme). */
-.theme-nautical.helm-page #theme-fx .fx-waterline{
-  box-shadow:0 -1px 0 rgba(217,164,65,.55), 0 -2px 8px rgba(217,164,65,.15);
-}
 
 /* reduced motion: freeze the deep, keep it readable */
 @media (prefers-reduced-motion: reduce){

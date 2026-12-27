@@ -1,27 +1,11 @@
 """
-portal_monitor: allow-by-default browsing with a real security console.
+portal_monitor: what the Portal opened, and the operator's blocklist.
 
-Egress is
-ALLOWED by default, and in exchange the operator gets visibility. Every
-request is logged, risk-scored, and counted; anything alarming raises a
-CRITICAL alert that the UI pops. Only an explicit operator BLOCKLIST
-(not allowlist) stops a destination -- deny is the rare, deliberate
-act, not the default.
-
-Eight monitoring features backing the egress trade:
-  1. Full request ledger (ts, method, host, path, verdict, risk, bytes).
-  2. Per-request risk scoring (scheme, host shape, port, credentials in
-     URL, high-risk TLDs, IP-literal hosts, punycode/homoglyph flags).
-  3. Critical alert queue with severities; the UI pops criticals.
-  4. Live counters -- totals, allow/flag/block, unique hosts, by-verdict.
-  5. Incoming/first-seen host tracking (new destinations surface loudly).
-  6. Per-host rollups (hits, last seen, worst risk, bytes moved).
-  7. Operator blocklist with one-tap add/remove (host or suffix).
-  8. Redaction of querystrings/credentials in the ledger by default.
-
-Local-first and honest: this is what the NODE observes about its own
-egress, not a third-party proxy log. Storage: data/portal_monitor.db.
-Timestamps int; ASCII-only. Soli Deo Gloria.
+The Portal opens only hosts on the signed allowlist (app/portal.py). Each
+one it opens is counted here: host, time, a risk score, and an alert the
+first time a host is seen or when its score is high. A host on the
+blocklist is refused, allowlisted or not. Hosts only: no page address is
+kept. Everything stays on this machine, in data/portal_monitor.db.
 """
 from __future__ import annotations
 
@@ -284,5 +268,4 @@ def console_state() -> dict:
     db = _db()
     return {"counters": counters(db), "recent": recent(),
             "hosts": hosts(), "alerts": alerts(),
-            "blocklist": blocklist(),
-            "policy": "allow-by-default"}
+            "blocklist": blocklist()}

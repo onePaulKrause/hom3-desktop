@@ -38,17 +38,6 @@ async def media_save(request: Request):
             "kind": r["kind"], "bytes": r["bytes"]}
 
 
-@router.get("/media/blob")
-async def media_blob(request: Request, name: str = ""):
-    full = ms.blob_path(name)
-    if not full:
-        return JSONResponse({"ok": False, "error": "not found"}, 404)
-    with open(full, "rb") as f:
-        data = f.read()
-    return HTMLResponse(content=data,
-                        media_type="application/octet-stream")
-
-
 @router.get("/media/fragment")
 async def media_fragment(request: Request):
     return HTMLResponse(render_media_fragment())

@@ -23,17 +23,12 @@ Not covered:
 """
 from __future__ import annotations
 
-import asyncio
-import json
 import os
 import re
-import time
 import uuid
-from dataclasses import dataclass
-from typing import Any
 
 import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 from app import db
 from app import ollama_client
@@ -72,36 +67,6 @@ SECTOR_KEYWORDS = {
     "saas": ["saas", "software as a service", "cloud", "enterprise software"],
     "healthcare": ["healthcare", "medical device", "diagnostic", "telehealth", "wellness"],
 }
-
-
-# =============================================================================
-# Data classes
-# =============================================================================
-
-@dataclass
-class VCCompany:
-    id: str
-    name: str
-    sector: str            # one of SECTOR_KEYWORDS keys, or 'unclassified'
-    description: str
-    website: str
-    cik: str               # SEC CIK (only present for SEC-sourced companies)
-    first_seen_ts: str
-    last_updated_ts: str
-
-@dataclass
-class VCRound:
-    id: str
-    company_id: str
-    source: str            # 'sec_form_d' / 'techcrunch' / etc
-    source_url: str
-    round_type: str        # 'seed', 'series_a', 'series_b', etc, or '' if unknown
-    amount_raised_usd: float | None
-    amount_offered_usd: float | None
-    filing_date: str       # YYYY-MM-DD
-    investor_count: int | None
-    raw_excerpt: str       # short excerpt from filing for human verification
-    created_ts: str
 
 
 # =============================================================================
@@ -299,7 +264,6 @@ def _parse_efts_response(data: dict, limit: int) -> list[dict]:
         # Build URL to filing index
         if cik and adsh:
             adsh_compact = adsh.replace("-", "")
-            url = f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=D"
             filing_url = f"https://www.sec.gov/Archives/edgar/data/{cik}/{adsh_compact}/{adsh}-index.htm"
         else:
             filing_url = ""
@@ -522,16 +486,6 @@ def search_companies(
 
     with db.connect() as conn:
         rows = conn.execute(" ".join(sql), tuple(args)).fetchall()
-    return [dict(r) for r in rows]
-
-
-def get_company_rounds(company_id: str) -> list[dict]:
-    with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT * FROM vc_rounds WHERE company_id = ? "
-            "ORDER BY filing_date DESC",
-            (company_id,),
-        ).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -1290,7 +1244,6 @@ def fund_dry_powder_estimate(fund_id: str) -> dict:
             return {"ok": False, "error": "fund not found"}
         fund_d = dict(fund)
         positions = []
-        last_date = None
         if fund_d.get("fund_cik"):
             pos_rows = conn.execute(
                 """SELECT SUM(value_usd) AS total_value, COUNT(*) AS n,
@@ -1366,7 +1319,6 @@ async def ingest_13f_for_fund(cik: str) -> dict:
             fund_name = subm.get("name", "")
             adsh_compact = adsh.replace("-", "")
             # 13F info table XML lives at the filing's directory
-            index_url = f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=13F"
             # Find the info table file from the filing index
             filing_dir = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{adsh_compact}"
             idx_r = await client.get(f"{filing_dir}/{adsh}-index.htm")

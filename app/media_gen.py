@@ -35,13 +35,10 @@ prompt+params+output recorded in the Library (chain-witnessed via
 media_gen/v1), edits via the versioned-edit path.
 """
 from __future__ import annotations
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
-import hashlib
-import secrets as _secrets
 import time
 from dataclasses import dataclass
-from typing import Any
 
 
 # Local backend is LOCKED to localhost. Not configurable to a remote host
@@ -58,23 +55,6 @@ _SESSION_CONSENT_TTL = 1800  # 30 min
 _session_cloud_consent = {"granted_at": 0.0}
 
 
-# ---- salted prompt commitment ----
-
-def make_prompt_commitment(prompt: str) -> tuple[str, str]:
-    """Return (salt_hex, commitment_hex) where commitment = sha256(salt||prompt).
-    The salt is stored LOCALLY in the Library artifact; only the commitment
-    goes on chain. Salting defeats brute-forcing a low-entropy prompt
-    against a bare hash. Reveal-later: prove a prompt matches by showing
-    salt+prompt."""
-    salt = _secrets.token_hex(16)
-    commitment = hashlib.sha256((salt + prompt).encode("utf-8")).hexdigest()
-    return salt, commitment
-
-
-def verify_prompt_commitment(prompt: str, salt_hex: str, commitment_hex: str) -> bool:
-    return hashlib.sha256((salt_hex + prompt).encode("utf-8")).hexdigest() == commitment_hex
-
-
 # ---- session-bounded cloud consent ----
 
 def grant_session_cloud_consent() -> dict:
@@ -87,10 +67,6 @@ def grant_session_cloud_consent() -> dict:
 def has_session_cloud_consent(now: float | None = None) -> bool:
     now = now if now is not None else time.time()
     return (now - _session_cloud_consent["granted_at"]) < _SESSION_CONSENT_TTL
-
-
-def revoke_session_cloud_consent() -> None:
-    _session_cloud_consent["granted_at"] = 0.0
 
 
 # ---- provider availability ----
@@ -270,66 +246,3 @@ def connect_cloud(provider: str, api_key: str, tos_reviewed: bool = False,
         return {"ok": True, "provider": provider}
     except Exception as e:
         return {"ok": False, "error": f"failed: {e}"}
-
-
-# ---- recording to the Library + chain witness ----
-
-def record_generation(prompt: str, params: dict, output_bytes: bytes,
-                      output_filename: str, media_kind: str,
-                      gen_source: str, cloud_provider: str | None = None) -> dict:
-    """Record a generation into the Library (pipeline-of-record, sovereign
-    even if cloud was used) + emit media_gen/v1 with the SALTED prompt
-    commitment (never the plaintext prompt on chain).
-
-    The full prompt + params + salt live in the Library artifact manifest
-    (local). The chain carries: salted commitment, output artifact id,
-    gen_source, cloud_provider-if-cloud. Provenance + reveal-later without
-    disclosure or brute-forceability.
-    """
-    from app import library as _lib
-    salt, commitment = make_prompt_commitment(prompt)
-
-    # Cloud output metadata check: flag that provider
-    # metadata (watermark/C2PA) may be embedded; recorded for the
-    # strip-before-clean-artifact step. We note it; stripping is applied at
-    # export/publish time (same family as the EXIF disclosure flag).
-    cloud_meta_warning = (gen_source == "cloud")
-
-    art = _lib.ingest_file(
-        file_bytes=output_bytes,
-        filename=output_filename,
-        kind=media_kind,
-        tags=["generated", gen_source],
-        origin="media-gen",
-    )
-    # Stash the sovereign pipeline-of-record into the artifact manifest by
-    # re-reading + augmenting is heavier; instead record the full record in
-    # a sidecar gen-record the Library can hold. For now the manifest's
-    # source already marks operator-ingest; the gen detail goes on chain
-    # (commitment) + returned to the caller for local storage.
-
-    chain_event_id = None
-    try:
-        from app import ops_chain
-        chain_event_id = ops_chain.emit("media_gen/v1", {
-            "artifact_id": art.id,
-            "media_kind": media_kind,
-            "gen_source": gen_source,                  # local | cloud
-            "cloud_provider": cloud_provider,
-            "prompt_commitment": commitment,           # salted; NOT the prompt
-            "egressed": gen_source == "cloud",
-            "cloud_metadata_unverified": cloud_meta_warning,
-            "generated_at_unix_seconds": int(time.time()),
-        })
-    except Exception:
-        pass
-
-    return {
-        "ok": True,
-        "artifact_id": art.id,
-        "gen_source": gen_source,
-        "prompt_salt": salt,             # operator stores locally to reveal later
-        "prompt_commitment": commitment,
-        "chain_event_id": chain_event_id,
-        "cloud_metadata_warning": cloud_meta_warning,
-    }

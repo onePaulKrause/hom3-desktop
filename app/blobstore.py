@@ -140,8 +140,7 @@ def write_blob_from_bytes(blobs_dir: Path, data: bytes) -> str:
     """Write bytes to the blob store, returning the content hash.
 
     For callers that already hold the full bytes in memory (e.g. a small
-    upload already parsed). Still enforces the cap. For truly large
-    streamed uploads use write_blob_streamed.
+    upload already parsed). Still enforces the cap.
     """
     if len(data) > MAX_BLOB_BYTES:
         raise BlobTooLargeError(MAX_BLOB_BYTES)
@@ -157,88 +156,6 @@ def write_blob_from_bytes(blobs_dir: Path, data: bytes) -> str:
         f.write(data)
     os.replace(tmp, dest)
     return h
-
-
-def write_blob_streamed(blobs_dir: Path, chunks: Iterator[bytes]) -> tuple[str, int]:
-    """Stream chunks to a temp file, hashing as we go, enforcing the cap
-    against ACTUAL streamed bytes (not a declared length). Returns
-    (content_hash, total_bytes). Renames temp -> blobs/<hash> at the end
-    (dedup if it already exists).
-
-    NEVER holds the whole file in memory.
-    """
-    blobs_dir.mkdir(parents=True, exist_ok=True)
-    hasher = hashlib.sha256()
-    total = 0
-    # Write to a process-unique temp; we don't know the hash until done.
-    tmp = blobs_dir / f".incoming-{os.getpid()}-{id(chunks)}.tmp"
-    try:
-        with open(tmp, "wb") as f:
-            for chunk in chunks:
-                total += len(chunk)
-                if total > MAX_BLOB_BYTES:
-                    raise BlobTooLargeError(MAX_BLOB_BYTES)
-                hasher.update(chunk)
-                f.write(chunk)
-        h = hasher.hexdigest()
-        dest = blob_path(blobs_dir, h)
-        if dest.exists():
-            os.remove(tmp)  # dedup
-        else:
-            os.replace(tmp, dest)
-        return h, total
-    finally:
-        if tmp.exists():
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-
-
-def blob_exists(blobs_dir: Path, content_hash: str) -> bool:
-    try:
-        return blob_path(blobs_dir, content_hash).exists()
-    except ValueError:
-        return False
-
-
-def verify_blob(blobs_dir: Path, content_hash: str) -> str:
-    """Return the integrity tri-state for a blob (CAS form of the S2
-    reader check):
-      'verified' -- blob exists and re-hashes to its name
-      'mismatch' -- blob exists but bytes don't hash to the name (corruption)
-      'absent'   -- no blob with this hash in the local store
-
-    NOTE: for ENCRYPTED blobs this checks the plaintext hash by
-    decrypting+streaming (see EncryptedBlobReader). For plaintext blobs
-    it hashes the on-disk bytes directly.
-    """
-    try:
-        p = blob_path(blobs_dir, content_hash)
-    except ValueError:
-        return "absent"
-    if not p.exists():
-        # Maybe it's stored encrypted (sidecar .enc)
-        enc = p.with_suffix(".enc")
-        if not enc.exists():
-            return "absent"
-        # Decrypt-stream and hash the plaintext
-        try:
-            reader = EncryptedBlobReader(path=enc)
-            hasher = hashlib.sha256()
-            for chunk in reader.stream_all():
-                hasher.update(chunk)
-            return "verified" if hasher.hexdigest() == content_hash else "mismatch"
-        except Exception:
-            return "mismatch"
-    hasher = hashlib.sha256()
-    with open(p, "rb") as f:
-        while True:
-            chunk = f.read(CHUNK_BYTES)
-            if not chunk:
-                break
-            hasher.update(chunk)
-    return "verified" if hasher.hexdigest() == content_hash else "mismatch"
 
 
 # ----------------------------------------------------------------------
@@ -306,7 +223,7 @@ def encryption_available() -> bool:
 def write_encrypted_blob_streamed(
     blobs_dir: Path, chunks: Iterator[bytes],
 ) -> tuple[str, int]:
-    """Encrypt-at-rest variant of write_blob_streamed. Hashes the
+    """Write a stream of chunks, encrypted at rest. Hashes the
     PLAINTEXT (for the content address), encrypts each chunk under
     per-chunk AES-GCM, writes the .enc framed file named by the plaintext
     hash. Enforces the cap on actual plaintext bytes. Dedup by plaintext
@@ -392,7 +309,7 @@ class EncryptedBlobReader:
             magic = f.read(4)
             if magic != _ENC_MAGIC:
                 raise ValueError("not a HOM3 encrypted blob")
-            ver = f.read(1)
+            f.read(1)                          # the format's version
             total = int.from_bytes(f.read(8), "little")
             idx = 0
             pt_off = 0

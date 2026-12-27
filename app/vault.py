@@ -44,7 +44,7 @@ Schema:
     fetched_ts    TEXT NOT NULL
 """
 from __future__ import annotations
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 import os
 import sqlite3
@@ -63,10 +63,6 @@ except ImportError:  # pragma: no cover
 
 # Data sources — sovereignty-respecting (no account required) and free
 ESPLORA_BASE = "https://blockstream.info/api"
-COINGECKO_BASE = "https://api.coingecko.com/api/v3"
-
-# Caching
-PRICE_CACHE_SECONDS = 3600  # refresh hourly
 
 
 SCHEMA = """
@@ -110,10 +106,6 @@ CREATE TABLE IF NOT EXISTS logbook.vault_prices (
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
-
-
-def _now_ts() -> float:
-    return datetime.now(timezone.utc).timestamp()
 
 
 def init_db(conn: sqlite3.Connection) -> None:
@@ -414,11 +406,6 @@ async def evm_balances_all_chains(address: str) -> dict:
     return {"ok": True, "address": address, "chains": results}
 
 
-# Known, configured endpoints (no-surprise-egress). Public, no key.
-EVM_RPC = "https://eth.llamarpc.com"
-SOLANA_RPC = "https://api.mainnet-beta.solana.com"
-
-
 def _balance_key(address: str) -> str:
     """The key a balance row is stored under for `address`.
 
@@ -442,6 +429,7 @@ def _balance_key(address: str) -> str:
         except Exception:
             pass
     return address
+
 
 # EVM L2s share the 0x address format -- one watched address can be
 # checked across all of them. Each maps to a known public RPC + native unit.
@@ -619,130 +607,6 @@ async def _refresh_solana(address: str) -> dict[str, Any]:
     _emit_wallet_event("refresh", "", "", "solana", "", address=address, balance_sat=lamports)
     return {"ok": True, "address": address, "chain": "solana",
             "balance": round(sol, 6), "unit": "SOL", "last_checked": _now_iso()}
-
-
-
-async def refresh_wallet(
-    wallet_id: str, conn: sqlite3.Connection | None = None
-) -> dict[str, Any]:
-    """Refresh every address in a wallet. Returns per-address results.
-
-    Reads the address list in a short-lived connection, then
-    awaits each refresh_address WITHOUT holding a connection (each
-    refresh_address manages its own). No connection spans an await.
-    """
-    from app import db as _db
-    with _db.connect() as c:
-        addrs = list_addresses(c, wallet_id)
-    results = []
-    for a in addrs:
-        r = await refresh_address(a["address"], a["chain"])
-        results.append({"address": a["address"], **r})
-    return {"ok": True, "wallet_id": wallet_id, "results": results}
-
-
-# ---------------------------------------------------------------------------
-# Price feed — CoinGecko free tier, cached
-# ---------------------------------------------------------------------------
-
-async def fetch_btc_price(conn: sqlite3.Connection | None = None) -> dict[str, Any]:
-    """Return current BTC-USD price. Cached PRICE_CACHE_SECONDS.
-
-    Holds no connection across the network await. The optional `conn`
-    parameter is retained for backward-compat with any caller that still
-    passes one, but it is NOT used to span the await -- cache read and
-    cache write each use their own short-lived connection via db.connect().
-    """
-    from app import db as _db
-
-    # Phase 1: cache read in a short-lived connection
-    cached_row = None
-    with _db.connect() as c:
-        row = c.execute(
-            "SELECT price_usd, fetched_ts FROM logbook.vault_prices WHERE pair=?",
-            ("BTC-USD",),
-        ).fetchone()
-        if row is not None:
-            cached_row = {
-                "price_usd": row[0] if not hasattr(row, "keys") else row["price_usd"],
-                "fetched_ts": row[1] if not hasattr(row, "keys") else row["fetched_ts"],
-            }
-
-    if cached_row is not None:
-        try:
-            fetched_ts = datetime.fromisoformat(cached_row["fetched_ts"]).timestamp()
-            if _now_ts() - fetched_ts < PRICE_CACHE_SECONDS:
-                return {
-                    "ok": True, "pair": "BTC-USD",
-                    "price_usd": cached_row["price_usd"],
-                    "cached": True,
-                }
-        except Exception:
-            pass
-
-    if httpx is None:
-        return {"ok": False, "error": "httpx not installed"}
-    url = f"{COINGECKO_BASE}/simple/price?ids=bitcoin&vs_currencies=usd"
-
-    # Phase 2: network with NO connection held
-    try:
-        async with guarded_async_client(timeout=httpx.Timeout(3.0, connect=2.0)) as client:
-            r = await client.get(url)
-            if r.status_code != 200:
-                return {"ok": False, "error": f"coingecko http {r.status_code}"}
-            data = r.json()
-            price = float(data["bitcoin"]["usd"])
-    except Exception as exc:
-        # Network failed; serve stale cache if we have it
-        if cached_row is not None:
-            return {
-                "ok": True, "pair": "BTC-USD",
-                "price_usd": cached_row["price_usd"],
-                "cached": True, "stale": True,
-            }
-        return {"ok": False, "error": f"network: {exc}"[:200]}
-
-    # Phase 3: cache write in a fresh short-lived connection
-    with _db.connect() as c:
-        c.execute(
-            """INSERT OR REPLACE INTO logbook.vault_prices
-               (pair, price_usd, fetched_ts) VALUES (?, ?, ?)""",
-            ("BTC-USD", price, _now_iso()),
-        )
-        c.commit()
-    return {"ok": True, "pair": "BTC-USD", "price_usd": price, "cached": False}
-
-
-# ---------------------------------------------------------------------------
-# Hardware wallets: not supported
-# ---------------------------------------------------------------------------
-
-class HardwareWalletNotImplementedError(NotImplementedError):
-    """HOM3 does not connect to hardware wallets."""
-
-
-def ledger_connect() -> Any:
-    """Not supported."""
-    raise HardwareWalletNotImplementedError(
-        "HOM3 does not connect to a Ledger. Add the wallet's public "
-        "addresses to the vault instead."
-    )
-
-
-def trezor_connect() -> Any:
-    """Not supported."""
-    raise HardwareWalletNotImplementedError(
-        "HOM3 does not connect to a Trezor. Add the wallet's public "
-        "addresses to the vault instead."
-    )
-
-
-def coldcard_connect() -> Any:
-    """Not supported."""
-    raise HardwareWalletNotImplementedError(
-        "HOM3 does not connect to a Coldcard. Add the wallet's public "
-        "addresses to the vault instead."
-    )
 
 
 # ---------------------------------------------------------------------------

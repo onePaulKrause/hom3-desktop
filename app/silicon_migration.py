@@ -165,8 +165,3 @@ def migration_status() -> dict:
         "interlock": ("rehearse-then-commit: the silicon key is not "
                       "load-bearing until rehearsal proves recovery works"),
     }
-
-
-def _reset_for_tests() -> None:
-    _migration_state.update({"rehearsal_passed": False, "rehearsed_at": 0.0,
-                             "committed": False})

@@ -1,8 +1,6 @@
-/* in-app integration for the theme layer. Runs from
-   _base.html on every page: banner lockup around the existing brand,
-   nautical fx nodes, per-theme tab filtering, and mounts the Appearance
-   controls inside Settings. No template surgery beyond the one asset
-   block; behavior lives here. ASCII-only. */
+/* The theme layer, on every page (from _base.html): the banner lockup
+   around the brand, the nautical fx nodes, the theme's own files, and the
+   agents panel inside Settings. ASCII-only. */
 (function () {
   "use strict";
   function ready(fn) {
@@ -82,104 +80,28 @@
     });
   }
 
-  function navHrefs() {
-    return Array.prototype.map.call(
-      document.querySelectorAll("a.tab-link"),
-      function (a) { return a.getAttribute("href"); }
-    ).filter(Boolean);
-  }
-
-  function filterTabs() {
-    var hrefs = navHrefs();
-    if (!hrefs.length) return;
-    fetch("/api/ui/tab-visibility?hrefs=" +
-          encodeURIComponent(hrefs.join(",")))
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (!d || !d.visible) return;
-        var vis = {};
-        d.visible.forEach(function (h) { vis[h] = 1; });
-        document.querySelectorAll("a.tab-link").forEach(function (a) {
-          var h = a.getAttribute("href");
-          if (h && h !== "/lock" && !vis[h]) a.style.display = "none";
-        });
-      }).catch(function () {});
-  }
-
-  function mountSettings() {
+  function mountAgents() {
     if (location.pathname.replace(/\/+$/, "") !== "/settings") return;
-    var q = "?hrefs=" + encodeURIComponent(navHrefs().join(","));
-    fetch("/api/ui/appearance-fragment" + q)
+    fetch("/agents/fragment")
       .then(function (r) { return r.text(); })
       .then(function (html) {
-        var host = document.querySelector("main") ||
-          document.querySelector(".content") || document.body;
+        var host = document.querySelector("main") || document.body;
         var box = document.createElement("div");
+        box.className = "span-12";
         box.innerHTML = html;
         host.insertBefore(box, host.firstChild);
-        wireAppearance(box);
-        fetch("/agents/fragment")
-          .then(function (r) { return r.text(); })
-          .then(function (html) {
-            var ag = document.createElement("div");
-            ag.innerHTML = html;
-            box.appendChild(ag);
-            var scripts = ag.querySelectorAll("script");
-            Array.prototype.forEach.call(scripts, function (sc) {
-              var n = document.createElement("script");
-              if (sc.src) n.src = sc.src; else n.text = sc.text;
-              document.body.appendChild(n);
-            });
-          }).catch(function () {});
-      }).catch(function () {});
-  }
-
-  function wireAppearance(box) {
-    box.querySelectorAll("[data-theme-radio]").forEach(function (r) {
-      r.addEventListener("change", function () {
-        if (!r.checked) return;
-        try { localStorage.setItem("hom3_theme", r.value); } catch (e) {}
-        fetch("/api/ui/theme", { method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ theme: r.value }) })
-          .then(function () { location.reload(); },
-                function () { location.reload(); });
-      });
-    });
-    function theme() {
-      var c = box.querySelector("[data-theme-radio]:checked");
-      return c ? c.value : "";
-    }
-    var status = box.querySelector("[data-tab-status]");
-    var save = box.querySelector("[data-tab-save]");
-    if (save) save.addEventListener("click", function () {
-      var tabs = [];
-      box.querySelectorAll("[data-tab-check]").forEach(function (c) {
-        if (c.checked) tabs.push(c.value);
-      });
-      fetch("/api/ui/tab-visibility", { method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: theme(), tabs: tabs }) })
-        .then(function () {
-          if (status) { status.textContent = "Saved.";
-            setTimeout(function () { status.textContent = ""; }, 1600); }
-          filterTabs();
+        Array.prototype.forEach.call(box.querySelectorAll("script"), function (sc) {
+          var n = document.createElement("script");
+          if (sc.src) n.src = sc.src; else n.text = sc.text;
+          document.body.appendChild(n);
         });
-    });
-    var reset = box.querySelector("[data-tab-reset]");
-    if (reset) reset.addEventListener("click", function () {
-      fetch("/api/ui/tab-visibility/reset", { method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: theme() }) })
-        .then(function () { location.reload(); });
-    });
+      }).catch(function () {});
   }
 
   ready(function () {
     try { ensureTheme(); } catch (e) {}
     try { wrapBanner(); } catch (e) {}
     try { fxNodes(); } catch (e) {}
-    try { filterTabs(); } catch (e) {}
 
   /* ---- theme asset loader ONLY. No buttons, no pickers,
      no theme logic -- just guarantees the two theme stylesheets and
@@ -206,6 +128,6 @@
     });
   }
   try { hom3ThemeAssets(); } catch (e) {}
-    try { mountSettings(); } catch (e) {}
+    try { mountAgents(); } catch (e) {}
   });
 })();

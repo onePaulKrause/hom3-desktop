@@ -27,13 +27,12 @@ The check shape is intentionally flat so it diffs cleanly across builds:
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app.version import VERSION, BUILD_TS, build_id
+from app.version import VERSION, build_id
 
 
 SEVERITY_ORDER = {"ok": 0, "info": 1, "warn": 2, "error": 3}

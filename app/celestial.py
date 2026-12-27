@@ -27,7 +27,7 @@ import json
 import math
 import os
 import threading
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -238,7 +238,6 @@ def compute_sky(when: datetime | None = None) -> dict:
 
 def _is_waxing(earth_at, eph) -> bool:
     try:
-        from skyfield.api import load as sf_load
         sun = earth_at.observe(eph["sun"]).apparent().ecliptic_latlon()[1].degrees
         moon = earth_at.observe(eph["moon"]).apparent().ecliptic_latlon()[1].degrees
         diff = (moon - sun) % 360

@@ -97,7 +97,6 @@ from app import mldsa_verify, slhdsa_verify
 
 ROOT_INDEX = 0x7FFFFFFF                       # the root's place: m/HOME'/2147483647'/<purpose>'
 PURPOSE_ED25519, PURPOSE_ML_DSA, PURPOSE_SLH_DSA = 0, 4, 6
-ALGS = ("Ed25519", "ML-DSA-87", "SLH-DSA-SHA2-256s")
 TEXT = "Ed25519 + ML-DSA-87 + SLH-DSA-SHA2-256s"
 WHAT = "HOM3 device certificate"
 CERT_DOMAIN = b"HOM3 device certificate v1\n"

@@ -78,7 +78,7 @@ DESK
 fi
 
 say_step "Install complete"
-echo "  Launch:     HOM3 from your app menu (or ./HOM3.sh here)"
+echo "  Launch:     ./HOM3.sh here, or HOM3 in your app menu if you added it"
 echo "  First boot: set your office PIN - that's your front door."
 echo "  AI models:  optional - Settings -> MODELS connects the ones you choose."
 echo "  Docs:       START_HERE.txt and docs/INSTALL_LINUX.txt"

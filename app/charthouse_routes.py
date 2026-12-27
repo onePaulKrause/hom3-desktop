@@ -67,19 +67,6 @@ async def ch_reweight(request: Request):
     return {"ok": True, "memory": r}
 
 
-@router.post("/charthouse/revise")
-async def ch_revise(request: Request):
-    try:
-        b = await request.json()
-        r = ch.revise(b.get("id", ""), b.get("txt", ""),
-                      b.get("reason", ""))
-    except KeyError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, 404)
-    except Exception:
-        return JSONResponse({"ok": False, "error": "bad request"}, 400)
-    return {"ok": True, "memory": r}
-
-
 @router.post("/charthouse/ferry")
 async def ch_ferry(request: Request):
     try:
@@ -105,38 +92,6 @@ async def ch_tombstone(request: Request):
     except Exception:
         return JSONResponse({"ok": False, "error": "bad request"}, 400)
     return {"ok": True, "memory": r}
-
-
-@router.get("/charthouse/manifest")
-async def ch_manifest(request: Request, agent: str = "operator"):
-    return ch.boot_manifest(agent or "operator")
-
-
-@router.post("/charthouse/layer0/register")
-async def ch_l0_register(request: Request):
-    try:
-        b = await request.json()
-        r = ch.register_stratum(b.get("path", ""), b.get("tbl", ""),
-                                b.get("col", ""))
-    except ValueError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, 400)
-    except Exception:
-        return JSONResponse({"ok": False, "error": "bad request"}, 400)
-    return {"ok": True, "stratum": r}
-
-
-@router.post("/charthouse/layer0/query")
-async def ch_l0_query(request: Request):
-    try:
-        b = await request.json()
-        r = ch.layer0_query(b.get("path", ""), b.get("tbl", ""),
-                            b.get("col", ""), b.get("q", ""),
-                            int(b.get("limit", 25) or 25))
-    except ValueError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, 400)
-    except Exception:
-        return JSONResponse({"ok": False, "error": "bad request"}, 400)
-    return {"ok": True, "result": r}
 
 
 @router.post("/charthouse/verify")

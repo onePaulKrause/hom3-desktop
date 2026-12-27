@@ -1,9 +1,7 @@
 """
 site_watch: monitor the operator's OWN web properties.
 
-Three things the operator asked for, each built on real signals a
-local-first node can obtain -- labeled honestly where a value is
-node-side vs externally fetched:
+Two things, each built on what a local-first node can see for itself:
 
   * UP / DOWN -- an on-demand HTTP(S) check per registered site
     (status code + latency); history retained so flaps are visible.
@@ -14,10 +12,6 @@ node-side vs externally fetched:
     registered per site; when a candidate serves the SAME fingerprint
     as the origin, it is flagged as a live copy. The operator can also
     paste a suspected URL to compare on demand.
-  * TRAFFIC by count and region -- tallied from hits the node itself
-    observes (recorded via record_hit from the app's own request
-    path/ingress); grouped by site and by region string. This is
-    first-party observed traffic, not a third-party analytics feed.
 
 Network calls go exclusively through the app's existing fetch helper if
 one is present; if outbound fetch is unavailable in this environment,
@@ -60,10 +54,6 @@ def _db():
         "title TEXT, note TEXT)")
     db.execute("CREATE INDEX IF NOT EXISTS sw_checks_site"
                " ON sw_checks(site, ts)")
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS sw_traffic ("
-        "site TEXT, region TEXT, hits INTEGER, last INTEGER,"
-        "PRIMARY KEY (site, region))")
     db.execute(
         "CREATE TABLE IF NOT EXISTS sw_mirror_flags ("
         "id INTEGER PRIMARY KEY, site TEXT, host TEXT, ts INTEGER,"
@@ -209,7 +199,7 @@ def compare_url(sid: str, suspect_url: str) -> dict:
         " fingerprint!='' ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
     origin_fp = row[0] if row else ""
     if not origin_fp:
-        r = check_site(sid)
+        check_site(sid)
         origin_fp = ""
         db2 = _db()
         row2 = db2.execute(
@@ -234,32 +224,6 @@ def compare_url(sid: str, suspect_url: str) -> dict:
 # --------------------------------------------------------------------
 # traffic (first-party observed)
 # --------------------------------------------------------------------
-
-def record_hit(site: str, region: str = "unknown") -> None:
-    db = _db()
-    sid = _slug(site)
-    reg = (str(region)[:48] or "unknown")
-    db.execute(
-        "INSERT INTO sw_traffic (site, region, hits, last)"
-        " VALUES (?,?,1,?) ON CONFLICT(site, region) DO UPDATE SET"
-        " hits=hits+1, last=excluded.last", (sid, reg, _now()))
-    db.commit()
-
-
-def traffic(sid: str = None) -> dict:
-    db = _db()
-    if sid:
-        rows = db.execute(
-            "SELECT region, hits, last FROM sw_traffic WHERE site=?"
-            " ORDER BY hits DESC", (sid,)).fetchall()
-        regions = [{"region": r[0], "hits": r[1], "last": r[2]}
-                   for r in rows]
-        return {"site": sid,
-                "total": sum(r["hits"] for r in regions),
-                "regions": regions}
-    rows = db.execute(
-        "SELECT site, SUM(hits) FROM sw_traffic GROUP BY site").fetchall()
-    return {"sites": [{"site": r[0], "total": r[1]} for r in rows]}
 
 
 def site_history(sid: str, limit: int = 20) -> list:
@@ -288,6 +252,5 @@ def watch_state() -> dict:
     for s in sites:
         hist = site_history(s["id"], limit=1)
         out.append({**s, "last_check": hist[0] if hist else None,
-                    "traffic": traffic(s["id"]),
                     "mirror_flags": mirror_flags(s["id"], limit=5)})
     return {"sites": out}

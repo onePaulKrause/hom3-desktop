@@ -126,12 +126,3 @@ def classify_address(s: str) -> dict:
         "Not a recognized public address or xpub. Supported: Bitcoin "
         "(1.../3.../bc1.../xpub), Ethereum/EVM (0x + 40 hex), Solana (base58)."
     )
-
-
-def is_acceptable(s: str) -> bool:
-    """Convenience boolean: True only for a valid watch-only public id."""
-    try:
-        classify_address(s)
-        return True
-    except (PrivateKeyRejected, InvalidAddress):
-        return False

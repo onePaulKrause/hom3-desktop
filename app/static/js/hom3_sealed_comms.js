@@ -69,6 +69,16 @@
     $('sc-my-btn').disabled = !dev.can_make_card;
   }
 
+  /* Trust taken back: nothing from this key is accepted and nothing goes to it. The entry stays, as revoked. */
+  function stopTrusting(p) {
+    if (!window.confirm('Stop trusting ' + p.name + '?\n\nHOM3 refuses every message from this key and sends it nothing. ' +
+                        'The same key cannot be added again: this peer would need a new one.')) { return; }
+    post('/api/peers/revoke', {pubkey_hex: p.pubkey_hex}).then(function (x) {
+      if (!x[0] || !x[1].ok) { window.alert(x[1].detail || x[1].error || 'not done'); }
+      load();
+    });
+  }
+
   function showPeers(st) {
     var box = $('sc-peers');
     box.textContent = '';
@@ -118,6 +128,12 @@
           if (b) { b.focus(); }
         });
         left.appendChild(usb);
+        var stop = usb.cloneNode(false);
+        stop.className = 'sc-stop';
+        stop.style.marginLeft = '6px';
+        stop.textContent = 'stop trusting';
+        stop.addEventListener('click', function () { stopTrusting(p); });
+        left.appendChild(stop);
       }
       var meta = document.createElement('div');
       meta.className = 'meta';

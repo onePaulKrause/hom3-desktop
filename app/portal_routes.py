@@ -1,6 +1,5 @@
 """
-portal_routes + security_routes: allow-by-default portal console
-and owner site-watch. Registered by the apply hook. ASCII-only.
+The Portal's security console and the site watch on the Security page.
 """
 from __future__ import annotations
 
@@ -24,20 +23,6 @@ async def portal_state(request: Request):
 async def portal_alerts(request: Request, unseen: int = 0):
     return {"alerts": pm.alerts(only_unseen=bool(unseen)),
             "counters": pm.counters()}
-
-
-@router.post("/portal/security/observe")
-async def portal_observe(request: Request):
-    try:
-        body = await request.json()
-    except Exception:
-        return JSONResponse({"ok": False, "error": "bad json"}, 400)
-    url = str(body.get("url", "")).strip()
-    if not url:
-        return JSONResponse({"ok": False, "error": "url required"}, 400)
-    v = pm.observe(url, body.get("method", "GET"),
-                   int(body.get("bytes", 0) or 0))
-    return {"ok": True, "verdict": v}
 
 
 @router.post("/portal/security/ack")
@@ -117,11 +102,6 @@ async def sites_compare(request: Request):
     return {"ok": True, "result": r}
 
 
-@router.get("/security/sites/traffic")
-async def sites_traffic(request: Request, id: str = ""):
-    return sw.traffic(id or None)
-
-
 @router.get("/portal/security/fragment")
 async def portal_fragment(request: Request):
     return HTMLResponse(render_portal_fragment())
@@ -138,7 +118,7 @@ def render_portal_fragment() -> str:
         '<section class="secmon" id="hom3-portal-sec">'
         '<div class="sm-bar"><span class="sm-brand">PORTAL SECURITY'
         '</span><span class="sm-policy" id="sm-policy">'
-        'allow-by-default</span>'
+        'allowlist and blocklist</span>'
         '<span class="sm-alarm" id="sm-alarm" hidden></span></div>'
         '<div class="sm-counters" id="sm-counters"></div>'
         '<div class="sm-cols">'
@@ -148,7 +128,7 @@ def render_portal_fragment() -> str:
         '</div><div id="sm-hosts" class="sm-scroll"></div></div>'
         '</div>'
         '<div class="sm-col"><div class="sm-h">Blocklist '
-        '(deny is deliberate)</div>'
+        '(refused, allowlisted or not)</div>'
         '<div class="sm-row"><input id="sm-block-in"'
         ' placeholder="host or suffix to block (e.g. evil.example)">'
         '<button type="button" id="sm-block-add" class="sm-mini">'

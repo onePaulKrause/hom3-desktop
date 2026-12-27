@@ -102,18 +102,3 @@ def submit(game: str, name: str, score) -> dict:
             rank = i
             break
     return {"ok": True, "top": leaders, "rank": rank}
-
-
-def qualifies(game: str, score) -> bool:
-    """True if `score` would land in the top 3 (used to decide whether to
-    prompt for initials). Fewer than 3 entries always qualifies."""
-    if game not in GAMES:
-        return False
-    try:
-        sc = int(round(float(score)))
-    except (TypeError, ValueError):
-        return False
-    leaders = top(game, 3)
-    if len(leaders) < 3:
-        return sc > 0
-    return sc > leaders[-1]["score"]

@@ -39,11 +39,10 @@ to paper. They never leave device memory through any other channel.
 from __future__ import annotations
 
 import getpass
-import hashlib
 import secrets as py_secrets
 import sys
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
 from app import keystore as keystore_mod
 from app.keystore import KeyStore
@@ -177,10 +176,7 @@ def _derive_ed25519_from_seed(
     Returns (private_key_bytes, public_key_bytes, path_str).
     """
     try:
-        from bip_utils import (
-            Bip32Slip10Ed25519,
-            Bip32KeyIndex,
-        )
+        from bip_utils import Bip32Slip10Ed25519
     except ImportError as exc:
         raise RuntimeError(
             "bip-utils not installed. pip install bip-utils"
@@ -750,7 +746,6 @@ def recover_from_shamir_shares(
     priv_bytes, pub_bytes, path = _derive_ed25519_from_seed(
         seed, device_index, PURPOSE_SIGNING
     )
-    ks_name = ks_name_for_device(device_index, PURPOSE_SIGNING)
     _store_device_keys(ks, seed, device_index, priv_bytes, pub_bytes, home_pin)   # Both keys
 
     # Wipe
@@ -824,7 +819,6 @@ def recover_from_master_mnemonic(
 
     # Store encrypted with PIN (with the ML-DSA-87 key from the same
     # master; see _store_device_keys)
-    ks_name = ks_name_for_device(device_index, PURPOSE_SIGNING)
     _store_device_keys(ks, seed, device_index, priv_bytes, pub_bytes, home_pin)
 
     # Wipe seed from memory

@@ -59,7 +59,7 @@ def compute_stars(when: datetime | None = None) -> dict:
         return {"available": False, "reason": "catalog_unavailable", "stars": []}
 
     try:
-        from skyfield.api import load_file, wgs84
+        from skyfield.api import wgs84
         from skyfield.api import load as sf_load
         # Star is in skyfield.starlib, NOT skyfield.api
         from skyfield.starlib import Star

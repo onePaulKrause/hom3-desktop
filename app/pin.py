@@ -32,11 +32,10 @@ Argon2id parameters (default; calibrate on the actual hardware):
 """
 from __future__ import annotations
 
-import json
 import secrets
 import sqlite3
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -56,7 +55,6 @@ MAX_PIN_LEN = 64
 
 
 # Rate limit parameters
-ATTEMPT_WINDOW_SECONDS = 60     # rolling window for "5 attempts in 60s"
 ATTEMPTS_BEFORE_BACKOFF = 5
 BACKOFF_BASE_SECONDS = 30       # first backoff
 BACKOFF_GROWTH = 2.0            # exponential factor on repeated lockout
@@ -127,15 +125,6 @@ SCOPE_HOME: str = "home"
 SCOPE_OFFICE: str = "room:office"
 SCOPE_LIBRARY: str = "room:library"    # reserved
 SCOPE_VAULT: str = "room:vault"        # reserved
-
-# Tuple of currently-active scopes (used by tests and CLI validators)
-ACTIVE_SCOPES: tuple[str, ...] = (SCOPE_HOME, SCOPE_OFFICE)
-
-# Tuple of reserved-for-future scopes (recognized names, not yet enforced)
-RESERVED_SCOPES: tuple[str, ...] = (SCOPE_LIBRARY, SCOPE_VAULT)
-
-# Full set of named scopes
-KNOWN_SCOPES: tuple[str, ...] = ACTIVE_SCOPES + RESERVED_SCOPES
 
 
 def _now_iso() -> str:

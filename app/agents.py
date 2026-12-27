@@ -411,8 +411,6 @@ def get_project_memory(project_id: str, exclude_run_id: str | None = None, limit
 # RUNS
 # =============================================================================
 
-MAX_TURNS_DEFAULT = int(settings._env("SESSION_MAX_TURNS", "30") if hasattr(settings, '_env') else 30)
-
 
 @dataclass
 class Run:

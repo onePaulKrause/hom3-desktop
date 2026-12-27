@@ -113,7 +113,7 @@ def cmd_status(scope: str | None) -> None:
                     print(f"  Unlock in:             {st['locked_for_seconds']:.0f}s")
                 print(f"  Lockouts in last hour: {st['lockouts_in_window']}")
                 if st["alert_required"]:
-                    print(f"  ⚠  ALERT THRESHOLD CROSSED")
+                    print("  ⚠  ALERT THRESHOLD CROSSED")
             print()
 
 

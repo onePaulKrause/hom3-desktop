@@ -114,9 +114,9 @@ def verify_steps(leaf_data: bytes, steps: list, root_bytes: bytes) -> bool:
 
 
 # ---------------------------------------------------------------- the older tree
-# The same as app/anchors.py's merkle_root, merkle_proof and
-# verify_merkle_proof (tests/test_merkle6962.py checks they agree), here so
-# this module needs nothing but the standard library.
+# The tree of the older anchor batches; its root is app/anchors.py's
+# merkle_root (tests/test_merkle6962.py checks they agree). It is here so
+# that this module needs nothing but the standard library.
 def v1_root(leaves_hex: list) -> str:
     if not leaves_hex:
         return "0" * 64

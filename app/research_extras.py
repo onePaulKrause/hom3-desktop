@@ -12,13 +12,9 @@ All cached aggressively to be polite to free APIs.
 """
 from __future__ import annotations
 
-import asyncio
 import time
-from dataclasses import dataclass
-from typing import Any
 
-import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 from app import db
 from app import polymarket as poly_module
@@ -31,12 +27,10 @@ from app import polymarket as poly_module
 _trending_cache: tuple[list, float] = ([], 0.0)
 _whale_cache: tuple[list, float] = ([], 0.0)
 _dex_cache: tuple[dict, float] = ({}, 0.0)
-_sector_velocity_cache: tuple[dict, float] = ({}, 0.0)
 
 CACHE_TRENDING = 120.0      # 2 min
 CACHE_WHALE    = 300.0      # 5 min
 CACHE_DEX      = 600.0      # 10 min
-CACHE_VELOCITY = 1800.0     # 30 min
 
 
 # =============================================================================
@@ -251,8 +245,6 @@ async def get_whale_activity(top_n: int = 15) -> dict:
 # =============================================================================
 
 DEFILLAMA_DEX_OVERVIEW = "https://api.llama.fi/overview/dexs"
-DEFILLAMA_DEXS_DETAILS = "https://api.llama.fi/overview/dexs"
-DEFILLAMA_TVL          = "https://api.llama.fi/protocols"
 
 
 async def get_dex_volume(top_n: int = 25) -> dict:

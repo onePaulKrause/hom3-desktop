@@ -14,6 +14,8 @@ Layers (in order):
   2. Rate limiting -- per-endpoint buckets for expensive operations
   3. Request size cap -- refuse >1MB bodies
   4. Method whitelist -- no TRACE/CONNECT/etc
+  5. A policy on every page (page_policy) -- scripts, styles and fonts come
+     from HOM3 itself and nowhere else, airgap on or off
 """
 from __future__ import annotations
 
@@ -31,6 +33,28 @@ ALLOWED_HOSTS = {
     "127.0.0.1",
     "[::1]",
 }
+
+# What a page of HOM3 may load and where it may send. Its scripts are HOM3's
+# own files and the ones written in the page; none is built from text (no
+# eval). Another site can neither frame a page nor take a form from it.
+_PAGE = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
+         "style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
+         "frame-src 'self'; base-uri 'self'; form-action 'self'; "
+         "frame-ancestors 'self'")
+_LOOPBACK = "'self' http://127.0.0.1:* http://localhost:*"
+
+
+def page_policy(airgap: bool, page: bool) -> str:
+    """The Content-Security-Policy of a response. With airgap on, pictures,
+    sound and requests stay on this machine; with it off they may come from
+    the web (radio, a station's stream, covers). `page` is an HTML page:
+    it embeds no plugin content (a PDF opened in the reader is not one)."""
+    out = "" if airgap else " http: https:"
+    return (_PAGE + "; connect-src " + _LOOPBACK + out
+            + "; img-src " + _LOOPBACK + " data: blob:" + out
+            + "; media-src " + _LOOPBACK + " data: blob:" + out
+            + ("; object-src 'none'" if page else ""))
+
 
 # Per-endpoint rate limits. Key = path prefix, value = (max_calls, window_seconds).
 # These are intentionally forgiving for local use but catch runaway loops.
@@ -182,24 +206,16 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         # All checks passed -- proceed
         response = await call_next(request)
 
-        # Security headers on the way out. Content-Security-Policy is tuned
-        # for our own HTMX + React-via-CDN pages; don't tighten without
-        # testing Sandbox (uses unpkg) and screensaver (inline canvas JS).
-        try:
-            from app import sec_tools
-            _airgap = sec_tools.airgap_on()
-        except Exception:
-            _airgap = False
-        # A route that sends a tighter policy of its own (a Library
-        # artifact) keeps it
-        if _airgap and "content-security-policy" not in response.headers:
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; "
-                "connect-src 'self' http://127.0.0.1:* http://localhost:*; "
-                "img-src 'self' data: blob: http://127.0.0.1:* http://localhost:*; "
-                "media-src 'self' data: blob: http://127.0.0.1:* http://localhost:*; "
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-                "style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self'")
+        # Security headers on the way out. A route that sends a tighter
+        # policy of its own (a Library artifact) keeps it.
+        if "content-security-policy" not in response.headers:
+            try:
+                from app import sec_tools
+                _airgap = sec_tools.airgap_on()
+            except Exception:
+                _airgap = True                 # cannot tell: the strict one
+            response.headers["Content-Security-Policy"] = page_policy(
+                _airgap, response.headers.get("content-type", "").startswith("text/html"))
         response.headers["X-Content-Type-Options"] = "nosniff"
         # SAMEORIGIN, not DENY. DENY blocks the iframe used by
         # the Library PDF viewer (/library/{id}/content loaded into

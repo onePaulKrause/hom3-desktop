@@ -111,11 +111,6 @@ async def _account_perf(account_id: str) -> dict:
             WHERE account_id = ? AND status = 'resolved'
               AND substr(date(exit_ts, '-7 hours'), 1, 7) = ?
         """, (account_id, month_iso)).fetchall()
-        # All resolved
-        resolved_all = conn.execute("""
-            SELECT * FROM arena_picks
-            WHERE account_id = ? AND status = 'resolved'
-        """, (account_id,)).fetchall()
         # Open positions count
         open_count = conn.execute("""
             SELECT COUNT(*) AS n FROM arena_picks
@@ -143,7 +138,6 @@ async def _account_perf(account_id: str) -> dict:
         daily_pnl = sum(float(r["pnl"] or 0) for r in resolved_today)
 
     monthly_realized = sum(float(r["pnl"] or 0) for r in resolved_month)
-    alltime_realized = sum(float(r["pnl"] or 0) for r in resolved_all)
     alltime_pnl_total = current_value - starting  # realized + unrealized
 
     return {

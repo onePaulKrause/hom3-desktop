@@ -25,7 +25,7 @@ Architecture:
 
 """
 from __future__ import annotations
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 import hashlib
 import json

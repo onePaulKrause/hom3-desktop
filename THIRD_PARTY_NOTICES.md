@@ -5,7 +5,7 @@ official zip from hom3.org is licensed separately, under the EULA (EULA.txt). Ne
 covers the third-party parts below: each keeps its own license, named here, and nothing in
 HOM3's licenses changes those terms. HOM3 ships the third-party files unchanged.
 
-Release hom3v7r. Last reviewed 2026-12-22.
+Release hom3v7s. Last reviewed 2026-12-24.
 
 1. Voice programs and libraries
 2. Voice models
@@ -45,11 +45,9 @@ GNU General Public License as published by the Free Software Foundation, version
 (at your option) any later version. It comes with no warranty. The full license is at the
 end of this file.
 
-Its complete source code, at the commit named above, comes with HOM3, with the build file
-piper-phonemize used for it. In the official zip both are in the folder third_party_source.
-For the git repository they are attached to each release at
-https://github.com/onePaulKrause/hom3-desktop/releases. You may replace espeak-ng.dll and
-espeak-ng-data/ with your own build.
+Its complete source code, at the commit named above, comes with HOM3 in the folder
+third_party_source, with the build file piper-phonemize used for it. You may replace
+espeak-ng.dll and espeak-ng-data/ with your own build.
 
 ## 2. Voice models
 
@@ -83,10 +81,8 @@ Lunar Ephemerides DE440 and DE441", The Astronomical Journal 161:105 (2021).
 ## 4. Python packages (vendored-wheels)
 
 Each wheel carries its license file inside it, and those texts apply. Two do not: pyserial,
-whose license is in section 6, and x25519, which says it is in the public domain. The embit
-and crcmod wheels were built from the source packages on PyPI, unchanged. The LGPL packages
-are unmodified libraries whose source is in their wheels, and you may replace them with your
-own builds.
+whose license is in section 6, and x25519, which says it is in the public domain. The crcmod
+wheel was built from the source package on PyPI, unchanged.
 
 Some wheels bundle C or Rust libraries. The wheels of numpy (OpenBLAS, LAPACK), coincurve
 (libsecp256k1), pynacl (libsodium) and httptools (llhttp) carry those notices themselves.
@@ -98,7 +94,6 @@ in that wheel. libuv, inside uvloop, is under the MIT License (section 6).
 | annotated-doc | 0.0.4 | MIT | all |
 | annotated-types | 0.7.0 | MIT | all |
 | anyio | 4.14.0 | MIT | all |
-| appdirs | 1.4.4 | MIT | all |
 | argon2-cffi | 25.1.0 | MIT | all |
 | argon2-cffi-bindings | 25.1.0 | MIT | Windows, Linux |
 | bip-utils | 2.12.1 | MIT | all |
@@ -114,11 +109,7 @@ in that wheel. libuv, inside uvloop, is under the MIT License (section 6).
 | cryptography | 49.0.0 | Apache-2.0 or BSD-3-Clause | Windows, Linux |
 | ecdsa | 0.19.2 | MIT | all |
 | ed25519-blake2b-fork | 1.4.2 | MIT | Windows, Linux |
-| embit | 0.8.0 | MIT | all |
-| eval-type-backport | 0.4.0 | MIT | all |
 | fastapi | 0.137.2 | MIT | all |
-| gitdb | 4.0.12 | BSD-3-Clause | all |
-| GitPython | 3.1.50 | BSD-3-Clause | all |
 | h11 | 0.16.0 | MIT | all |
 | httpcore | 1.0.9 | BSD-3-Clause | all |
 | httptools | 0.8.0 | MIT | Windows, Linux |
@@ -128,9 +119,6 @@ in that wheel. libuv, inside uvloop, is under the MIT License (section 6).
 | jplephem | 2.24 | MIT | all |
 | MarkupSafe | 3.0.3 | BSD-3-Clause | Windows, Linux |
 | numpy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | Windows, Linux |
-| opentimestamps | 0.4.5 | LGPL-3.0-or-later | all |
-| opentimestamps-client | 0.7.2 | LGPL-3.0-or-later | all |
-| protobuf | 7.35.1 | BSD-3-Clause | Windows, Linux |
 | psutil | 7.2.2 | BSD-3-Clause | Windows, Linux |
 | py-sr25519-bindings | 0.2.4 | Apache-2.0 | Windows, Linux |
 | pycparser | 3.0 | BSD-3-Clause | all |
@@ -140,8 +128,6 @@ in that wheel. libuv, inside uvloop, is under the MIT License (section 6).
 | pydantic-core | 2.46.4 | MIT | Windows, Linux |
 | PyNaCl | 1.6.2 | Apache-2.0 | Windows, Linux |
 | pyserial | 3.5 | BSD-3-Clause (text below) | all |
-| PySocks | 1.7.1 | BSD-3-Clause | all |
-| python-bitcoinlib | 0.12.2 | LGPL-3.0-or-later | all |
 | python-dotenv | 1.2.2 | BSD-3-Clause | all |
 | python-multipart | 0.0.32 | Apache-2.0 | all |
 | pytoniq-core-fork | 0.1.48 | MIT | all |
@@ -151,7 +137,6 @@ in that wheel. libuv, inside uvloop, is under the MIT License (section 6).
 | shamir-mnemonic | 0.3.0 | MIT | all |
 | six | 1.17.0 | MIT | all |
 | skyfield | 1.54 | MIT | all |
-| smmap | 5.0.3 | BSD-3-Clause | all |
 | starlette | 1.3.1 | BSD-3-Clause | all |
 | typing-extensions | 4.15.0 | PSF-2.0 | all |
 | typing-inspection | 0.4.2 | MIT | all |
@@ -209,7 +194,6 @@ HOM3 sends no telemetry and nothing to its makers.
 | Twitch, or an IRC server you name | Stream chat | The channel you join |
 | Hugging Face | Voice models | File requests |
 | NASA JPL / NAIF | scripts/fetch_ephemeris (HOM3 already comes with the file) | A file request |
-| unpkg.com | Sandbox page, when you press its button | Script requests from your browser |
 | Websites you open or watch, your e-mail server, your peers' addresses, a witness server you run | Portal, Site watch, E-mail, Comms, Security | What those features send |
 
 ## 6. License texts

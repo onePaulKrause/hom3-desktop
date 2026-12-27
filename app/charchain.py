@@ -43,20 +43,10 @@ from typing import Any
 
 KIND = "charchain/v1"
 
-# Progression event types recognized by the fold. Unknown types are
-# preserved on-chain (append-only, never rejected) but do not mutate derived
-# state until a later drop teaches the fold to read them -- this is the
-# forward-migration property: new content cannot wipe old chain.
-ALLOWED_EVENTS = ("level_cleared", "gear_acquired", "checkpoint",
-                  "quest_started", "quest_completed", "achievement_unlocked",
-                  "gear_equipped", "gear_unequipped",
-                  "item_salvaged", "item_reforged", "poi_discovered")
-
-# Events a CLIENT may request through the public /progress path. Reward-bearing
-# events (gear_acquired, quest_*) are NEVER client-driven -- they are minted
-# server-side from authoritative content (anti-forge). level_cleared XP is
-# clamped to KILL_XP regardless of what the client sends.
-PUBLIC_EVENTS = ("level_cleared", "checkpoint")
+# Event types the fold does not know stay on the chain and change nothing:
+# new content cannot wipe an old chain. Events that carry a reward are made
+# here from the game's own content, never on a page's word; the XP of a
+# cleared level is KILL_XP, whatever a page sends.
 KILL_XP = 10
 
 
@@ -436,38 +426,6 @@ def create_character(name: str, member: str | None = None) -> CharacterState:
     if eid is None:
         raise CharchainEmitFailed("genesis did not persist (locked or db error)")
     return reconstruct(member)
-
-
-def record_progress(ev: str, data: dict[str, Any] | None = None) -> CharacterState:
-    """Append a signed progression event referencing the character's public
-    identity. Requires the confirm gate."""
-    from app import ops_chain
-
-    _require_unlocked()
-    if ev not in PUBLIC_EVENTS:
-        # reward-bearing events go through authoritative endpoints, not here
-        raise CharchainError(f"event not available on this path: {ev}")
-
-    st = reconstruct()
-    if not st.exists:
-        raise CharchainNoCharacter("create a character before recording progress")
-
-    # Clamp: kill-XP is server-fixed; the client cannot mint XP.
-    out_data: dict[str, Any] = {}
-    if ev == "level_cleared":
-        out_data = {"xp": KILL_XP}
-
-    payload = {
-        "t": "progress",
-        "char": st.char_pubkey,
-        "ev": ev,
-        "data": out_data,
-        "seq": st.progress + 1,
-    }
-    eid = ops_chain.emit(KIND, payload)
-    if eid is None:
-        raise CharchainEmitFailed("progress did not persist (locked or db error)")
-    return reconstruct()
 
 
 def grant_cache() -> CharacterState:

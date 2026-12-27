@@ -44,9 +44,8 @@ supported with updates.
 
 ## Verify
 
-Each release here lists every file of the tree with its SHA-256 in
-SHA256SUMS.txt. The official zip's SHA-256 is at
-[hom3.org/sha](https://hom3.org/sha) and in the release notes.
+The official zip's SHA-256 is at [hom3.org/sha](https://hom3.org/sha). A clone
+needs no list: git's commit id is a hash over every file in it.
 
 ## Security
 
@@ -57,7 +56,7 @@ HOM3's security claims mean.
 
 HOM3 includes software and data made by others, each under its own license.
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists them all, eSpeak NG
-(GPL-3.0) among them; its source code is attached to every release. The same
+(GPL-3.0) among them; its source code is in third_party_source/. The same
 file lists every outside service HOM3 can contact, and when. A new install
 starts with AIRGAP on, so HOM3 contacts none of them until you turn it off in
 the Security room.

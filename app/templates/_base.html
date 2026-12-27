@@ -7,7 +7,7 @@
     <script src="/static/overlay/boot.js"></script>
     <link rel="stylesheet" href="/static/overlay/base.css">
     <script src="/static/overlay/loader.js" defer></script>
-    <title>{% if demo_mode %}TradeOps Demo{% else %}HOM3{% endif %} // {% block title %}DASHBOARD{% endblock %}</title>
+    <title>HOM3 // {% block title %}DASHBOARD{% endblock %}</title>
     <script src="/static/js/hom3_live.js"></script>
     <link rel="stylesheet" href="/static/style.css">
     <style>
@@ -37,7 +37,6 @@
     }
     </script>
   <link rel="stylesheet" href="/static/css/hom3_v3u.css">
-  <link rel="stylesheet" href="/static/css/appearance_v3u.css">
   <script src="/static/js/hom3_v3u_boot.js" defer></script>
   <link rel="stylesheet" href="/static/css/hom3_gamer.css">
   <link rel="stylesheet" href="/static/css/hom3_celestial.css">
@@ -55,7 +54,7 @@
     <!-- LAUNCH OVERLAY -- clean boot sequence on first load / wake from sleep -->
     <div id="launch-overlay" class="launch-overlay hidden">
         <div class="launch-card">
-            <div class="launch-brand"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:#3564B4;"><rect x="8.1" y="4.1" width="7.8" height="7.8"/><rect x="0" y="12.2" width="7.8" height="7.8"/><rect x="16.2" y="12.2" width="7.8" height="7.8"/></svg> {% if demo_mode %}TRADEOPS{% else %}HOM3{% endif %}</div>
+            <div class="launch-brand"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:#3564B4;"><rect x="8.1" y="4.1" width="7.8" height="7.8"/><rect x="0" y="12.2" width="7.8" height="7.8"/><rect x="16.2" y="12.2" width="7.8" height="7.8"/></svg> HOM3</div>
             <div class="launch-boot" id="launch-boot"></div>
             <div id="launch-pin-row" style="display:none; margin:8px 0; text-align:center;">
                 <input id="launch-pin" type="password" inputmode="numeric" placeholder="office PIN"
@@ -74,7 +73,7 @@
     <div id="screensaver" class="screensaver hidden" onclick="wakeScreensaver()">
         <canvas id="dna-canvas"></canvas>
         <div class="screensaver-overlay">
-            <div class="screensaver-title">{% if demo_mode %}TRADEOPS{% else %}HOM3{% endif %}</div>
+            <div class="screensaver-title">HOM3</div>
             <div class="screensaver-sub">idle · tap anywhere to wake</div>
             <div class="screensaver-clock" id="screensaver-clock">--:--</div>
         </div>
@@ -83,16 +82,11 @@
     <header class="topbar">
         <div class="brand">
             <span class="brand-mark"><svg class="hom3-mark" viewBox="0 0 24 24" aria-hidden="true" style="width:0.95em;height:0.95em;vertical-align:-0.08em;fill:#3564B4;"><rect x="8.1" y="4.1" width="7.8" height="7.8"/><rect x="0" y="12.2" width="7.8" height="7.8"/><rect x="16.2" y="12.2" width="7.8" height="7.8"/></svg></span>
-            {% if demo_mode %}
-            <span class="brand-name">TRADEOPS</span>
-            <span class="brand-sub">// by FOUNDRY</span>
-            {% else %}
             <span class="brand-name">HOM3</span>
             <span class="brand-sub">// {% set _sect = {
                 'office':'dashboard','vault':'vault','library':'library',
                 'comms':'comms','media':'media','settings':'settings',
                 'stars':'stars','paul':'trade','music':'music','creator':'studio'}.get(active_tab, 'dashboard') %}{{ _sect }}</span>
-            {% endif %}
         </div>
         <div class="topbar-meta">
             <span class="meta-item">LOCAL :: <b>{{ settings.local_model or 'none' }}</b></span>
@@ -125,13 +119,6 @@
         <button class="alert-dismiss" onclick="event.stopPropagation(); dismissAlert()">✕</button>
     </div>
 
-    {% if demo_mode %}
-    <div class="demo-banner">
-        <div class="demo-banner-line">{{ demo_banner }}</div>
-        <div class="demo-banner-sub">Multi-agent market intelligence -- AI strategy, live research, paper portfolios.</div>
-    </div>
-    {% endif %}
-
     <nav class="tab-nav" data-taborder="{{ ui_tab_order|default([])|tojson|e }}" title="hold a tab to drag it" {% if request is defined and request.query_params.get('embed') %}style="display:none"{% endif %}>
         {% if "dashboard" not in hidden_tabs %}<a href="/" class="tab-link {{ 'active' if active_tab == 'dashboard' else '' }}">Dashboard</a>{% endif %}
         {% if "parlor" not in hidden_tabs %}<a href="/parlor" class="tab-link {{ 'active' if active_tab == 'parlor' else '' }}">Parlor</a>{% endif %}
@@ -142,13 +129,11 @@
         </a>{% endif %}
         {% if "research" not in hidden_tabs %}<a href="/research" class="tab-link {{ 'active' if active_tab == 'research' else '' }}">Research</a>{% endif %}
         {% if "vc" not in hidden_tabs %}<a href="/vc" class="tab-link {{ 'active' if active_tab == 'vc' else '' }}">VC</a>{% endif %}
-        {% if not demo_mode %}
         {% if "projects" not in hidden_tabs %}<a href="/projects" class="tab-link {{ 'active' if active_tab == 'projects' else '' }}">Projects</a>{% endif %}
         {% if "library" not in hidden_tabs %}<a href="/library" class="tab-link {{ 'active' if active_tab == 'library' else '' }}">Library</a>{% endif %}
         {% if "vault" not in hidden_tabs %}<a href="/vault" class="tab-link {{ 'active' if active_tab == 'vault' else '' }}">Vault</a>{% endif %}
         {% if "stars" not in hidden_tabs %}<a href="/stars" class="tab-link {{ 'active' if active_tab == 'stars' else '' }}">Stars</a>{% endif %}
         {% if "audit" not in hidden_tabs %}<a href="/audit" class="tab-link {{ 'active' if active_tab == 'audit' else '' }}">Audit</a>{% endif %}
-        {% if "sandbox" not in hidden_tabs %}<a href="/sandbox" class="tab-link {{ 'active' if active_tab == 'sandbox' else '' }}">Sandbox</a>{% endif %}
         {% if "lastlight" not in hidden_tabs %}<a href="/lastlight" class="tab-link {{ 'active' if active_tab == 'lastlight' else '' }}">LastLight</a>{% endif %}
         {% if "terminal" not in hidden_tabs %}<a href="/terminal" class="tab-link {{ 'active' if active_tab == 'terminal' else '' }}">Terminal</a>{% endif %}
         {% if "portal" not in hidden_tabs %}<a href="/portal" class="tab-link {{ 'active' if active_tab == 'portal' else '' }}">Portal</a>{% endif %}
@@ -162,20 +147,17 @@
         <a href="/memorabilia" class="tab-link {{ 'active' if active_tab == 'memorabilia' else '' }}">Memorabilia</a>{% endif %}{% if "security" not in hidden_tabs %}
         <a href="/security" class="tab-link {{ 'active' if active_tab == 'security' else '' }}">Security</a>{% endif %}
         {% if "sales" not in hidden_tabs %}<a href="/sales" class="tab-link {{ 'active' if active_tab == 'sales' else '' }}">Sales</a>{% endif %}
-        {% endif %}
         {% if "messages" not in hidden_tabs %}<a href="/messages" class="tab-link {{ 'active' if active_tab == 'messages' else '' }}">
             Messages <span id="msg-badge" class="tab-badge hidden"></span>
         </a>{% endif %}
         {% if "comms" not in hidden_tabs %}<a href="/comms" class="tab-link arena-tab paulie {{ 'active' if active_tab == 'comms' else '' }}">
             COMS <span id="comms-badge" class="tab-badge hidden"></span>
         </a>{% endif %}
-        {% if not demo_mode %}
         {% if "solsurfer" not in hidden_tabs %}<a href="/solsurfer" class="tab-link arena-tab {{ 'active' if active_tab == 'solsurfer' else '' }}">SolSurfer</a>{% endif %}
         {% if "legacy" not in hidden_tabs %}<a href="/legacy" class="tab-link {{ 'active' if active_tab == 'legacy' else '' }}">Legacy</a>{% endif %}
         {% if "helm" not in hidden_tabs %}<a href="/helm" class="tab-link {{ 'active' if active_tab == 'helm' else '' }}">Helm</a>{% endif %}
         {% if "ethos" not in hidden_tabs %}<a href="/ethos" class="tab-link {{ 'active' if active_tab == 'ethos' else '' }}">Ethos</a>{% endif %}
         {% if "settings" not in hidden_tabs %}<a href="/settings" class="tab-link {{ 'active' if active_tab == 'settings' else '' }}">Settings</a>{% endif %}
-        {% endif %}
         <a href="#" class="tab-link" onclick="lockOffice(event)" style="margin-left: auto; color: #c97979;">
             🔒 Lock UI
         </a>
@@ -194,10 +176,6 @@
     </script>
 
     {% block content %}{% endblock %}
-
-    {% if demo_mode %}
-    <div class="demo-footer">TradeOps Demo by Foundry &middot; alpha</div>
-    {% endif %}
 
     <!-- Vault value modal -->
     <div id="vault-modal" class="revenue-modal-overlay hidden" onclick="closeVaultModal(event)">
@@ -246,7 +224,6 @@
         </div>
     </div>
 
-    {% if not demo_mode %}
     <!-- Master power controls (bottom-right of every page) -->
     <!-- Dropped the middle "KILL" button — was redundant with FORCE.
          Two buttons cover the two real scenarios:
@@ -259,7 +236,6 @@
                 onclick="powerForceKill()"
                 style="background:#5a0a0a; color:#ffcccc; border:1px solid #8a1a1a;">FORCE</button>
     </div>
-    {% endif %}
 
     <!-- live-listening bottom glow — a SECURITY indicator (mic hot) -->
     <div id="listen-glow" style="position:fixed; left:0; right:0; bottom:0; height:90px;
@@ -356,16 +332,6 @@
             credentials: 'same-origin',
         }).catch(() => { /* expected — server is exiting */ });
     }
-    function powerKill() {
-        if (!confirm('HARD KILL? Immediate process termination, no cleanup; the programs it started stop with it.\n\nProceed?')) return;
-        document.body.innerHTML = '<div style="padding:40px; font-family:monospace; color:#FF5C7A;">' +
-            'HARD KILL initiated. Process terminated.<br>' +
-            'You can close this tab. To restart: <code>{{ restart_cmd }}</code></div>';
-        fetch('/api/system/kill', {
-            method: 'POST',
-            credentials: 'same-origin',
-        }).catch(() => { /* expected — server is dying */ });
-    }
     function powerForceKill() {
         // Maximally robust kill path. Works even when the app is
         // hung on something. Spawns a thread on the server side that calls
@@ -384,15 +350,6 @@
 
     // hmUnlockPrompt lives in _logbook_shelf.html, with a hidden-input modal.
 
-    async function hmLockSession() {
-        try {
-            await fetch('/api/session/lock', {method: 'POST'});
-            if (window.htmx) {
-                document.querySelectorAll('.logbook')
-                    .forEach(el => window.htmx.trigger(el, 'load'));
-            }
-        } catch (e) {}
-    }
     </script>
 
 <script>

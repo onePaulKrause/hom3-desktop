@@ -312,12 +312,11 @@ def plan(intent: str, args: dict[str, Any]) -> list[dict[str, Any]]:
         n = args["name"]
         if not SAFE_NAME.match(n):
             raise SysError("package name: letters, digits, . _ - (max 64)")
-        # Egress contract: the guard is the door. Refuse UNLESS the operator
-        # has already turned the existing PyPI/egress opt-in ON. When allowed,
-        # the step is marked egress=True so the attest records it as egress.
+        # Refused unless the operator allows it (HOM3_ALLOW_PYPI). When
+        # allowed, the step is marked egress=True and recorded as egress.
         if not _egress_allowed():
-            raise SysRefusal("egress is off -- turn on the package/PyPI opt-in "
-                             "(Security tab) to install through the guard")
+            raise SysRefusal("installing packages is off -- to allow it, start HOM3 "
+                             "with HOM3_ALLOW_PYPI=1 set")
         if _IS_WIN:
             step = _step("install package " + n,
                          _ps("winget install --id " + _q(n) + " -e"),
@@ -349,13 +348,7 @@ def plan(intent: str, args: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _egress_allowed() -> bool:
-    """The existing knowing-opt-in for outbound package fetches."""
-    try:
-        from app import home_root
-        if home_root.has_web_egress_consent():
-            return True
-    except Exception:
-        pass
+    """Whether the operator lets the terminal install packages from outside."""
     return bool(os.environ.get("HOM3_ALLOW_PYPI"))
 
 

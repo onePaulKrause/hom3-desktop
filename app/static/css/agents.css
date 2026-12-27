@@ -49,15 +49,8 @@
 .ag-assign{ display:flex; flex-direction:column; gap:6px; }
 .ag-assign .ag-row{ margin:0; }
 .ag-ctxkey{ font-size:.7rem; min-width:120px; opacity:.85; }
-/* team pill on run pages */
-.hom3-teampill{ display:flex; align-items:center; gap:8px; margin:8px 0 12px;
-  padding:6px 10px; border:1px solid var(--lrw-metal-lo,#7a5518);
-  border-radius:8px; font-size:.72rem; letter-spacing:.05em;
-  background:rgba(3,10,18,.45); }
-.hom3-teampill .tp-name{ color:var(--lrw-metal,#d9a441);
-  text-transform:uppercase; letter-spacing:.14em; font-size:.64rem; }
-.hom3-teampill a{ margin-left:auto; color:inherit; opacity:.7;
-  text-decoration:none; }
+
+
 /* Token budget rail */
 .ag-budget label{ font-size:.64rem; opacity:.85; display:inline-flex;
   align-items:center; gap:4px; }

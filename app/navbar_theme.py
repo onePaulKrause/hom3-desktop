@@ -85,8 +85,6 @@ CATALOG = (
      "svg": "<path d='M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z'/>"},
     {"id": "audit", "label": "Audit", "name": "Audit", "href": "/audit", "icon": "library",
      "svg": "<path d='M6 3h8.5L19 7.5V21H6z'/><path d='M14 3v5h5M9 14.5l2 2 4-4'/>"},
-    {"id": "sandbox", "label": "Sandbox", "name": "Sandbox", "href": "/sandbox", "icon": "studio",
-     "svg": "<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/><path d='M4 7.5l8 4.5 8-4.5M12 12v9'/>"},
     {"id": "lastlight", "label": "LastLight", "name": "LastLight", "href": "/lastlight", "icon": "helm",
      "svg": "<path d='M12 3c.5 3 4.5 5 4.5 10a4.5 4.5 0 0 1-9 0c0-2 1-3.5 2-4.5"
             ".3 1.5 1 2.5 2 2.5 0-3-1-5 .5-8z'/>"},
@@ -299,11 +297,6 @@ def render(theme=None, cfg=None) -> bytes:
     """The nav.json body for `theme` (default: the server's theme)."""
     t = current_theme() if theme is None else theme
     return json.dumps(manifest(t, cfg), indent=1).encode("ascii")
-
-
-def glyph_table() -> dict:
-    """id -> glyph. The painter script's table is generated from this."""
-    return {c["id"]: c["svg"] for c in CATALOG}
 
 
 def install(app) -> None:

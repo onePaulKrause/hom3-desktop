@@ -2,7 +2,7 @@
 {% block title %}DASHBOARD{% endblock %}
 {% block content %}
     <main class="grid" data-reorderable>
-    <div id="setup-banner" style="display:none;background:#16240f;border:1px solid #7dd87d;border-radius:6px;padding:8px 12px;margin:6px 0;font:12px monospace;color:#9fc7b0;">
+    <div id="setup-banner" style="display:none;grid-column:1/-1;background:#16240f;border:1px solid #7dd87d;border-radius:6px;padding:8px 12px;margin:6px 0;font:12px monospace;color:#9fc7b0;">
         First time here? <a href="/setup" style="color:#7dd87d;font-weight:bold;">Finish setup →</a> (set your PIN, keys, and voice — two minutes)
     </div>
     <script>
@@ -12,7 +12,7 @@
     </script>
 
         <!-- First Mate cyber-head launch card (the flier's card) -->
-        <section class="tile span-12" id="firstmate-card" style="display:none;">
+        <section class="tile span-12" id="firstmate-card">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
                 <div style="display:flex; align-items:center; gap:14px;">
                     <div style="width:44px; height:44px; border-radius:50%; overflow:hidden; border:1px solid #5a4a7a; background:#1a1430;">
@@ -24,27 +24,9 @@
                         <div style="font-size:11px; color:var(--ink-dim); letter-spacing:1px;">PREPARES EVERYTHING · SIGNS NOTHING</div>
                     </div>
                 </div>
-                <div style="display:flex; align-items:center; gap:10px;">
-                    <span id="firstmate-status" style="font-size:11px; color:var(--ink-dim);"></span>
-                    <button class="lb-btn" onclick="toggleLitePanel()" style="padding:8px 18px; cursor:pointer;">Launch Avatar</button>
-                    </div>
+                <button class="lb-btn" onclick="toggleLitePanel()" style="padding:8px 18px; cursor:pointer;">Launch Avatar</button>
             </div>
-            
         </section>
-        <script>
-        (async function initFirstMate(){
-            document.getElementById('firstmate-card').style.display = '';
-            try {
-                const r = await fetch('/api/firstmate/status', { credentials:'same-origin' });
-                await r.json();
-                // One tier: the face in the browser
-                // copy. The avatar is the avatar.
-                document.getElementById('firstmate-status').textContent = '';
-            } catch(e){}
-        })();
-
-        </script>
-
         <!-- PREFLIGHT BANNER
              Reflects pre-ceremony / pre-unlock state.  Polls /api/preflight
              every 10s.  Self-hiding when stage == 'operational' so it never

@@ -103,7 +103,7 @@ try {
 } catch { Warn "couldn't make the shortcut - start HOM3 with HOM3.cmd in this folder" }
 
 Step "Install complete"
-Write-Host "  Launch:     double-click HOM3 on your Desktop (or HOM3.cmd here)"
+Write-Host "  Launch:     HOM3.cmd in this folder, or the Desktop shortcut if you made one"
 Write-Host "  First boot: set your office PIN - that's your front door."
 Write-Host "  AI models:  optional - Settings -> MODELS connects the ones you choose."
 Write-Host "  Talk:       open FIRST MATE (bottom-left), hold SPACE."

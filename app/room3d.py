@@ -102,9 +102,6 @@ DEFAULT_LAYOUTS: dict[str, dict[str, dict[str, Any]]] = {
     },
 }
 
-# back-compat name used by the Parlor's first drop
-DEFAULT_LAYOUT = DEFAULT_LAYOUTS["parlor"]
-
 
 class Room3dError(Exception):
     pass

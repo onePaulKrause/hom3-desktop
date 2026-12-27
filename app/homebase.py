@@ -54,10 +54,12 @@ latest_vitals: HostVitals = HostVitals(0.0, 0.0, 0.0, 0.0)
 # Track last UI activity. main.py middleware updates this on every request.
 _last_ui_activity: float = time.time()
 
+
 def mark_ui_activity() -> None:
     """Called by middleware whenever a non-background HTTP request hits the API."""
     global _last_ui_activity
     _last_ui_activity = time.time()
+
 
 def is_idle() -> bool:
     return (time.time() - _last_ui_activity) > IDLE_THRESHOLD_SECONDS

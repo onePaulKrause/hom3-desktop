@@ -7,23 +7,21 @@ transport and enforces the operate-time gates. Every invariant lives in the
 transport already (mesh.MeshtasticSerialTransport); this module refuses
 BEFORE calling it, so the fail-closed property holds at two layers.
 
-S4  presence_loop: announce the signed presence envelope, but ONLY when
+S4  announce_now: announce the signed presence envelope, but ONLY when
     (broadcast gate ON) AND (transport.is_available()) AND (radio config
-    verified green, S5). Cadence 15 min +/- jitter; announce_now() action;
-    fragments via mesh_message BEFORE announce; hard airtime cap.
-S4  poll_loop: drain transport.poll() -> ingest_presence_announcement
+    verified green, S5). HOM3 does so every 15 minutes while a radio is
+    connected; fragments via mesh_message BEFORE announce; hard airtime cap.
+S4  poll_once: drain transport.poll() -> ingest_presence_announcement
     (verification stays upstream). Verified peers marked via peers.
 S5  verify_radio_config: region unset -> refuse; MQTT on -> refuse;
     firmware out of declared range -> warn only. HOM3 writes no radio config.
-S7  set_message_carrying(on): turning it on is refused, and the
-    answer says why (LORA_MESSAGES_WHY); turning it off always works.
+S7  No messages by LoRa; the panel says why (LORA_MESSAGES_WHY).
 
 Vendor-neutral: this module speaks only the mesh.MeshTransport Protocol.
 Nothing Meshtastic-specific appears here.
 """
 from __future__ import annotations
 
-import asyncio
 import os
 import time
 from typing import Any
@@ -46,7 +44,6 @@ _LORA_FRAME_AIRTIME_EST_S = 0.5           # conservative per-frame estimate
 
 # ---- presence cadence (S4) ----
 _BASE_INTERVAL_S = 15 * 60
-_JITTER_S = 90
 
 
 class _AirtimeBudget:
@@ -190,32 +187,6 @@ async def announce_now(transport, build_signed_envelope) -> dict[str, Any]:
     return {"ok": True, "fragments": sent, "airtime_used_s": round(_budget.used(), 1)}
 
 
-async def presence_loop(transport, build_signed_envelope,
-                        stop_event: asyncio.Event | None = None) -> None:
-    """S4 scheduler. Every ~15 min (+/- jitter) attempt announce_now(); all
-    gates apply each cycle, so a config change or a flipped gate takes effect
-    without a restart. Silent when refused (logged, not raised)."""
-    import random
-    while True:
-        if stop_event is not None and stop_event.is_set():
-            return
-        try:
-            r = await announce_now(transport, build_signed_envelope)
-            if not r.get("ok") and r.get("refused") == "airtime":
-                print("[mesh_radio] presence throttled (airtime cap)", flush=True)
-        except Exception as e:
-            print("[mesh_radio] presence cycle error: %s" % str(e)[:160],
-                  flush=True)
-        delay = _BASE_INTERVAL_S + random.randint(-_JITTER_S, _JITTER_S)
-        try:
-            if stop_event is not None:
-                await asyncio.wait_for(stop_event.wait(), timeout=delay)
-                return
-            await asyncio.sleep(delay)
-        except asyncio.TimeoutError:
-            continue
-
-
 async def poll_once(transport, conn_factory=None) -> dict[str, Any]:
     """Drain inbound announcements and hand each UP to ingest (verification
     stays upstream, untouched). Verified peers get last-seen updated."""
@@ -241,39 +212,6 @@ async def poll_once(transport, conn_factory=None) -> dict[str, Any]:
     return {"ok": True, "received": got, "chained": verified}
 
 
-async def poll_loop(transport, interval_s: float = 20.0,
-                    stop_event: asyncio.Event | None = None) -> None:
-    """Periodic poll -> ingest. Short interval; poll() is cheap when idle."""
-    while True:
-        if stop_event is not None and stop_event.is_set():
-            return
-        try:
-            await poll_once(transport)
-        except Exception as e:
-            print("[mesh_radio] poll error: %s" % str(e)[:160], flush=True)
-        try:
-            if stop_event is not None:
-                await asyncio.wait_for(stop_event.wait(), timeout=interval_s)
-                return
-            await asyncio.sleep(interval_s)
-        except asyncio.TimeoutError:
-            continue
-
-
-# ---- S7: Phase B gate-flip path (default OFF; prerequisites-gated) ------
-
-def message_carrying_prerequisites(transport) -> ConfigVerdict:
-    """Phase B may only be ARMED when the presence prerequisites are green:
-    broadcast gate on, radio available, config verified. Returns the verdict
-    so the UI can show exactly what is missing."""
-    from app import mesh
-    if not mesh.is_broadcast_enabled():
-        return ConfigVerdict(False, "enable the broadcast gate first")
-    if not transport.is_available():
-        return ConfigVerdict(False, "radio not available")
-    return verify_radio_config(_link_info(transport))
-
-
 # Why messages do not go by LoRa. Measured: a sealed
 # message with a two-letter body is 9,545 bytes as the gateway carries it
 # (an ML-KEM-1024 ciphertext, a P-384 point, an Ed25519 and an ML-DSA-87
@@ -288,19 +226,6 @@ LORA_MESSAGES_WHY = (
     "of the 30 s an hour this radio may send (a longer one is over the hour). Frames go unacknowledged and "
     "nothing resends one, so one lost frame loses the message, and the device it is for takes presence "
     "lines only from its radio. Messages go by Direct, WiFi mesh (the LAN door) or a USB bundle.")
-
-
-def set_message_carrying(transport, on: bool,
-                         operator_confirmed: bool = False) -> dict[str, Any]:
-    """S7. Messages over LoRa: turning it on is refused, and the answer
-    says why (LORA_MESSAGES_WHY). Turning it off is always allowed.
-    """
-    from app import mesh_message
-    if not on:
-        mesh_message.enable_message_carrying(False)
-        return {"ok": True, "message_carrying": False}
-    mesh_message.enable_message_carrying(False)
-    return {"ok": False, "message_carrying": False, "error": LORA_MESSAGES_WHY}
 
 
 # ---- introspection for the status card ---------------------------------
@@ -342,11 +267,10 @@ def connect(device: str | None = None) -> dict[str, Any]:
     t = mesh.MeshtasticSerialTransport(device=device)
     _TRANSPORT["obj"] = t
     _TRANSPORT["device"] = device
-    avail = False
     try:
-        avail = bool(t.is_available())
+        t.is_available()                       # opens the port and asks the radio
     except Exception:
-        avail = False
+        pass
     return status()
 
 
@@ -363,7 +287,6 @@ def disconnect() -> dict[str, Any]:
 def list_ports() -> list[dict[str, Any]]:
     """Serial ports for the Connect UI, with an auto-detect suggestion. Works
     (returns []) when pyserial is absent."""
-    from app import mesh
     link = _MeshtasticLink_probe()
     try:
         return link.list_ports_detailed()
@@ -380,14 +303,13 @@ def _MeshtasticLink_probe():
 def status() -> dict[str, Any]:
     """Full Radio panel status: presence of the lean stack, connection,
     handshake facts, S5 verdict, gate + message-carrying state, airtime."""
-    from app import mesh, mesh_message
+    from app import mesh
     t = _TRANSPORT["obj"]
     # Is the lean stack even installed/vendored? Probe an unopened link.
     vendored = _lean_stack_present()
     if t is None:
         return {"ok": True, "vendored": vendored, "connected": False,
                 "broadcast_enabled": mesh.is_broadcast_enabled(),
-                "message_carrying": mesh_message.is_message_carrying_enabled(),
                 "message_carrying_why": LORA_MESSAGES_WHY,
                 "airtime": airtime_status(),
                 "note": ("radio support installed" if vendored else
@@ -407,7 +329,6 @@ def status() -> dict[str, Any]:
             "config_ok": verdict.ok, "config_reason": verdict.reason,
             "config_warnings": verdict.warnings,
             "broadcast_enabled": mesh.is_broadcast_enabled(),
-            "message_carrying": mesh_message.is_message_carrying_enabled(),
             "message_carrying_why": LORA_MESSAGES_WHY,
             "airtime": airtime_status()}
 

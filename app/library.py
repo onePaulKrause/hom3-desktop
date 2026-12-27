@@ -44,13 +44,12 @@ import io
 import json
 import os
 import secrets
-import shutil
 import sqlite3
 import zipfile
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, BinaryIO, Iterator
+from typing import Any
 
 
 # ---------------------------------------------------------------------------
@@ -67,13 +66,6 @@ INDEX_DB_FILENAME = "index.db"
 # store at data/library/blobs/<sha256> regardless of size. Documents
 # stay in-zip.
 MEDIA_KINDS = ("image", "video", "audio")
-# Streamed-byte-count sanity cap: NOT a tier
-# boundary, just a reject-with-guidance bound. Checked against actual
-# streamed bytes, never a declared Content-Length.
-MAX_MEDIA_BLOB_BYTES = 5 * 1024 * 1024 * 1024  # 5 GB
-# Fixed chunk size for streaming + the (future) per-chunk-GCM framing
-# shape. Range requests map to chunk boundaries.
-BLOB_CHUNK_BYTES = 1024 * 1024  # 1 MB
 
 
 def _data_dir() -> Path:
@@ -202,9 +194,7 @@ def _ensure_source_ref_column(conn: sqlite3.Connection) -> None:
     """Add source_ref column to existing installs where the
     table predates the column. Safe to run on every connect.
 
-    Kept for backwards compat with `connect()`. The proper migration
-    path now goes through app.migration with explicit PRAGMA user_version.
-    This function is the implementation of the v1 -> v2 migration.
+    connect() runs it on every open; it does nothing once the column is there.
     """
     cols = {r[1] for r in conn.execute("PRAGMA table_info(library_artifacts)").fetchall()}
     if "source_ref" not in cols:
@@ -213,72 +203,12 @@ def _ensure_source_ref_column(conn: sqlite3.Connection) -> None:
         conn.commit()
 
 
-# Library DB schema version, per the explicit migration framework.
-# Used by scripts\migrate.ps1 via app.migration.run_migrations().
+# Library DB schema version (PRAGMA user_version).
 # Version history:
 #   v0: pre-tracking (no user_version set)
 #   v1: original library schema
 #   v2: source_ref column + index + FTS5 virtual table + sync triggers
 LIBRARY_SCHEMA_VERSION = 2
-
-
-def _migration_v1_to_v2(conn: sqlite3.Connection) -> None:
-    """Add source_ref column + index, FTS5 table + triggers, library_meta."""
-    _ensure_source_ref_column(conn)
-    conn.executescript("""
-        CREATE TABLE IF NOT EXISTS library_meta (
-            key TEXT PRIMARY KEY, value TEXT NOT NULL
-        );
-        CREATE VIRTUAL TABLE IF NOT EXISTS library_artifacts_fts USING fts5(
-            title, summary, tags,
-            content='library_artifacts',
-            content_rowid='rowid'
-        );
-        CREATE TRIGGER IF NOT EXISTS library_artifacts_fts_insert
-        AFTER INSERT ON library_artifacts BEGIN
-            INSERT INTO library_artifacts_fts(rowid, title, summary, tags)
-            VALUES (new.rowid, new.title, new.summary, new.tags);
-        END;
-        CREATE TRIGGER IF NOT EXISTS library_artifacts_fts_delete
-        AFTER DELETE ON library_artifacts BEGIN
-            INSERT INTO library_artifacts_fts(library_artifacts_fts, rowid, title, summary, tags)
-            VALUES ('delete', old.rowid, old.title, old.summary, old.tags);
-        END;
-        CREATE TRIGGER IF NOT EXISTS library_artifacts_fts_update
-        AFTER UPDATE ON library_artifacts BEGIN
-            INSERT INTO library_artifacts_fts(library_artifacts_fts, rowid, title, summary, tags)
-            VALUES ('delete', old.rowid, old.title, old.summary, old.tags);
-            INSERT INTO library_artifacts_fts(rowid, title, summary, tags)
-            VALUES (new.rowid, new.title, new.summary, new.tags);
-        END;
-    """)
-    # Backfill FTS once
-    main_count = conn.execute("SELECT COUNT(*) FROM library_artifacts").fetchone()[0]
-    if main_count > 0:
-        conn.execute(
-            "INSERT INTO library_artifacts_fts(library_artifacts_fts) VALUES ('rebuild')"
-        )
-    conn.execute(
-        "INSERT OR REPLACE INTO library_meta(key, value) VALUES "
-        "('fts_backfilled_v1', ?)",
-        (datetime.now(timezone.utc).isoformat(timespec="seconds"),)
-    )
-
-
-def get_migrations() -> list:
-    """Return list of migration steps for the library DB.
-
-    Used by app.migration.run_migrations() and scripts\\migrate.ps1.
-    """
-    from app.migration import Migration
-    return [
-        Migration(
-            name="library_v1_to_v2_source_ref_and_fts",
-            from_v=1,
-            to_v=2,
-            apply=_migration_v1_to_v2,
-        ),
-    ]
 
 
 def _ensure_fts(conn: sqlite3.Connection) -> None:
@@ -352,20 +282,15 @@ def _ensure_fts(conn: sqlite3.Connection) -> None:
 def connect() -> sqlite3.Connection:
     """Open the Library index DB, creating + initializing if absent.
 
-    Migration policy: this connect() auto-migrates the library DB from
-    v0/v1 → v2 for backwards compat with older installs. Future schema bumps (v2 → v3 and beyond) will
-    require explicit `scripts\\migrate.ps1` by policy. The
-    user_version PRAGMA is the discriminator: code refuses to open DBs
-    newer than `LIBRARY_SCHEMA_VERSION`, and `migrate.ps1` is the only
-    way to bump it.
+    An index from an older HOM3 (v0 or v1) is brought up to
+    LIBRARY_SCHEMA_VERSION here. One from a newer HOM3 is refused.
     """
     ensure_dirs()
     conn = sqlite3.connect(index_db_path())
     conn.row_factory = sqlite3.Row
 
     # Refuse to open DBs newer than this code understands.
-    from app.migration import get_db_version
-    db_v = get_db_version(conn)
+    db_v = conn.execute("PRAGMA user_version").fetchone()[0]
     if db_v > LIBRARY_SCHEMA_VERSION:
         conn.close()
         raise RuntimeError(
@@ -378,9 +303,7 @@ def connect() -> sqlite3.Connection:
     _ensure_source_ref_column(conn)
     _ensure_fts(conn)
 
-    # Bring user_version up to current target. This is a no-op on already-
-    # current DBs and a one-shot bump for installs that predate user_version
-    # tracking. Once everyone is on v2, future bumps go through migrate.ps1.
+    # Bring user_version up to date: once, on an index from an older HOM3.
     if db_v < LIBRARY_SCHEMA_VERSION:
         conn.execute(f"PRAGMA user_version = {LIBRARY_SCHEMA_VERSION}")
         conn.commit()
@@ -494,9 +417,8 @@ def ingest_file(
     Returns the Artifact metadata.  The zip file is written to
     data/library/artifacts/<id>.zip.
 
-    source_ref is an optional idempotency key, stored in the DB
-    index for fast dedupe checks during migration. The library_migrate_v22b
-    script uses this to skip already-migrated items.
+    source_ref is an optional idempotency key, kept in the DB index, so
+    an e-mail attachment or a bundle's item is not taken in twice.
 
     This function does NOT emit the chain event — the caller is responsible
     for emitting library_artifact/v1 after ingest if a signer is available.
@@ -983,21 +905,6 @@ def update_tags(artifact_id: str, tags: list[str]) -> bool:
     return True
 
 
-def all_tags() -> list[tuple[str, int]]:
-    """Return all distinct tags with usage counts, sorted by count desc."""
-    counts: dict[str, int] = {}
-    with connect() as conn:
-        rows = conn.execute(
-            "SELECT tags FROM library_artifacts WHERE tags != ''"
-        ).fetchall()
-    for row in rows:
-        for t in row["tags"].split(","):
-            t = t.strip()
-            if t:
-                counts[t] = counts.get(t, 0) + 1
-    return sorted(counts.items(), key=lambda x: (-x[1], x[0]))
-
-
 def edit_artifact(artifact_id: str, new_content_bytes: bytes,
                   new_filename: str | None = None, note: str = "") -> dict | None:
     """VERSIONED edit -- never a silent overwrite.
@@ -1122,64 +1029,6 @@ def read_version(artifact_id: str, version: int) -> tuple[bytes, str] | None:
         return None
 
 
-def update_content(artifact_id: str, new_content_bytes: bytes) -> bool:
-    """Update the content file inside an artifact's zip.
-
-    DEPRECATED for direct use: this is the SILENT-OVERWRITE path
-    that destroys the prior version. New edits should go through
-    edit_artifact (versioned + witnessed). Retained only for internal
-    callers that genuinely need an in-place rewrite; the operator-facing
-    edit endpoints use edit_artifact.
-    """
-    art = get_artifact(artifact_id)
-    if not art:
-        return False
-
-    zip_path = art.zip_path()
-    if not zip_path.exists():
-        return False
-
-    # Read everything, update content + manifest, rewrite
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        files = {name: zf.read(name) for name in zf.namelist()}
-
-    try:
-        manifest = json.loads(files["manifest.json"].decode("utf-8"))
-    except (KeyError, json.JSONDecodeError):
-        return False
-
-    content_filename = manifest.get("content_filename")
-    if not content_filename:
-        return False
-
-    content_key = f"content/{content_filename}"
-    files[content_key] = new_content_bytes
-
-    manifest["modified_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    manifest["size_bytes"] = len(new_content_bytes)
-    files["manifest.json"] = json.dumps(
-        manifest, indent=2, sort_keys=True
-    ).encode("utf-8")
-
-    # Atomic: write to temp, rename
-    tmp_path = zip_path.with_suffix(".zip.tmp")
-    with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for name, data in files.items():
-            zf.writestr(name, data)
-    tmp_path.replace(zip_path)
-
-    # Update size in index
-    new_size = zip_path.stat().st_size
-    with connect() as conn:
-        conn.execute(
-            "UPDATE library_artifacts SET size_bytes = ? WHERE id = ?",
-            (new_size, artifact_id),
-        )
-        conn.commit()
-
-    return True
-
-
 def update_content_binary(
     artifact_id: str,
     new_content_bytes: bytes,
@@ -1189,8 +1038,7 @@ def update_content_binary(
 
     Working-document FULL expansion: operator downloaded the file, edited
     externally (Word/Excel/Photoshop/etc.), uploads the new version. We
-    atomically rewrite the artifact's zip with the new content. Unlike
-    `update_content` (text-only), this preserves binary data exactly.
+    atomically rewrite the artifact's zip with the new content.
 
     new_filename: optional. If provided, content_filename in the manifest
                   is updated and old content/ entry removed.
@@ -1268,7 +1116,6 @@ def export_bundle(artifact_ids: list[str]) -> tuple[bytes, str] | None:
 
     Returns: (bundle_bytes, suggested_filename) or None if no artifacts found.
     """
-    import io
     from datetime import datetime, timezone
 
     arts: list[Artifact] = []
@@ -1347,7 +1194,6 @@ def import_bundle(bundle_bytes: bytes) -> dict:
         "bundle_manifest": {...} | None,
     }
     """
-    import io
     result = {
         "ok": False,
         "imported": [],
@@ -1470,8 +1316,6 @@ def import_bundle(bundle_bytes: bytes) -> dict:
     return result
 
 
-# Two unreachable copies (of update_content's body and all_tags'
-# body) that followed the return above are gone; both functions are above.
 def delete_artifact(artifact_id: str) -> bool:
     """Delete an artifact's zip + index row.
 

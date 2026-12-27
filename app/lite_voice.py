@@ -17,13 +17,9 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 import tempfile
-import urllib.request
 from app import net
 from pathlib import Path
-
-from app.firstmate_launch import _firstmate_dir
 
 OLLAMA = "http://127.0.0.1:11434"
 _SETTINGS = Path(__file__).resolve().parent.parent / "data" / "lite_settings.json"
@@ -43,7 +39,7 @@ def _selected_voice() -> str:
 
 
 def _models_root() -> Path:
-    return _firstmate_dir() / "models"
+    return Path(__file__).resolve().parent.parent / "firstmate" / "models"
 
 
 def is_cloud_model(model: str) -> bool:

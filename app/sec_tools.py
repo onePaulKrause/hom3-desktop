@@ -33,6 +33,7 @@ DATA = ROOT / "data"
 _BASELINE = DATA / "security_baseline.json"
 _AIRGAP = DATA / "airgap.json"
 
+
 # ---------- 7. airgap ----------
 def airgap_on() -> bool:
     try:
@@ -111,6 +112,7 @@ def vault_report() -> dict:
 # ---------- 5. file integrity ----------
 _WATCH = ("app", "scripts", "app/templates")
 
+
 def _tree_hashes() -> dict:
     hashes = {}
     for rel in _WATCH:
@@ -161,6 +163,7 @@ _SECRET_PATTERNS = [
     (re.compile(r"\bxox[bap]-[A-Za-z0-9-]{10,}"), "token pattern"),
     (re.compile(r"(?i)\b(passphrase|password|api[_-]?key)\s*[:=]\s*['\"][^'\"]{6,}"), "plaintext credential assignment"),
 ]
+
 
 def secrets_report() -> dict:
     findings = []
@@ -516,7 +519,6 @@ def consent_usage() -> dict:
                                     return 0
                             start = _filetime_to_unix(_q("LastUsedTimeStart"))
                             stop_raw = _q("LastUsedTimeStop")
-                            stop = _filetime_to_unix(stop_raw)
                             if not start:
                                 continue
                             name = app.replace("#", "\\")

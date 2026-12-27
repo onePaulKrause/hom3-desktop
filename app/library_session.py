@@ -23,10 +23,8 @@ import json
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from app.office_session import (
-    _load_or_create_mac_key,
     _hmac,
     DEFAULT_LIFETIME_HOURS,
 )

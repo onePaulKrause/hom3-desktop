@@ -29,11 +29,10 @@ message-carrying, payload encryption, peer discovery beyond presence,
 satellite.
 """
 from __future__ import annotations
-from app.net import guarded_async_client, guarded_client
 
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app import db
@@ -265,27 +264,6 @@ def set_broadcast_gate(enabled: bool, operator_confirmed: bool = False) -> dict:
 
 # ---- Per-session precise-location consent (C2) -----------------------
 
-def grant_precise_location_consent(operator_confirmed: bool = False) -> dict:
-    """C2: precise location is a per-SESSION re-consent, not a sticky flag.
-    Held in memory only, cleared on restart or gate-off. Each grant is
-    recorded on-chain as a consented act."""
-    if not operator_confirmed:
-        return {"ok": False, "error": "operator confirmation required"}
-    _PRECISE_LOCATION_SESSION_CONSENT["granted"] = True
-    _PRECISE_LOCATION_SESSION_CONSENT["granted_at"] = time.time()
-    try:
-        from app import ops_chain
-        ops_chain.emit("mesh_gate/v1", {
-            "action": "precise_location_consent_granted",
-            "enabled": True,
-            "changed_at_unix_seconds": int(time.time()),
-            "note": "per-session consent to include precise location in presence; "
-                    "cleared on restart",
-        })
-    except Exception:
-        pass
-    return {"ok": True, "precise_location_consent": True}
-
 
 def revoke_precise_location_consent() -> None:
     _PRECISE_LOCATION_SESSION_CONSENT["granted"] = False
@@ -309,37 +287,6 @@ class MeshTransport(Protocol):
     async def announce(self, signed_announcement: bytes) -> None: ...
     async def poll(self) -> list[ReceivedAnnouncement]: ...
     def is_available(self) -> bool: ...
-
-
-class MockMeshTransport:
-    """In-memory deterministic transport for tests + demo. No hardware.
-
-    C3: announce() fails CLOSED -- if the broadcast gate is off, it
-    raises rather than broadcasting, regardless of any UI state.
-    """
-    def __init__(self):
-        self._outbox: list[bytes] = []
-        self._inbox: list[ReceivedAnnouncement] = []
-
-    async def announce(self, signed_announcement: bytes) -> None:
-        # C3: structural fail-closed. Gate off => nothing leaves the radio.
-        if not is_broadcast_enabled():
-            raise MeshValidationError(
-                "mesh broadcast gate is OFF -- announce() refuses to broadcast "
-                "(fail-closed at transport layer)"
-            )
-        self._outbox.append(signed_announcement)
-
-    async def poll(self) -> list[ReceivedAnnouncement]:
-        out, self._inbox = self._inbox, []
-        return out
-
-    def is_available(self) -> bool:
-        return True
-
-    # test/demo helper: inject an inbound announcement
-    def _inject(self, ann: ReceivedAnnouncement) -> None:
-        self._inbox.append(ann)
 
 
 class _MeshtasticLink:
@@ -640,10 +587,8 @@ class MeshtasticSerialTransport:
          power-cut gate.
       I4 verification is not ours: poll() returns ReceivedAnnouncement and
          hands UP. Unsigned/unverifiable RF is data, never a witness.
-      I1 presence-only: carries opaque presence envelopes (and, only when the
-         SEPARATE mesh/v1 gate is later flipped, opaque ciphertext fragments).
-         It adds no fields, relaxes no caps, opens no content path; this
-         landing does NOT flip is_message_carrying_enabled().
+      I1 presence-only: carries opaque presence envelopes. It adds no
+         fields, relaxes no caps, opens no content path.
       I5 no custody/authority/trigger: nothing inbound from the radio can
          cause a privileged action; no fund-controlling key is wired here.
       I6 carrier-free: serial to a local radio. No network, no cloud relay,
@@ -782,105 +727,6 @@ class MeshtasticSerialTransport:
 # MeshTransport interface. Content privacy is INHERITED from the
 # encryption layer -- this moves opaque ciphertext, adds no content surface.
 
-import ipaddress as _ipaddress
-
-# listener-hardening bounds: reject malformed/oversized
-MAX_LAN_ENVELOPE_BYTES = 64 * 1024   # a mesh envelope is small; reject oversized
-
-
-def is_lan_target(host: str) -> bool:
-    """Structural LAN-only boundary: only RFC1918 /
-    link-local / loopback targets. A misconfig or injection CANNOT turn
-    WiFi-mesh into an arbitrary-internet POST. Cross-network is the
-    (already-gated) broadband gateway's job, not this transport."""
-    try:
-        ip = _ipaddress.ip_address(host)
-    except ValueError:
-        # not a bare IP (e.g. a hostname) -> reject; explicit-peer uses IPs
-        return False
-    return ip.is_private or ip.is_loopback or ip.is_link_local
-
-
-class WifiMeshTransport:
-    """HOME-to-HOME mesh over the local network. Explicit-peer (operator
-    enters host:port -- no broadcast/discovery). LAN-only enforced in code.
-    Carries the SAME encrypted envelope as LoRa (privacy inherited).
-
-    announce() POSTs the (already-encrypted) envelope to each configured
-    LAN peer's listener; poll() returns envelopes the local listener
-    received (after listener-hardening + trust-ring check, done at ingest).
-    """
-    def __init__(self, peers: list[str] | None = None):
-        # peers: list of "host:port" on the LAN, explicitly configured.
-        self._peers = peers or []
-        self._inbox: list[ReceivedAnnouncement] = []
-
-    def _validate_peers(self) -> list[tuple[str, int]]:
-        valid = []
-        for p in self._peers:
-            if ":" not in p:
-                continue
-            host, _, port = p.rpartition(":")
-            if not is_lan_target(host):
-                raise MeshValidationError(
-                    f"peer {host} is not a LAN address (RFC1918/link-local "
-                    f"only) -- WiFi-mesh is local-only; use the gateway for "
-                    f"cross-network")
-            try:
-                valid.append((host, int(port)))
-            except ValueError:
-                continue
-        return valid
-
-    async def announce(self, signed_announcement: bytes) -> None:
-        # fail-closed like the other transports: gate off => nothing leaves
-        if not is_broadcast_enabled():
-            raise MeshValidationError(
-                "mesh broadcast gate is OFF -- announce() refuses (fail-closed)")
-        if len(signed_announcement) > MAX_LAN_ENVELOPE_BYTES:
-            raise MeshValidationError("envelope exceeds LAN size cap")
-        peers = self._validate_peers()  # raises on a non-LAN target
-        if not peers:
-            return
-        try:
-            import httpx
-        except ImportError:
-            raise MeshValidationError("httpx unavailable for LAN delivery")
-        import base64
-        for host, port in peers:
-            url = f"http://{host}:{port}/api/mesh/lan_receive"
-            try:
-                async with guarded_async_client(timeout=5.0) as client:
-                    await client.post(url, json={
-                        "envelope_b64": base64.b64encode(signed_announcement).decode()})
-            except Exception:
-                continue  # a peer being down isn't fatal; others still get it
-
-    async def poll(self) -> list[ReceivedAnnouncement]:
-        out, self._inbox = self._inbox, []
-        return out
-
-    def is_available(self) -> bool:
-        return bool(self._peers)
-
-    def _deliver_local(self, ann: ReceivedAnnouncement) -> None:
-        """The LAN listener calls this AFTER listener-hardening +
-        trust-ring/signature check at ingest."""
-        self._inbox.append(ann)
-
-
-def lan_listener_hardening_check(envelope_bytes: bytes) -> tuple[bool, str]:
-    """Listener-hardening: the LAN is a shared
-    medium -- anyone on the WiFi can POST to the listener. Validate +
-    bound BEFORE any processing: reject malformed / oversized. The
-    trust-ring + signature check (the accept-gate) happens after, in the
-    normal ingest pipeline. This is the don't-get-popped-by-a-malformed-
-    packet defense. Returns (ok, reason)."""
-    if not envelope_bytes:
-        return False, "empty"
-    if len(envelope_bytes) > MAX_LAN_ENVELOPE_BYTES:
-        return False, "oversized"
-    return True, "ok"
 
 def ingest_presence_announcement(
     ann: ReceivedAnnouncement, now: float | None = None,
@@ -1041,7 +887,7 @@ def build_presence_envelope(location_ref: str | None = None,
                             now: float | None = None) -> bytes:
     """S4 presence-SEND: build + sign a self-attested presence envelope and
     return the {"p":payload,"s":sig} wire bytes for broadcast over a real
-    transport. This is the signing caller mesh_radio.presence_loop uses --
+    transport. This is the signing caller mesh_radio.announce_now uses --
     the SIGNING KEY STAYS HERE, never in the scheduler. Identical payload +
     canonicalization + signature to self_witness(); the only difference is
     this returns bytes to transmit instead of ingesting locally.

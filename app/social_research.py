@@ -29,13 +29,10 @@ from __future__ import annotations
 
 import json
 import re
-import time
 import uuid
 from dataclasses import dataclass
-from typing import Any
 
-import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 from app import db
 from app import ollama_client
@@ -151,6 +148,7 @@ def update_brand_profile(channel_id: str, profile: dict) -> dict:
 
 # Inline editing of individual brand profile fields
 ALLOWED_PROFILE_FIELDS = ("voice", "themes", "engagement_signals", "audience_snapshot", "notes")
+
 
 def edit_profile_field(channel_id: str, field: str, value: str) -> dict:
     """Update one field of an existing brand profile. Creates the profile if

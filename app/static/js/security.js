@@ -47,7 +47,7 @@
         '<button data-unblock="' + esc(b.pattern) +
         '">x</button></span>';
     }).join("") || '<span style="opacity:.4;font-size:.7rem">nothing'
-      + ' blocked -- deny is deliberate</span>';
+      + ' blocked</span>';
     Array.prototype.forEach.call(
       portal.querySelectorAll("[data-unblock]"), function (b) {
         b.onclick = function () {
@@ -127,7 +127,6 @@
       var statusTxt = !lc ? "not checked" : (lc.note ? H3E(lc.note) :
         ((lc.ok ? "UP " : "DOWN ") + (H3E(lc.status || "") || "") + " &middot; " +
          H3E(lc.latency_ms) + "ms"));
-      var regions = (s.traffic && s.traffic.regions || []);
       var copies = (s.mirror_flags || []).filter(function (m) {
         return m.match; });
       return '<div class="sw-card" data-id="' + esc(s.id) + '">' +
@@ -139,12 +138,6 @@
         (copies.length ? '<div class="sw-copy">&#9888; live copy: ' +
           copies.map(function (m) { return esc(m.host); }).join(", ") +
           '</div>' : "") +
-        '<div class="sw-meta">traffic ' +
-        (s.traffic ? H3E(s.traffic.total) : 0) +
-        ' hits<span class="sw-badge node">node-observed</span>' +
-        '<div class="sw-regions">' + regions.map(function (r) {
-          return '<span class="sw-reg">' + esc(r.region) + " " +
-            H3E(r.hits) + '</span>'; }).join("") + '</div></div>' +
         '<div class="sm-row">' +
         '<button class="sm-mini" data-op="check">CHECK NOW</button>' +
         '<input data-suspect placeholder="suspect clone url to compare">' +

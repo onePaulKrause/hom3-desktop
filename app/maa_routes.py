@@ -16,12 +16,6 @@ from app import maa_engine as maa
 router = APIRouter()
 
 
-@router.get("/maa/tools")
-async def maa_tools(request: Request):
-    return {"tools": list(maa.TOOLS), "verify": maa.verify(),
-            "recent": maa.recent_runs(12)}
-
-
 @router.post("/maa/run")
 async def maa_run(request: Request):
     try:

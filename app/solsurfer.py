@@ -170,11 +170,6 @@ def discover_quotes(watch: list[str] | None = None,
     return quotes, ms
 
 
-def fetch_pairs(watch: list[str] | None = None) -> list[dict[str, Any]]:
-    """Back-compat shim -> discovery."""
-    return discover_quotes(watch)[0]
-
-
 def normalize_pair(p: dict[str, Any]) -> dict[str, Any]:
     ch = p.get("priceChange") or {}
     tx = p.get("txns") or {}

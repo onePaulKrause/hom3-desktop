@@ -41,7 +41,7 @@ def _emit(payload: dict[str, Any]) -> int:
 
 
 def _fold() -> dict[str, Any]:
-    from app import db, logbook
+    from app import db
     members: list[dict[str, Any]] = []
     heirlooms: list[dict[str, Any]] = []
     try:

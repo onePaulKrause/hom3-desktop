@@ -809,11 +809,6 @@ function quickWatchCrypto(coinId, currentPrice) {
 function quickWatchCryptoMove(coinId) {
     _quickWatchPost('crypto', `${coinId} ±10% 24h`, coinId, 'abs_change_gt', 10);
 }
-function quickWatchPolymarket(slug, question, currentPrice) {
-    const label = question.length > 30 ? question.substring(0, 30) + '…' : question;
-    const target = Math.max(0.01, currentPrice + 0.10).toFixed(2);
-    _quickWatchPost('polymarket', `${label} >${target}`, slug, 'cross_above', target);
-}
 function quickWatchSector(sectorName, currentVelocity) {
     const target = Math.max(1.5, currentVelocity * 1.2).toFixed(2);
     _quickWatchPost('vc_sector', `${sectorName} velocity >${target}x`, sectorName, 'cross_above', target);

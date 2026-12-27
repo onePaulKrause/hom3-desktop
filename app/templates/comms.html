@@ -48,15 +48,7 @@
         border-bottom: 1px dashed var(--rule-dim);
         margin-bottom: 12px;
     }
-    .what-it-does, .what-it-carries {
-        font-size: 12px; margin-bottom: 6px;
-    }
-    .what-it-does strong, .what-it-carries strong {
-        color: var(--ink-dim);
-        font-weight: 500;
-        display: inline-block;
-        min-width: 110px;
-    }
+
 
     .send-form {
         background: #0e0e16;
@@ -312,7 +304,7 @@
                             </div>
                             <div class="meta">
                                 {{ m.received_ts[:16] }}
-                                {% if m.is_read == 0 %}<br><span style="color:#b3b3ff;">NEW</span>{% endif %}
+                                {% if m.is_read == 0 %}<br><span class="cm-new" style="color:#b3b3ff;">NEW</span>{% endif %}
                             </div>
                         </div>
                     {% endfor %}
@@ -533,7 +525,24 @@
             } catch (e) { }
         });
     }
-    document.addEventListener('DOMContentLoaded', function () { setTrust('peer'); hydrateInboxMedia(); });
+    /* A click opens a message to its end; an incoming one is then no longer NEW. */
+    function openMessages() {
+        document.querySelectorAll('.cm-body').forEach(function (el) {
+            var row = el.closest('[data-mid]'), full = el.getAttribute('data-full') || '';
+            var cut = full.length > 200 && full.indexOf('media/v1') < 0;
+            if (cut) { el.style.cursor = 'pointer'; el.title = 'open'; }
+            (cut ? el : row).addEventListener('click', function () {
+                if (cut) { el.textContent = full; el.style.cssText = 'margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere;'; }
+                var fresh = row.querySelector('.cm-new');
+                if (!fresh) return;
+                fetch('/api/comms/inbox/' + encodeURIComponent(row.getAttribute('data-mid')) + '/read',
+                      { method: 'POST', credentials: 'same-origin' })
+                    .then(function (r) { if (r.ok) { fresh.remove(); row.style.background = ''; } })
+                    .catch(function () {});
+            });
+        });
+    }
+    document.addEventListener('DOMContentLoaded', function () { setTrust('peer'); hydrateInboxMedia(); openMessages(); });
     window.addEventListener('beforeunload', stopCam);
 
     async function sendCompose() {
@@ -1133,6 +1142,13 @@
                                          : ('error: '+(d.error||'failed'));
                   }catch(e){ m.textContent='request failed'; }
                 }
+                async function obAct(btn, what){
+                  var m=document.getElementById('ob-drain-msg'), id=btn.closest('[data-mid]').getAttribute('data-mid');
+                  try{ var r=await fetch('/api/comms/outbox/'+encodeURIComponent(id)+'/'+what,{method:'POST',credentials:'same-origin'}), d=await r.json();
+                    if(d.ok){ location.reload(); return; }
+                    m.textContent = d.detail || (what+' did not work: unlock this device first');
+                  }catch(e){ m.textContent='request failed'; }
+                }
                 </script>
             </div>
             {% if outbox %}
@@ -1158,6 +1174,12 @@
                             <div class="meta" style="text-align: right;">
                                 attempts: {{ o.attempt_count }}<br>
                                 {% if o.next_attempt_ts %}next: {{ o.next_attempt_ts[:16] }}{% endif %}
+                                {% if o.status in ('delivery_failed', 'retrying', 'cancelled') %}
+                                <button class="lb-btn" style="padding:1px 8px;cursor:pointer;" onclick="obAct(this,'retry')">retry</button>
+                                {% endif %}
+                                {% if o.status in ('pending', 'retrying', 'delivery_failed') %}
+                                <button class="lb-btn" style="padding:1px 8px;cursor:pointer;" onclick="obAct(this,'cancel')">cancel</button>
+                                {% endif %}
                             </div>
                         </div>
                     {% endfor %}
@@ -1341,7 +1363,6 @@
       '<br>Airtime this hour: ' + (s.airtime? H3E(s.airtime.used_s) : 0) + 's / ' +
           (s.airtime? H3E(s.airtime.cap_s) : 0) + 's';
     document.getElementById('lm-broadcast').checked = !!s.broadcast_enabled;
-    document.getElementById('lm-msgcarry').checked = !!s.message_carrying;
     document.getElementById('lm-msgcarry-why').textContent = s.message_carrying_why || '';
   }
   async function lmRefresh() {

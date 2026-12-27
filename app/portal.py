@@ -88,6 +88,15 @@ def _require_allowed(host: str) -> None:
                           "(a signed, deliberate act). no arbitrary fetches.")
 
 
+def _observe(host: str, scheme: str) -> None:
+    """Tell the security console on this page (app/portal_monitor.py) which
+    host the Portal is about to open: the host only, never the page. A host
+    on the operator's blocklist is refused, allowlisted or not."""
+    from app import portal_monitor
+    if portal_monitor.observe(scheme + "://" + host + "/")["verdict"] == "block":
+        raise PortalError("this host is on your blocklist")
+
+
 def _dirs() -> tuple[str, str]:
     from app.config import DATA_DIR
     prof = os.path.join(str(DATA_DIR), "portal", "profiles")
@@ -204,10 +213,11 @@ def _fetch(url: str) -> str:
 
 def reader(url: str) -> dict[str, Any]:
     """Reader mode: allowlist -> guard -> fetch -> sanitize. Read-only; the
-    signed allowlist registration is the consent record (no per-page attest,
-    no history kept)."""
+    signed allowlist registration is the consent record (no per-page attest;
+    the page is not kept, its host is counted by app/portal_monitor.py)."""
     host, full = _origin(url)
     _require_allowed(host)
+    _observe(host, urlparse(full).scheme)
     raw = _fetch(full)
     title, safe = sanitize(raw, full)
     return {"ok": True, "mode": "reader", "origin": host,
@@ -273,6 +283,7 @@ def open_web(url: str) -> dict[str, Any]:
     from app import ops_chain, egress_guard
     host, full = _origin(url)
     _require_allowed(host)
+    _observe(host, urlparse(full).scheme)
     egress_guard.check(full, why="portal web-mode open")
     if not ops_chain.is_unlocked():
         raise PortalError("office is locked -- web-mode sessions must be signed")

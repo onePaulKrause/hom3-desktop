@@ -90,6 +90,7 @@ if (Test-Path $dbPath) {
 
 Write-Host ""
 Write-Host "   To stop:  Ctrl-C  (waits up to ~5s for clean exit)" -ForegroundColor DarkCyan
+Write-Host "             if Windows asks 'Terminate batch job (Y/N)?', type Y" -ForegroundColor DarkCyan
 Write-Host "             or   .\scripts\stop.ps1   from another terminal" -ForegroundColor DarkCyan
 Write-Host "             or   .\scripts\force-kill.ps1   (nuclear)" -ForegroundColor DarkCyan
 Write-Host "   To open browser:  .\scripts\open_browser.ps1" -ForegroundColor DarkCyan

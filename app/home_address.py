@@ -26,7 +26,7 @@ from dataclasses import dataclass
 SCHEME = "home://"
 
 # Closed authority set. `peer`/`asset` are reserved (grammar-valid prefix,
-# but not resolvable yet — registering them is rejected at the resolver).
+# but not resolvable yet).
 KNOWN_AUTHORITIES = ("you", "local", "web")
 RESERVED_AUTHORITY_PREFIXES = ("peer", "asset")
 
@@ -105,8 +105,7 @@ def parse(addr: str) -> HomeAddress:
         authority_part, path_part = rest, ""
     authority = authority_part.lower()
 
-    # known-authority check (closed set). reserved prefixes parse but are
-    # flagged so the resolver can reject registration explicitly.
+    # known-authority check (closed set); a reserved one says so
     if authority not in KNOWN_AUTHORITIES:
         if authority in RESERVED_AUTHORITY_PREFIXES:
             raise AddressError(f"authority '{authority}' is reserved, not yet resolvable")
@@ -132,16 +131,3 @@ def parse(addr: str) -> HomeAddress:
     path = "/".join(segments)
     canonical = SCHEME + authority + (("/" + path) if path else "")
     return HomeAddress(authority=authority, path=path, canonical=canonical)
-
-
-def is_valid(addr: str) -> bool:
-    try:
-        parse(addr)
-        return True
-    except AddressError:
-        return False
-
-
-def canonicalize(addr: str) -> str:
-    """Return the one canonical string for an address (raises on invalid)."""
-    return parse(addr).canonical

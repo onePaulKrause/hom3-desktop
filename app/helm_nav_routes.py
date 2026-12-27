@@ -103,9 +103,6 @@ def _latest_measured():
     return latest_from_db(_fmt_pos)
 
 
-
-
-
 def _fmt_pos(lat, lon):
     def one(v, pos, neg):
         h = pos if v >= 0 else neg

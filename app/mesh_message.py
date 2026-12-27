@@ -1,21 +1,10 @@
 """
-Mesh message-carrying (mesh/v1), GATED OFF: a sealed message is too long for
-a LoRa radio's airtime (app/mesh_radio.py).
+Pieces for the radio: a presence note is cut into pieces that fit one LoRa
+frame, and pieces that arrive are put back together.
 
-The pipeline:
-  send:    plaintext -> ENCRYPT (mesh_crypto, session key) ->
-           FRAGMENT into transport-MTU chunks -> announce each chunk
-  receive: collect chunks -> REASSEMBLE -> DECRYPT (+ AEAD auth) ->
-           the recipient reads plaintext
-Content is E2E-encrypted ABOVE the transport, so it's identical
-over LoRa or WiFi -- the transport moves opaque ciphertext.
-
-Honest residual: content-E2E does NOT
-hide traffic analysis -- a passive observer sees sender/timing/size/the
-fragment count. Metadata privacy over a broadcast medium is not provided.
-
-GATE: send_message refuses unless message-carrying is explicitly enabled
-(off by default; nothing in HOM3 turns it on).
+No messages go by LoRa: a sealed message is too long for the radio's
+airtime (app/mesh_radio.py says how long). A listener on the air sees who
+sends, when, and how much.
 """
 from __future__ import annotations
 
@@ -24,22 +13,8 @@ import time
 from dataclasses import dataclass, field
 
 
-# LoRa is the tightest MTU (~200B usable); fragment to fit the smallest
-# transport so the same framing works on LoRa AND WiFi.
+# A LoRa frame has about 200 usable bytes.
 FRAGMENT_PAYLOAD_BYTES = 180
-
-# Message-carrying gate: OFF. Nothing in HOM3 turns it on.
-_message_carrying_enabled = {"on": False}
-
-
-def enable_message_carrying(on: bool) -> None:
-    """Flip the message-carrying gate. Tests enable it explicitly."""
-    _message_carrying_enabled["on"] = bool(on)
-
-
-def is_message_carrying_enabled() -> bool:
-    return _message_carrying_enabled["on"]
-
 
 # ---- fragmentation framing ----
 # Each fragment: [4B msg_id][2B index][2B total][payload]. Tiny header so it
@@ -49,7 +24,7 @@ _FRAG_HEADER = struct.Struct(">IHH")
 
 
 def fragment(msg_id: int, blob: bytes) -> list[bytes]:
-    """Split an (already-encrypted) blob into MTU-sized fragments."""
+    """Split a blob into MTU-sized fragments."""
     chunks = [blob[i:i + FRAGMENT_PAYLOAD_BYTES]
               for i in range(0, len(blob), FRAGMENT_PAYLOAD_BYTES)] or [b""]
     total = len(chunks)
@@ -117,57 +92,3 @@ class Reassembler:
     def pending_count(self) -> int:
         """Incomplete messages currently held (diagnostics / tests)."""
         return len(self._partial)
-
-
-# ---- send / receive (encrypt + fragment / reassemble + decrypt) ----
-
-def build_message_fragments(session_key: bytes, plaintext: bytes,
-                            msg_id: int | None = None) -> list[bytes]:
-    """ENCRYPT then FRAGMENT. Returns the list of fragments to
-    announce over the transport. Content is opaque ciphertext on the wire."""
-    from app import mesh_crypto
-    ct = mesh_crypto.encrypt_message(session_key, plaintext)
-    mid = msg_id if msg_id is not None else (int(time.time() * 1000) & 0xFFFFFFFF)
-    return fragment(mid, ct)
-
-
-def receive_message(session_key: bytes, reassembler: Reassembler,
-                    frag: bytes) -> bytes | None:
-    """Feed a received fragment. When the message is complete, REASSEMBLE +
-    DECRYPT (+ AEAD auth) and return the plaintext; else None. A tampered
-    ciphertext fails AEAD auth -> raises (the recipient never sees forged
-    content)."""
-    blob = reassembler.add(frag)
-    if blob is None:
-        return None
-    from app import mesh_crypto
-    return mesh_crypto.decrypt_message(session_key, blob)
-
-
-async def send_message(transport, session_key: bytes, plaintext: bytes) -> dict:
-    """Full send: gate-check -> encrypt -> fragment -> announce each fragment
-    over the transport. GATED: refuses unless message-carrying is enabled
-    (off by default)."""
-    if not is_message_carrying_enabled():
-        return {"ok": False, "error": (
-            "message carrying over the radio is off. A sealed message is too "
-            "large for the radio's airtime limit (the Comms page says why); "
-            "presence still goes out.")}
-    frags = build_message_fragments(session_key, plaintext)
-    sent = 0
-    for f in frags:
-        await transport.announce(f)
-        sent += 1
-    return {"ok": True, "fragments_sent": sent,
-            "metadata_residual": ("a passive observer sees sender/timing/size/"
-                                  "fragment-count -- content is encrypted, "
-                                  "traffic analysis is not defended")}
-
-
-def metadata_residual_disclosure() -> str:
-    """What encrypting the content does not hide."""
-    return ("Content is end-to-end encrypted. The metadata residual "
-            "is NOT defended: a passive observer of the medium sees the "
-            "sender, timing, message size, and fragment count. Content-E2E "
-            "does not hide traffic analysis. This is disclosed, not claimed "
-            "away.")

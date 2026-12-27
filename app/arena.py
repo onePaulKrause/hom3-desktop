@@ -24,15 +24,14 @@ import asyncio
 import json
 import time
 import uuid
-from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
-from typing import Any
+from dataclasses import dataclass
+from datetime import datetime, timezone
 
 import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 from app import db
-from app.polymarket import polymarket, PolyMarket
+from app.polymarket import polymarket
 
 
 # Cache for single-market price lookups (the slug-not-in-top-25
@@ -48,14 +47,7 @@ _SINGLE_PRICE_TTL = 120.0  # seconds
 # ----- Config -----
 STARTING_BANKROLL = 1000.0
 ARBIE_AUTO_PICK_CADENCE_SECONDS = 6 * 3600          # every 6h
-ARBIE_MAX_POSITION_PCT = 0.05                       # 5% of bankroll
 ARBIE_MAX_ACTIVE_POSITIONS = 10
-ARBIE_MIN_ENTRY_PRICE = 0.05
-ARBIE_MAX_ENTRY_PRICE = 0.25
-ARBIE_MIN_DAYS_TO_RESOLUTION = 7
-ARBIE_VOLUME_BREAKOUT_X = 10.0
-ARBIE_WHALE_MIN_USD = 10000.0
-MARK_TO_MARKET_INTERVAL_SECONDS = 300               # 5 min
 
 PAUL_ACCOUNT_ID = "paul"
 PAULIE_ACCOUNT_ID = "paulie"     # Was "arbie"; renamed for clarity since Arbie is now the DeFi arb engine
@@ -461,9 +453,6 @@ async def detect_and_resolve_settled_markets() -> dict:
     the top-50 snapshot (the most likely-to-have-resolved set). For each,
     fetch via per-market lookup. If closed with a YES/NO outcome, resolve.
     """
-    from datetime import datetime, timezone as _tz
-    now_dt = datetime.now(tz=_tz.utc)
-
     open_picks: list[Pick] = []
     for account_id in (PAUL_ACCOUNT_ID, PAULIE_ACCOUNT_ID):
         open_picks.extend(list_picks(account_id, status="open"))
@@ -743,7 +732,7 @@ async def _fetch_single_market_yes_price(
     """Fallback fetch when a market isn't in the cached top-25 snapshot."""
     try:
         r = await client.get(
-            f"https://gamma-api.polymarket.com/markets",
+            "https://gamma-api.polymarket.com/markets",
             params={"slug": slug, "limit": 1},
         )
         if r.status_code != 200:
@@ -829,7 +818,7 @@ async def _fetch_market_resolution(
     """Return 1.0/0.0 if market resolved, None if still open."""
     try:
         r = await client.get(
-            f"https://gamma-api.polymarket.com/markets",
+            "https://gamma-api.polymarket.com/markets",
             params={"slug": slug, "limit": 1},
         )
         if r.status_code != 200:
@@ -961,104 +950,6 @@ async def record_fill(
 # ============================================================================
 # Paulie's brain (cheap mode, mechanical)
 # ============================================================================
-
-PAULIE_STRATEGY_NAME = "volume_breakout_v1"
-
-
-async def paulie_score_markets(snap) -> list[tuple[float, PolyMarket, str, dict]]:
-    """Score markets for Paulie's lottery-ticket-with-whale-or-volume thesis.
-    Returns list of (score, market, reasoning, fingerprint) sorted desc.
-
-    Each candidate carries a rich fingerprint dict with strategy params,
-    market state at pick time, and score breakdown -- saved to
-    arena_pick_fingerprints when the pick is committed."""
-    candidates: list[tuple[float, PolyMarket, str, dict]] = []
-    now_dt = datetime.now(tz=timezone.utc)
-
-    # Strategy parameters in effect for this scoring run
-    strategy_params = {
-        "entry_band":         [ARBIE_MIN_ENTRY_PRICE, ARBIE_MAX_ENTRY_PRICE],
-        "min_days_to_resolution": ARBIE_MIN_DAYS_TO_RESOLUTION,
-        "volume_breakout_x":  ARBIE_VOLUME_BREAKOUT_X,
-        "min_liquidity":      1000,
-        "sweet_spot_band":    [0.08, 0.18],
-    }
-
-    for m in snap.markets:
-        # Filter: price band
-        if not (ARBIE_MIN_ENTRY_PRICE <= m.yes_price <= ARBIE_MAX_ENTRY_PRICE):
-            if not (ARBIE_MIN_ENTRY_PRICE <= m.no_price <= ARBIE_MAX_ENTRY_PRICE):
-                continue
-        if m.end_dt is None:
-            continue
-        days_to_end = (m.end_dt - now_dt).total_seconds() / 86400
-        if days_to_end < ARBIE_MIN_DAYS_TO_RESOLUTION:
-            continue
-        if m.liquidity < 1000:
-            continue
-
-        score = 0.0
-        bits: list[str] = []
-        score_breakdown = {}
-
-        vol_ratio = m.volume_24h / max(m.liquidity, 1)
-        if vol_ratio >= ARBIE_VOLUME_BREAKOUT_X:
-            score += 50
-            score_breakdown["volume_breakout"] = 50
-            bits.append(f"vol breakout {vol_ratio:.1f}x liq")
-        elif vol_ratio >= 3:
-            score += 20
-            score_breakdown["volume_elevated"] = 20
-            bits.append(f"vol elevated {vol_ratio:.1f}x liq")
-
-        if abs(m.move_pct_1h) >= 5:
-            score += 15
-            score_breakdown["one_hour_move"] = 15
-            bits.append(f"1h move {m.move_pct_1h:+.1f}%")
-
-        target = m.yes_price if m.yes_price <= 0.5 else m.no_price
-        if 0.08 <= target <= 0.18:
-            score += 10
-            score_breakdown["sweet_spot"] = 10
-            bits.append(f"sweet spot price")
-
-        if days_to_end < 30:
-            score += 5
-            score_breakdown["time_urgency"] = 5
-            bits.append(f"{days_to_end:.0f}d to resolve")
-
-        if score > 0:
-            chosen_side = "YES" if m.yes_price <= m.no_price else "NO"
-            chosen_price = m.yes_price if chosen_side == "YES" else m.no_price
-            reasoning = (
-                f"Paulie auto-pick: {chosen_side} @ {chosen_price:.3f} | "
-                + " · ".join(bits)
-            )
-
-            # Full market state snapshot + score detail for learning
-            fingerprint = {
-                "strategy_name": PAULIE_STRATEGY_NAME,
-                "strategy_params": strategy_params,
-                "market_state": {
-                    "yes_price":      m.yes_price,
-                    "no_price":       m.no_price,
-                    "liquidity":      m.liquidity,
-                    "volume_24h":     m.volume_24h,
-                    "vol_ratio":      round(vol_ratio, 3),
-                    "move_pct_1h":    round(m.move_pct_1h, 3),
-                    "days_to_end":    round(days_to_end, 2),
-                    "chosen_side":    chosen_side,
-                    "chosen_price":   chosen_price,
-                },
-                "score_breakdown": score_breakdown,
-                "total_score":     score,
-                "expected_resolution": m.end_dt.isoformat() if m.end_dt else None,
-            }
-            candidates.append((score, m, reasoning, fingerprint))
-
-    candidates.sort(key=lambda x: x[0], reverse=True)
-    return candidates
-
 
 async def paulie_auto_pick(force: bool = False) -> dict:
     """Run Paulie's pick logic. Picks 1-3 top-scored markets if any pass."""

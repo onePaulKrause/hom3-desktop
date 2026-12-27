@@ -616,10 +616,6 @@ def declaration(conn: Any, signer_hex: str) -> dict | None:
     return out
 
 
-def declared(conn: Any, signer_hex: str) -> bool:
-    return declaration(conn, signer_hex) is not None
-
-
 def root_of(signer: Any) -> str | None:
     """The identity of the root whose certificate this signer holds, or None."""
     cert = getattr(getattr(signer, "pq", None), "root_cert", None)

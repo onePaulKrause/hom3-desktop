@@ -87,6 +87,4 @@
 .sw-badge.node{ color:var(--sm-green); border-color:var(--sm-green); }
 .sw-badge.ext{ color:var(--sm-amber); border-color:var(--sm-amber); }
 .sw-copy{ color:var(--sm-red); font-size:.68rem; }
-.sw-regions{ display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
-.sw-reg{ font-size:.62rem; border:1px solid rgba(140,160,180,.25);
-  border-radius:4px; padding:1px 6px; }
+

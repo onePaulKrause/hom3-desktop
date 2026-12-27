@@ -416,14 +416,6 @@ def placeholder(message_id: str) -> str:
                       sort_keys=True, separators=(",", ":"))
 
 
-def is_placeholder(text: Any) -> bool:
-    try:
-        env = json.loads(text) if isinstance(text, str) else None
-    except ValueError:
-        return False
-    return isinstance(env, dict) and env.get("what") == "HOM3 at rest"
-
-
 def seal_outbox(conn: Any, message_id: str) -> bool:
     """A finished message's envelope (sent, given up on, cancelled) sealed
     at rest when it carries a readable body. True when it is sealed now or

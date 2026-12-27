@@ -13,14 +13,10 @@ to avoid corruption when the app has the DB open mid-write.
 """
 from __future__ import annotations
 
-import os
 import sqlite3
-import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
-from app.config import settings
 
 DATA_DIR = Path("data")
 DB_PATH = DATA_DIR / "ops.db"           # main operational DB
@@ -41,7 +37,6 @@ MANUAL_DIR = BACKUP_ROOT / "manual"
 PRE_RESTORE_DIR = BACKUP_ROOT / "pre_restore"
 
 AUTO_KEEP = 30  # how many auto-snapshot SETS (each set = the db files + .env) to retain
-AUTO_INTERVAL_SECONDS = 24 * 3600   # Also take a snapshot every 24h while running
 
 
 def _ensure_dirs() -> None:
@@ -338,6 +333,8 @@ def restore_from(filename: str, tier: str) -> dict:
         "pre_restore_snapshot": save_dir.name,
         "note": "Restart the app to ensure all code re-reads from the restored DBs.",
     }
+
+
 def delete_backup(filename: str, tier: str) -> dict:
     """Allow deleting old manual backups (auto are auto-pruned).
     Handles both snapshot directories and older single-file backups."""
@@ -360,6 +357,30 @@ def delete_backup(filename: str, tier: str) -> dict:
         return {"ok": False, "error": str(exc)}
 
 
+def mirror_path() -> str:
+    """The folder MIRROR TO EXTERNAL copies to: the one saved on the
+    Dashboard, else BACKUP_MIRROR_PATH from .env, else none."""
+    from app import db
+    from app.secrets_vault import _get_env_var
+    try:
+        with db.connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM app_settings WHERE key='backup_mirror_path'").fetchone()
+        if row and row[0]:
+            return row[0]
+    except sqlite3.OperationalError:
+        pass                                   # nothing saved on this install yet
+    return _get_env_var("BACKUP_MIRROR_PATH") or ""
+
+
+def set_mirror_path(path: str) -> None:
+    from app import db
+    with db.connect() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES "
+                     "('backup_mirror_path', ?)", (path,))
+
+
 def status() -> dict:
     """Summary stats for the dashboard."""
     _ensure_dirs()
@@ -372,9 +393,6 @@ def status() -> dict:
             sz = p.stat().st_size
             sizes[name] = sz
             total += sz
-    # external mirror config
-    from app.secrets_vault import _get_env_var
-    mirror_path = _get_env_var("BACKUP_MIRROR_PATH") or ""
     return {
         "db_size_kb": round(total / 1024, 1),
         "db_files": {k: round(v / 1024, 1) for k, v in sizes.items()},
@@ -382,5 +400,5 @@ def status() -> dict:
         "manual_count": len(backups["manual"]),
         "latest_auto": backups["auto"][0] if backups["auto"] else None,
         "latest_manual": backups["manual"][0] if backups["manual"] else None,
-        "mirror_path": mirror_path,
+        "mirror_path": mirror_path(),
     }

@@ -37,7 +37,7 @@ The merkle tree:
     verified against the calendar timestamp independently.
 """
 from __future__ import annotations
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 import asyncio
 import hashlib
@@ -87,10 +87,6 @@ def signal_shutdown() -> None:
     _shutting_down = True
 
 
-# We track when the last successful batch ran so we honor the max-age rule.
-_last_batch_ts: float = 0.0
-
-
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -112,48 +108,6 @@ def merkle_root(leaves_hex: list[str]) -> str:
             next_layer.append(h)
         layer = next_layer
     return layer[0].hex()
-
-
-def merkle_proof(leaves_hex: list[str], index: int) -> list[dict[str, str]]:
-    """Compute the merkle proof for a given leaf index.
-
-    Returns a list of {"sibling": hex, "side": "left"|"right"} entries.
-    Verifier hashes upward: at each step, combine current with sibling on
-    the indicated side.
-    """
-    if not leaves_hex or index < 0 or index >= len(leaves_hex):
-        raise ValueError("invalid leaf index")
-    layer = [bytes.fromhex(h) for h in leaves_hex]
-    proof: list[dict[str, str]] = []
-    idx = index
-    while len(layer) > 1:
-        if len(layer) % 2 == 1:
-            layer.append(layer[-1])
-        sib_idx = idx ^ 1
-        side = "right" if (idx % 2 == 0) else "left"
-        proof.append({"sibling": layer[sib_idx].hex(), "side": side})
-        next_layer = []
-        for i in range(0, len(layer), 2):
-            h = hashlib.sha256(layer[i] + layer[i + 1]).digest()
-            next_layer.append(h)
-        layer = next_layer
-        idx //= 2
-    return proof
-
-
-def verify_merkle_proof(
-    leaf_hex: str, proof: list[dict[str, str]], expected_root_hex: str
-) -> bool:
-    """Verifier-side: given a leaf and a proof, recompute the root and
-    compare. Used in tests + by future audit tooling."""
-    h = bytes.fromhex(leaf_hex)
-    for step in proof:
-        sib = bytes.fromhex(step["sibling"])
-        if step["side"] == "right":
-            h = hashlib.sha256(h + sib).digest()
-        else:
-            h = hashlib.sha256(sib + h).digest()
-    return h.hex() == expected_root_hex
 
 
 def pending_batch_ready(conn: sqlite3.Connection) -> tuple[bool, str]:
@@ -429,66 +383,6 @@ def prepare_batch_sync(conn: sqlite3.Connection,
         "batch_id": batch["batch_id"],
         "merkle_root": batch["merkle_root"],
         "event_count": len(batch["event_ids"]),
-        "reason": reason,
-    }
-
-
-async def fire_batch_if_ready(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Combined: check, build, submit. Idempotent — if no batch ready,
-    returns {"ok": False, "skipped": <reason>}. Safe to call frequently."""
-    global _last_batch_ts
-    ready, reason = pending_batch_ready(conn)
-    if not ready:
-        return {"ok": False, "skipped": reason}
-
-    batch = build_batch(conn)
-    if not batch["ok"]:
-        return batch
-    conn.commit()  # commit the batch + event-linkages before network IO
-
-    # Pass3b: don't start a 5s network call if we're already shutting down
-    if is_shutting_down():
-        return {"ok": False, "skipped": "shutdown in progress"}
-
-    submission = await submit_to_calendars(batch["merkle_root"])
-
-    # Record the per-calendar results as JSON. Each calendar's whole answer
-    # is in it ("ots_hex"); app/anchor_proofs.py keeps the
-    # proofs and completes them from there.
-    receipt_blob = json.dumps(submission).encode("utf-8")
-    conn.execute(
-        "UPDATE logbook.logbook_anchors SET receipt_blob = ? WHERE id = ?",
-        (receipt_blob, batch["batch_id"]),
-    )
-    conn.commit()
-    _last_batch_ts = time.time()
-
-    # Emit a synthetic anchor/v1 event so the chain itself records the
-    # anchor activity (recursive — its own anchor will land in the NEXT
-    # batch). This is the "chain knows about its own anchoring" property.
-    try:
-        from app import ops_chain
-        from app import merkle6962 as _m6962  # The tree, in the signed entry
-        ops_chain.emit("anchor/v1", {
-            "batch_id": batch["batch_id"],
-            "merkle_root": batch["merkle_root"],
-            "merkle_tree": _m6962.tree_id(batch["batch_id"]),
-            "event_count": len(batch["event_ids"]),
-            "calendars_contacted": [c for c in CALENDARS],
-            "submission_summary": {
-                c: r.get("status", "?") if isinstance(r, dict) else str(r)
-                for c, r in submission.items()
-            },
-        })
-    except Exception:
-        pass
-
-    return {
-        "ok": True,
-        "batch_id": batch["batch_id"],
-        "merkle_root": batch["merkle_root"],
-        "event_count": len(batch["event_ids"]),
-        "submission": submission,
         "reason": reason,
     }
 

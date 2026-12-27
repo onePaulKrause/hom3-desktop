@@ -2,7 +2,7 @@
 Inbox — verified messages from known peers.
 
 Receives go through this module after envelope verification + trust check.
-Operator reads from this module via /api/comms/inbox.
+The Comms page shows them.
 
 Schema lives in logbook.db so the inbox is forensically co-located with
 the chain that signed every event surrounding each message.
@@ -146,45 +146,9 @@ def list_messages(
     return out
 
 
-def unread_count(conn: sqlite3.Connection) -> int:
-    row = conn.execute(
-        "SELECT COUNT(*) FROM logbook.comms_inbox WHERE is_read = 0"
-    ).fetchone()
-    return row[0] if row else 0
-
-
 def mark_read(conn: sqlite3.Connection, message_id: str) -> bool:
     cur = conn.execute(
         "UPDATE logbook.comms_inbox SET is_read = 1 WHERE message_id = ?",
         (message_id,),
     )
     return cur.rowcount > 0
-
-
-def get_message(
-    conn: sqlite3.Connection, message_id: str,
-) -> dict[str, Any] | None:
-    row = conn.execute(
-        "SELECT * FROM logbook.comms_inbox WHERE message_id = ?",
-        (message_id,),
-    ).fetchone()
-    if row is None:
-        return None
-    if hasattr(row, "keys"):
-        out = {k: row[k] for k in row.keys()}
-    else:
-        out = {
-            "id": row[0], "message_id": row[1],
-            "sender_pubkey": row[2], "sender_name": row[3],
-            "recipient_pubkey": row[4], "kind": row[5],
-            "body": row[6], "sender_ts": row[7],
-            "received_ts": row[8], "signature": row[9],
-            "is_read": row[10],
-        }
-    # Sealed at rest: opened while this device is unlocked (app/at_rest.py)
-    try:
-        from app import at_rest
-        at_rest.show_rows(conn, "inbox", [out], "message_id", "body")
-    except Exception:
-        pass
-    return out

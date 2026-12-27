@@ -289,28 +289,6 @@ def assign(context: str, ref: str) -> dict:
     return dict(d["assignments"])
 
 
-def resolve(context: str) -> dict:
-    """Concrete specs for a context: lead-first ordered agents. Falls
-    back to the 'default' assignment; empty roster if nothing bound."""
-    d = _load()
-    ref = d["assignments"].get(str(context)) or \
-        d["assignments"].get("default") or ""
-    kind, _, rid = ref.partition(":")
-    if kind == "agent" and rid in d["agents"]:
-        return {"context": context, "team": None,
-                "agents": [d["agents"][rid]]}
-    if kind == "team" and rid in d["teams"]:
-        t = d["teams"][rid]
-        order = ([t["lead"]] if t.get("lead") in t["members"] else []) + \
-            [m for m in t["members"] if m != t.get("lead")]
-        return {"context": context,
-                "team": {"id": t["id"], "name": t["name"],
-                         "lead": t.get("lead", "")},
-                "agents": [d["agents"][m] for m in order
-                           if m in d["agents"]]}
-    return {"context": context, "team": None, "agents": []}
-
-
 # --------------------------------------------------------------------
 # token budgets: global caps + per-agent overrides + daily spend
 # --------------------------------------------------------------------
@@ -392,27 +370,3 @@ def budget_for(agent_id: str = "") -> dict:
             0, eff["day_tokens"] - a_sp["tokens"]),
         "remaining_day_rounds": max(
             0, eff["day_rounds"] - a_sp["rounds"])}
-
-
-def record_spend(agent_id: str, tokens: int, rounds: int = 1) -> dict:
-    """Run-sites call this per round. Returns the effective state and
-    an OVER flag; also flags when a single round exceeded round_tokens.
-    Recording is truthful even when over -- enforcement is the run
-    loop's job, informed by this rail."""
-    d = _load()
-    b = _budgets(d)
-    tokens = max(0, int(tokens))
-    rounds = max(0, int(rounds))
-    a = b["spend"]["agents"].setdefault(
-        str(agent_id), {"tokens": 0, "rounds": 0})
-    a["tokens"] += tokens
-    a["rounds"] += rounds
-    b["spend"]["total"]["tokens"] += tokens
-    b["spend"]["total"]["rounds"] += rounds
-    _save(d)
-    eff = budget_for(agent_id)
-    lim = eff["limits"]
-    over_day = a["tokens"] > lim["day_tokens"] or         a["rounds"] > lim["day_rounds"]
-    over_round = tokens > lim["round_tokens"]
-    return {**eff, "over_day": over_day, "over_round": over_round,
-            "over": over_day or over_round}

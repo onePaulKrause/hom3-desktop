@@ -8,28 +8,16 @@ cryptography>=42.0
 # The list of certificate authorities HTTPS connections are checked against
 certifi>=2026.10.19
 
-# Key handling and at-rest encryption
-# (keyring and pywin32 were removed: no OS vendor
-# dependency on key material. AES-GCM + Argon2id via cryptography +
-# argon2-cffi handles encryption-at-rest cross-platform.)
+# Key handling and at-rest encryption: AES-GCM and Argon2id, the same on
+# every system. No system's own key store is used.
 bip-utils>=2.9.0
 argon2-cffi>=23.1.0
 shamir-mnemonic>=0.3.0
-opentimestamps-client>=0.7.1
 
 # Celestial clock: offline sky compute. Skyfield is pure-Python MIT; the
 # DE440s ephemeris (~32MB, JPL) comes with HOM3 in app/ephemeris/ and is
 # sha256-checksummed at load. No network for the sky.
 skyfield>=1.49
-
-# Bitcoin send: BIP174/PSBT library, per the security review's
-# ruling -- a battle-tested PSBT builder is safer than hand-rolled tx
-# construction for fund-moving code. embit is pure-Python, MIT, used by
-# Specter; four-question audit: mature (Specter-backed), maintained,
-# offline/local (no network), scoped (PSBT/bitcoin primitives only).
-# Pinned. HOM3 constructs unsigned PSBTs only -- never holds a key.
-embit>=0.7.0
-eval_type_backport>=0.2
 
 # LoRa mesh over Meshtastic-firmware radios.
 # pyserial only. The `meshtastic` package, bleak, pypubsub and any MQTT

@@ -11,17 +11,14 @@ All endpoints have generous caches to be polite to free APIs.
 """
 from __future__ import annotations
 
-import asyncio
 import re
 import time
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
-import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
-from app import db
 from app import secrets_vault
 
 
@@ -33,6 +30,7 @@ from app import secrets_vault
 class CacheEntry:
     data: Any
     ts: float
+
 
 class TTLCache:
     def __init__(self, ttl_seconds: float):
@@ -555,114 +553,3 @@ def _parse_rss(text: str) -> list[dict]:
                 items.append({"title": title, "link": link, "date": date, "desc": desc})
 
     return items
-
-
-# =============================================================================
-# Earnings calendar (Yahoo Finance)
-# =============================================================================
-# Yahoo's calendar endpoint returns upcoming earnings reports for a symbol.
-# Useful for: pre-earnings IV plays, scheduling research, watchlist alerts.
-
-async def yahoo_earnings(symbol: str) -> dict:
-    """Fetch upcoming + recent earnings for a symbol from Yahoo's quoteSummary.
-    Returns next-earnings-date, EPS estimate, and last 4 quarterly results."""
-    symbol = symbol.upper().strip()
-    if not symbol:
-        return {"ok": False, "error": "symbol required"}
-    cache_key = f"earn:{symbol}"
-    cached = _quote_cache.get(cache_key)
-    if cached: return cached
-    try:
-        async with guarded_async_client(timeout=15.0) as client:
-            r = await client.get(
-                YF_QUOTE_SUMMARY_URL.format(symbol=symbol),
-                params={"modules": "earnings,calendarEvents,earningsHistory,earningsTrend"},
-                headers=YF_HEADERS,
-            )
-        if r.status_code != 200:
-            return {"ok": False, "error": f"yahoo {r.status_code}"}
-        data = r.json()
-        result = (data.get("quoteSummary", {}).get("result") or [None])[0]
-        if not result:
-            return {"ok": False, "error": "no data"}
-
-        cal = result.get("calendarEvents", {}) or {}
-        earnings = result.get("earnings", {}) or {}
-        history = result.get("earningsHistory", {}) or {}
-        trend = result.get("earningsTrend", {}) or {}
-
-        # Next earnings date
-        ce = cal.get("earnings", {}) or {}
-        ed_list = ce.get("earningsDate") or []
-        next_earnings_ts = None
-        if ed_list:
-            ed = ed_list[0]
-            if isinstance(ed, dict):
-                next_earnings_ts = ed.get("raw")
-        next_earnings_date = ""
-        if next_earnings_ts:
-            from datetime import datetime as _dt
-            next_earnings_date = _dt.utcfromtimestamp(next_earnings_ts).strftime("%Y-%m-%d")
-
-        eps_estimate = None
-        ee = ce.get("earningsAverage")
-        if isinstance(ee, dict):
-            eps_estimate = ee.get("raw")
-
-        # Recent earnings history (last 4 quarters)
-        recent = []
-        for h in (history.get("history") or [])[:4]:
-            if isinstance(h, dict):
-                actual = h.get("epsActual", {}).get("raw") if isinstance(h.get("epsActual"), dict) else h.get("epsActual")
-                est = h.get("epsEstimate", {}).get("raw") if isinstance(h.get("epsEstimate"), dict) else h.get("epsEstimate")
-                surprise = h.get("surprisePercent", {}).get("raw") if isinstance(h.get("surprisePercent"), dict) else h.get("surprisePercent")
-                quarter = h.get("quarter", {}).get("fmt") if isinstance(h.get("quarter"), dict) else h.get("quarter")
-                recent.append({
-                    "quarter": quarter,
-                    "eps_actual": actual,
-                    "eps_estimate": est,
-                    "surprise_pct": surprise,
-                })
-
-        out = {
-            "ok": True,
-            "symbol": symbol,
-            "next_earnings_date": next_earnings_date,
-            "next_eps_estimate": eps_estimate,
-            "recent_quarters": recent,
-            "days_until_next": _days_until(next_earnings_date),
-        }
-        _quote_cache.set(cache_key, out)
-        return out
-    except Exception as exc:
-        return {"ok": False, "error": f"fetch failed: {exc}"}
-
-
-def _days_until(date_str: str) -> int | None:
-    if not date_str:
-        return None
-    try:
-        from datetime import date as _date, datetime as _dt
-        target = _dt.strptime(date_str, "%Y-%m-%d").date()
-        return (target - _date.today()).days
-    except Exception:
-        return None
-
-
-async def earnings_calendar_batch(symbols: list[str]) -> dict:
-    """Batch lookup for many symbols. Returns dict {symbol: earnings_data}."""
-    import asyncio as _aio
-    if not symbols:
-        return {"ok": True, "calendar": []}
-    tasks = [yahoo_earnings(s) for s in symbols]
-    results = await _aio.gather(*tasks, return_exceptions=True)
-    cal = []
-    for sym, res in zip(symbols, results):
-        if isinstance(res, Exception):
-            cal.append({"symbol": sym, "ok": False, "error": str(res)})
-        else:
-            cal.append({"symbol": sym, **res})
-    # Sort by days_until_next ascending (None last)
-    cal.sort(key=lambda x: (x.get("days_until_next") is None,
-                              x.get("days_until_next") or 9999))
-    return {"ok": True, "calendar": cal}

@@ -44,11 +44,9 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from app import db
-from app import logbook as _lb
-from app import anchors as _anchors
 from app import library as _lib
 from app.canonical import canonicalize
 
@@ -375,7 +373,7 @@ def _select_events(
             # We match on the payload JSON containing the artifact_id.
             # Cheap LIKE pattern; the IDs are UUIDs so collisions are
             # negligible.
-            sub_where.append(f"(kind = 'library_artifact/v1' AND payload_json LIKE ?)")
+            sub_where.append("(kind = 'library_artifact/v1' AND payload_json LIKE ?)")
             params.append(f'%"artifact_id":"{aid}"%')
         where_clauses.append("(" + " OR ".join(sub_where) + ")")
 

@@ -21,11 +21,6 @@ async def agents_state(request: Request):
             "models": list(ar.MODELS)}
 
 
-@router.get("/agents/resolve")
-async def agents_resolve(request: Request, context: str = "default"):
-    return ar.resolve(context)
-
-
 @router.post("/agents/agent")
 async def agents_agent(request: Request):
     try:
@@ -123,18 +118,6 @@ async def agents_budget(request: Request):
 @router.get("/agents/budget")
 async def agents_budget_for(request: Request, agent: str = ""):
     return ar.budget_for(agent)
-
-
-@router.post("/agents/spend")
-async def agents_spend(request: Request):
-    try:
-        body = await request.json()
-        out = ar.record_spend(body.get("agent", ""),
-                              body.get("tokens", 0),
-                              body.get("rounds", 1))
-    except Exception:
-        return JSONResponse({"ok": False, "error": "bad json"}, 400)
-    return {"ok": True, "state": out}
 
 
 @router.get("/agents/fragment")

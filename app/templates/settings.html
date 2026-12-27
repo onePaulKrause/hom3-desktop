@@ -176,32 +176,6 @@
         </div>
     </section>
 
-    <!-- FIRST MATE auto-launch -->
-    <section class="tile span-12" id="firstmate-settings" style="display:none;">
-        <div class="tile-head">
-            <h2>FIRST MATE
-                <span class="info-icon" onclick="toggleInfo('firstmate')">i</span></h2>
-            <span class="tile-sub">the cyber-head avatar · cosmetic, signs nothing</span>
-        </div>
-        <div id="info-firstmate" class="info-pop" style="margin:0 4px 8px;">
-            A procedural animated avatar (the "Cybernet Head") that can greet you and
-            reflect conversation state. It's a cosmetic face in its own Launch Avatar —
-            no agent engine, no key handling, touches no chain or vault. Launch it
-            anytime from the dashboard; or have it open automatically when HOM3 starts.
-        </div>
-        <div style="padding:10px 4px;">
-            <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
-                <input type="checkbox" id="firstmate-autolaunch" onchange="saveFirstMateAutolaunch()">
-                Launch the cyber-head on start
-            </label>
-            <div style="font-size:10px; color:var(--ink-dim); margin-top:6px;">
-                Off by default. An animated 3D window on every boot is a resource +
-                battery cost on lower-end machines, so it's opt-in.
-            </div>
-            <div id="firstmate-settings-out" style="font-size:11px; color:var(--ink-dim); margin-top:6px;"></div>
-        </div>
-    </section>
-
     <!-- OFFICE PIN: change the door PIN here; the keys it locks follow -->
     <section class="tile span-12" id="office-pin-settings">
         <div class="tile-head">
@@ -884,28 +858,6 @@ async function siliconCommit() {
     } catch (e) { out.textContent = 'error: ' + e.message; }
 }
 
-async function loadFirstMate() {
-    try {
-        const r = await fetch('/api/firstmate/status', { credentials:'same-origin' });
-        const d = await r.json();
-        if (d.module_present) {
-            document.getElementById('firstmate-settings').style.display = '';
-            document.getElementById('firstmate-autolaunch').checked = !!d.autolaunch;
-        }
-    } catch (e) {}
-}
-async function saveFirstMateAutolaunch() {
-    const on = document.getElementById('firstmate-autolaunch').checked;
-    const out = document.getElementById('firstmate-settings-out');
-    try {
-        const r = await fetch('/api/firstmate/autolaunch', {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({ on }), credentials:'same-origin' });
-        const d = await r.json();
-        out.textContent = d.ok ? (on ? '✓ will launch on start' : '✓ off') : 'failed';
-    } catch (e) { out.textContent = 'error: ' + e.message; }
-}
-
 async function loadSocialAccounts() {
     try {
         const r = await fetch('/api/social/direct/status', { credentials:'same-origin' });
@@ -971,9 +923,7 @@ async function connectAggregator() {
     if (!key.trim()) { out.textContent = 'Enter the aggregator key / self-host URL.'; return; }
     out.textContent = 'wiring ' + vendor + '…';
     try {
-        // Ayrshare uses the existing connect; self-hosted stores its URL.
-        const ep = '/api/social/connect';
-        const r = await fetch(ep, {
+        const r = await fetch('/api/social/provider/connect', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({ provider: vendor === 'ayrshare' ? 'ayrshare' : 'selfhosted', api_key: key }),
             credentials:'same-origin' });
@@ -1014,7 +964,6 @@ document.addEventListener('DOMContentLoaded', () => {
     loadLockTiming();
     loadRoomPins();
     loadSiliconStatus();
-    loadFirstMate();
     loadSocialAccounts();
 });
 </script>
@@ -1033,10 +982,10 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
 </section>
 <script>
-var ALL_TABS=['paul','paulie','arby','research','vc','projects','library','vault','stars','audit','sandbox','media','stream','music','creator','arcade','nft','memorabilia','security'];
+var ALL_TABS=['parlor','paul','paulie','arby','research','vc','projects','library','vault','stars','audit','lastlight','terminal','portal','media','stream','music','creator','marketing','arcade','nft','memorabilia','security','sales','messages','comms','solsurfer','legacy','helm','ethos'];
 // Display labels so the picker reads meaningfully instead of showing
 // raw ids (PAUL/PAULIE/ARBY). Route ids are unchanged.
-var TAB_LABELS={paul:'Trade (you)',paulie:'Trade (bot)',arby:'Arbie',creator:'Studio'};
+var TAB_LABELS={paul:'Trade (you)',paulie:'Trade (bot)',arby:'Arbie',creator:'Studio',marketing:'Create',comms:'Coms'};
 function tabLabel(t){return TAB_LABELS[t]||t;}
 var TABS_THEME='';
 function tabsDraw(d){

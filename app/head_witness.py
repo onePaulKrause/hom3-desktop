@@ -65,7 +65,6 @@ import hashlib
 import json
 import os
 import re
-import socket
 import ssl
 import threading
 import time
@@ -200,38 +199,6 @@ def frame(line: str) -> bytes:
     """RFC 5425 octet counting: MSG-LEN SP SYSLOG-MSG."""
     b = line.encode("ascii")
     return b"%d " % len(b) + b
-
-
-class FrameReader:
-    """RFC 5425 frames back out of a byte stream, however TLS splits it."""
-
-    def __init__(self, max_len: int = MAX_FRAME):
-        self.max_len = int(max_len)
-        self._buf = b""
-
-    def feed(self, data: bytes) -> list:
-        self._buf += data
-        out = []
-        while self._buf:
-            sp = self._buf.find(b" ", 0, 8)
-            if sp < 0:
-                if len(self._buf) >= 8 or not self._buf.isdigit():
-                    raise ValueError("bad frame: no octet count")
-                break
-            digits = self._buf[:sp]
-            if not digits.isdigit() or digits[:1] == b"0":
-                raise ValueError("bad frame: octet count %r" % digits[:12])
-            n = int(digits)
-            if n > self.max_len:
-                raise ValueError("oversized frame: %d octets (limit %d)" % (n, self.max_len))
-            if len(self._buf) < sp + 1 + n:
-                break
-            out.append(self._buf[sp + 1: sp + 1 + n].decode("utf-8", "replace"))
-            self._buf = self._buf[sp + 1 + n:]
-        return out
-
-    def pending(self) -> int:
-        return len(self._buf)
 
 
 def head_from_line(line: str) -> str | None:

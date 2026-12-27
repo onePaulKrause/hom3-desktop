@@ -83,29 +83,3 @@ async def comms_network(request: Request):
         return JSONResponse({"ok": False, "error": str(e)},
                             status_code=400)
     return {"ok": True, "network": entry}
-
-
-@router.post("/comms/leave")
-async def comms_leave(request: Request):
-    try:
-        body = await request.json()
-    except Exception:
-        return JSONResponse({"ok": False, "error": "bad json"},
-                            status_code=400)
-    cn.leave_network(cn._clean_id(body.get("ch", "")))
-    return {"ok": True}
-
-
-@router.post("/comms/alias")
-async def comms_alias(request: Request):
-    try:
-        body = await request.json()
-    except Exception:
-        return JSONResponse({"ok": False, "error": "bad json"},
-                            status_code=400)
-    mid = str(body.get("id", ""))[:96]
-    if not mid:
-        return JSONResponse({"ok": False, "error": "id required"},
-                            status_code=400)
-    cn.set_alias(mid, str(body.get("alias", ""))[:32])
-    return {"ok": True}

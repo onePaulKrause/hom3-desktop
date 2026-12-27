@@ -22,8 +22,7 @@ same way (app/at_rest.py).
   * At most 1,500,000 bytes (a sealed message with 1 MB of body), 60
     requests a minute from one address, 32 connections at a time, and
     5 seconds for a quiet connection to close.
-  * While airgap is on it takes nothing (503), and the page says so; in
-    demo mode it takes nothing either.
+  * While airgap is on it takes nothing (503), and the page says so.
 
 Sending to a peer's LAN door: Compose, "WiFi mesh (LAN)", a peer from the
 trust ring and its LAN door address (host:port). The message is the one
@@ -47,7 +46,6 @@ Standard library, and uvicorn (already what HOM3 runs on). ASCII-only.
 """
 from __future__ import annotations
 
-import asyncio
 import collections
 import ipaddress
 import json
@@ -227,14 +225,6 @@ def _airgap_on() -> bool:
         return True                                # cannot tell: closed, not open
 
 
-def _demo_on() -> bool:
-    try:
-        from app import demo_mode
-        return bool(demo_mode.is_demo())
-    except Exception:
-        return False
-
-
 def _rate_ok(src: str) -> bool:
     now = time.monotonic()
     if src not in _HITS and len(_HITS) >= MAX_SOURCES:   # never grows without bound
@@ -290,9 +280,6 @@ async def door_app(scope: dict, receive: Any, send: Any) -> None:
     if _airgap_on():
         _refused("airgap is on")
         return await _answer(send, 503, {"detail": "this device is airgapped: it takes nothing now"})
-    if _demo_on():
-        _refused("demo mode")
-        return await _answer(send, 503, {"detail": "this device is in demo mode: it takes nothing"})
     if not _header(scope, b"content-type").split(";")[0].strip().lower() == "application/json":
         _refused("not JSON")
         return await _answer(send, 415, {"detail": "a message is sent as application/json"})

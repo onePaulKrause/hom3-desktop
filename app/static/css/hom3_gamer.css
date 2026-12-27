@@ -83,7 +83,6 @@ html.theme-gamer input[type="submit"]{
   clip-path:polygon(8px 0, 100% 0, 100% calc(100% - 8px),
     calc(100% - 8px) 100%, 0 100%, 0 8px);
   letter-spacing:.1em;
-  position:relative;
   transition:box-shadow .15s, border-color .15s, color .15s;
 }
 html.theme-gamer button:hover, html.theme-gamer .btn:hover{
@@ -95,14 +94,6 @@ html.theme-gamer button:hover, html.theme-gamer .btn:hover{
 }
 html.theme-gamer button:active{
   transform:translateY(1px);
-}
-html.theme-gamer .st-gate{        /* the Studio POST gate goes hot */
-  background:linear-gradient(180deg, var(--gm-neon),
-    var(--gm-blood));
-  color:#180208;
-  border-color:var(--gm-neon);
-  box-shadow:0 0 0 1px rgba(255,120,140,.5),
-    0 8px 30px rgba(229,19,60,.45);
 }
 
 /* ---- inputs ---- */
@@ -123,21 +114,19 @@ html.theme-gamer select:focus{
 
 /* ---- cards / panels: HUD corner brackets on hover ---- */
 html.theme-gamer .card, html.theme-gamer .panel,
-html.theme-gamer .box, html.theme-gamer .ag-card,
-html.theme-gamer .st-card, html.theme-gamer .sm-line,
-html.theme-gamer .sw-card, html.theme-gamer .cx-card{
+html.theme-gamer .box, html.theme-gamer .ag-card, html.theme-gamer .sm-line,
+html.theme-gamer .sw-card, html.theme-gamer .cx-card {
   background:linear-gradient(180deg, rgba(26,10,16,.75),
     rgba(12,5,9,.75));
   border-color:rgba(255,43,74,.22);
   position:relative;
 }
-html.theme-gamer .ag-card:hover, html.theme-gamer .st-card:hover,
-html.theme-gamer .sw-card:hover, html.theme-gamer .cx-card:hover{
+html.theme-gamer .ag-card:hover,
+html.theme-gamer .sw-card:hover, html.theme-gamer .cx-card:hover {
   border-color:rgba(255,43,74,.55);
   box-shadow:0 0 16px rgba(229,19,60,.25);
 }
-html.theme-gamer .cx-card:hover::before,
-html.theme-gamer .st-card:hover::before{
+html.theme-gamer .cx-card:hover::before {
   content:""; position:absolute; inset:-1px;
   pointer-events:none;
   background:

@@ -27,12 +27,10 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal, getcontext
-from typing import Any
 
-import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 getcontext().prec = 80
 
@@ -408,11 +406,6 @@ POOL_CATALOG: dict[str, list[dict]] = {
 }
 
 
-def list_known_pools() -> dict:
-    """Return catalog as dict suitable for JSON."""
-    return POOL_CATALOG
-
-
 async def read_catalog_pools(chain: str | None = None) -> list[dict]:
     """Read all catalog pools for one chain (or all chains if chain=None).
     Returns list of {chain, name, ...PoolState fields}."""
@@ -508,111 +501,4 @@ async def cross_chain_spread(token_pair_symbol: str = "WETH/USDC") -> dict:
 # the contract actually has.
 # =============================================================================
 
-# Common token addresses we know on each chain (for verifying catalog symbols)
-KNOWN_TOKEN_ADDRS: dict[str, dict[str, str]] = {
-    "arbitrum": {
-        "0x82af49447d8a07e3bd95bd0d56f35241523fbab1": "WETH",
-        "0xaf88d065e77c8cc2239327c5edb3a432268e5831": "USDC",   # native USDC
-        "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8": "USDC.e", # bridged
-        "0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f": "WBTC",
-        "0x912ce59144191c1204e64559fe8253a0e49e6548": "ARB",
-    },
-    "base": {
-        "0x4200000000000000000000000000000000000006": "WETH",
-        "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "USDC",
-        "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": "cbBTC",
-    },
-    "mainnet": {
-        "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": "WETH",
-        "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "USDC",
-        "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": "WBTC",
-    },
-    "optimism": {
-        "0x4200000000000000000000000000000000000006": "WETH",
-        "0x0b2c639c533813f4aa9d7837caf62653d097ff85": "USDC",
-    },
-}
 
-
-async def verify_pool_token_order(chain: str, pool_address: str,
-                                   expected_token0: str,
-                                   expected_token1: str) -> dict:
-    """Read token0()+token1() from pool, look up symbols, compare to expected.
-    Returns:
-      {ok: True, match: True} if catalog labels match on-chain order
-      {ok: True, match: False, actual_token0_symbol, actual_token1_symbol}
-        if labels are SWAPPED or wrong
-      {ok: False, error: ...} on RPC failure
-    """
-    t0_hex = await eth_call(chain, pool_address, SELECTOR_TOKEN0)
-    t1_hex = await eth_call(chain, pool_address, SELECTOR_TOKEN1)
-    if not t0_hex or not t1_hex:
-        return {"ok": False, "error": "RPC call failed"}
-    t0_addr = _decode_address(t0_hex)
-    t1_addr = _decode_address(t1_hex)
-    if not t0_addr or not t1_addr:
-        return {"ok": False, "error": "decode failed"}
-
-    known = KNOWN_TOKEN_ADDRS.get(chain, {})
-    t0_sym = known.get(t0_addr.lower(), "")
-    t1_sym = known.get(t1_addr.lower(), "")
-
-    expected_t0 = expected_token0.upper().strip()
-    expected_t1 = expected_token1.upper().strip()
-    actual_t0 = t0_sym.upper().strip()
-    actual_t1 = t1_sym.upper().strip()
-
-    match = (actual_t0 == expected_t0 and actual_t1 == expected_t1)
-    swapped = (actual_t0 == expected_t1 and actual_t1 == expected_t0)
-    return {
-        "ok": True,
-        "match": match,
-        "swapped": swapped,
-        "actual_token0_addr": t0_addr,
-        "actual_token1_addr": t1_addr,
-        "actual_token0_symbol": t0_sym or "(unknown)",
-        "actual_token1_symbol": t1_sym or "(unknown)",
-        "expected_token0_symbol": expected_token0,
-        "expected_token1_symbol": expected_token1,
-    }
-
-
-async def verify_full_catalog() -> dict:
-    """Verify every pool in POOL_CATALOG against on-chain token order.
-    Returns {pools: [{name, chain, status, ...}, ...], swapped_count, mismatched_count}.
-    Run on demand or at startup to catch wrong labels."""
-    rows = []
-    swapped_count = 0
-    mismatched_count = 0
-    for chain, pools in POOL_CATALOG.items():
-        for p in pools:
-            res = await verify_pool_token_order(
-                chain, p["address"],
-                p["token0_symbol"], p["token1_symbol"],
-            )
-            status = "ok"
-            if not res.get("ok"):
-                status = "rpc_failed"
-            elif res.get("swapped"):
-                status = "swapped"
-                swapped_count += 1
-            elif not res.get("match"):
-                status = "mismatched"
-                mismatched_count += 1
-            rows.append({
-                "chain": chain,
-                "name": p.get("name"),
-                "address": p["address"],
-                "expected": f"{p['token0_symbol']}/{p['token1_symbol']}",
-                "actual": (f"{res.get('actual_token0_symbol')}/"
-                           f"{res.get('actual_token1_symbol')}"
-                           if res.get("ok") else "n/a"),
-                "status": status,
-                "error": res.get("error", ""),
-            })
-    return {
-        "pools": rows,
-        "swapped_count": swapped_count,
-        "mismatched_count": mismatched_count,
-        "total_pools": len(rows),
-    }

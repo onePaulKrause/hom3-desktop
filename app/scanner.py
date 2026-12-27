@@ -9,19 +9,17 @@ Endpoints scraped (all public, no auth):
   - dYdX v4      GET  https://indexer.dydx.trade/v4/perpetualMarkets
   - Jupiter      GET  https://api.jup.ag/price/v2?ids=<mints>
 
-Smart polling: the scanner caches for 25 seconds. The /api/scanner/snapshot
-endpoint returns the cached result instantly and refreshes in the background
-when stale, so multiple clients polling at different rates share the same cache.
+The scanner keeps its result for 25 seconds, so pages that ask at different
+rates share one answer.
 """
 from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass, field, asdict
-from typing import Any
+from dataclasses import dataclass
 
 import httpx
-from app.net import guarded_async_client, guarded_client
+from app.net import guarded_async_client
 
 
 # =============================================================================
@@ -144,23 +142,10 @@ class Snapshot:
     critical_count: int = 0
     warn_count: int = 0
 
-    def to_dict(self) -> dict:
-        return {
-            "ts": self.ts,
-            "age_seconds": int(time.time() - self.ts) if self.ts else -1,
-            "funding": [asdict(o) for o in self.funding_opps],
-            "depegs":  [asdict(o) for o in self.depeg_opps],
-            "lsts":    [asdict(o) for o in self.lst_opps],
-            "sources": [asdict(s) for s in self.sources],
-            "top_severity": self.top_severity,
-            "critical_count": self.critical_count,
-            "warn_count": self.warn_count,
-        }
-
-
 # =============================================================================
 # FETCHERS
 # =============================================================================
+
 
 async def fetch_hyperliquid(client: httpx.AsyncClient) -> tuple[dict, str]:
     """Returns ({asset: {funding, oi, price}}, status_str)."""

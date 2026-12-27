@@ -280,11 +280,6 @@ def _fallback_log_error(kind: str, exc: Exception) -> None:
         print(f"[ops_chain] emit failed {kind}: {exc}", file=sys.stderr)
 
 
-# Backward compat
-def reset_signer_cache() -> None:
-    lock_session()
-
-
 def _test_set_signer(signer: Any) -> None:
     global _session_signer, _session_lock_reason
     _session_signer = signer

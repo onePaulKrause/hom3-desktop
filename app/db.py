@@ -17,7 +17,6 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Iterator
 
 from app.config import settings
@@ -252,52 +251,28 @@ def connect() -> Iterator[sqlite3.Connection]:
     transactions must use `BEGIN IMMEDIATE` if they need write-lock
     acquisition up-front (rather than at first write). Most callers do
     a single INSERT/UPDATE which is atomic under WAL.
-
-    If DEMO_MODE=1, opens DB read-only via SQLite URI mode.
-    Even if buggy code attempts a write, SQLite refuses at the engine
-    level.
     """
-    import os as _os
-    demo_mode = _os.environ.get("DEMO_MODE", "").strip().lower() in ("1","true","yes","on")
-    if demo_mode:
-        # SQLite URI read-only mode. immutable=1 also possible but ro is safer
-        # since the main process is still writing to the same files.
-        uri = f"file:{settings.db_path}?mode=ro"
-        conn = sqlite3.connect(uri, uri=True,
-                                check_same_thread=False, timeout=15.0)
-    else:
-        conn = sqlite3.connect(
-            settings.db_path,
-            check_same_thread=False,
-            timeout=15.0,
-        )
+    conn = sqlite3.connect(
+        settings.db_path,
+        check_same_thread=False,
+        timeout=15.0,
+    )
     conn.row_factory = sqlite3.Row
     try:
-        if not demo_mode:
-            conn.execute("PRAGMA journal_mode=WAL")
-            # 15s busy_timeout gives SQLite room to retry under
-            # contention before raising OperationalError.
-            conn.execute("PRAGMA busy_timeout=15000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        # 15s busy_timeout gives SQLite room to retry under
+        # contention before raising OperationalError.
+        conn.execute("PRAGMA busy_timeout=15000")
         # Attach the other 3 DB files. Create empty if missing.
         for schema_name, path in ATTACHED_DBS.items():
-            if demo_mode:
-                if not path.exists():
-                    # Demo can't create files; skip silently
-                    continue
-                att_uri = f"file:{path.as_posix()}?mode=ro"
-                conn.execute(
-                    f"ATTACH DATABASE '{att_uri}' AS {schema_name}"
-                )
-            else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                if not path.exists():
-                    sqlite3.connect(str(path)).close()
-                conn.execute(f"ATTACH DATABASE '{path.as_posix()}' AS {schema_name}")
-                conn.execute(f"PRAGMA {schema_name}.journal_mode=WAL")
-                conn.execute(f"PRAGMA {schema_name}.busy_timeout=15000")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                sqlite3.connect(str(path)).close()
+            conn.execute(f"ATTACH DATABASE '{path.as_posix()}' AS {schema_name}")
+            conn.execute(f"PRAGMA {schema_name}.journal_mode=WAL")
+            conn.execute(f"PRAGMA {schema_name}.busy_timeout=15000")
         yield conn
-        if not demo_mode:
-            conn.commit()
+        conn.commit()
     finally:
         conn.close()
 
@@ -373,10 +348,6 @@ def _wal_recovery_pass() -> None:
     Returns nothing; logs results via _step (visible in PowerShell at boot)
     and via log_event (visible in dashboard event stream).
     """
-    import os as _os
-    if _os.environ.get("DEMO_MODE", "").strip().lower() in ("1","true","yes","on"):
-        return  # demo is read-only; no WAL to checkpoint
-
     # Each DB file gets a checkpoint pass independently. Failures are
     # logged but never block startup — a stuck DB is the operator's
     # problem to debug from logs, not something we silently work around.
@@ -443,8 +414,8 @@ def migrate_v14_to_v15_split() -> None:
                 # Does the OLD location still exist with rows?
                 # We check sqlite_master for main.<tbl> (the monolithic copy)
                 old_row = conn.execute(
-                    f"SELECT name FROM main.sqlite_master "
-                    f"WHERE type='table' AND name=?", (tbl,)
+                    "SELECT name FROM main.sqlite_master "
+                    "WHERE type='table' AND name=?", (tbl,)
                 ).fetchone()
                 if not old_row:
                     continue   # nothing to migrate
@@ -504,10 +475,6 @@ def log_request(
 
 
 def log_event(kind: str, severity: str, message: str) -> None:
-    # Silent no-op in demo mode (DB is read-only)
-    import os as _os
-    if _os.environ.get("DEMO_MODE", "").strip().lower() in ("1","true","yes","on"):
-        return
     with connect() as conn:
         conn.execute(
             "INSERT INTO events (ts, kind, severity, message) VALUES (?, ?, ?, ?)",
@@ -516,10 +483,6 @@ def log_event(kind: str, severity: str, message: str) -> None:
 
 
 def log_heartbeat(model: str, ok: bool, note: str | None = None) -> None:
-    # Silent no-op in demo mode (DB is read-only)
-    import os as _os
-    if _os.environ.get("DEMO_MODE", "").strip().lower() in ("1","true","yes","on"):
-        return
     with connect() as conn:
         conn.execute(
             "INSERT INTO heartbeats (ts, model, ok, note) VALUES (?, ?, ?, ?)",
@@ -552,20 +515,6 @@ def recent_events(limit: int = 15) -> list[sqlite3.Row]:
     with connect() as conn:
         return list(conn.execute(
             "SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)
-        ))
-
-
-def active_sessions() -> list[sqlite3.Row]:
-    with connect() as conn:
-        return list(conn.execute(
-            "SELECT * FROM sessions WHERE status='running' ORDER BY started_at DESC"
-        ))
-
-
-def all_sessions(limit: int = 20) -> list[sqlite3.Row]:
-    with connect() as conn:
-        return list(conn.execute(
-            "SELECT * FROM sessions ORDER BY started_at DESC LIMIT ?", (limit,)
         ))
 
 
